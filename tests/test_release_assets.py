@@ -1,10 +1,11 @@
-"""Guards the private release pipeline and the site's no-download boundary.
+"""Guards the release pipeline and how the site links to it.
 
 Background — the failure this file exists to prevent:
 
-The release workflow still produces private artifacts, but elesync.dev must not
-link to them or function as a public distribution channel. Upload failures must
-also remain loud so private releases cannot silently lose their artifacts.
+Every release must carry its binaries. Upload failures must stay loud so a
+release cannot silently lose its artifacts. The site links to the latest
+release page rather than to individual asset files, so a renamed asset can
+never leave a dead download link.
 
 These tests are pure static checks on the repo: no network, no CI required.
 """
@@ -41,26 +42,24 @@ class TestReleaseAssets(unittest.TestCase):
             "''",
         }
 
-    def test_site_links_no_release_downloads(self) -> None:
+    def test_site_links_the_release_page_not_individual_assets(self) -> None:
+        self.assertIn("https://github.com/darknodebros/elesync/releases/latest", self.html)
         self.assertFalse(
             self._linked_assets(),
-            "index.html must not link to release artifacts",
+            "index.html must link to the release page, not to asset files",
         )
 
-    def test_site_contains_no_distribution_urls(self) -> None:
-        self.assertNotRegex(
-            self.html,
-            r"(?i)(?:github\.com|pypi\.org|registry\.modelcontextprotocol\.io|/releases/)",
-        )
+    def test_site_contains_no_other_distribution_urls(self) -> None:
+        self.assertNotRegex(self.html, r"(?i)(?:pypi\.org|registry\.modelcontextprotocol\.io)")
 
-    def test_private_release_verifies_every_uploaded_asset(self) -> None:
+    def test_release_verifies_every_uploaded_asset(self) -> None:
         m = re.search(r"for a in (.+); do", self.wf)
         self.assertIsNotNone(m, "release workflow lost its required-asset loop")
         asserted = set(m.group(1).split())
         self.assertEqual(
             self._uploaded_assets() - asserted,
             set(),
-            "release workflow does not verify every uploaded private artifact",
+            "release workflow does not verify every uploaded artifact",
         )
 
     def _used_actions(self) -> set[str]:

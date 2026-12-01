@@ -1,17 +1,50 @@
-"""Fail deployment if the public HTML or GitHub Pages content type drift."""
+"""Check the public landing page.
+
+Two checks share this file so CI, the tests and the Pages deployment agree:
+
+* ``check_source`` -- the page stays one self-contained file (no scripts, no
+  external resources) and links only to the official repository, including
+  its latest release page so visitors can get the beta.
+* ``verify`` -- the deployed HTML and content type match this source commit.
+"""
 
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+OFFICIAL_REPO = "https://github.com/darknodebros/elesync"
+DOWNLOAD_URL = f"{OFFICIAL_REPO}/releases/latest"
+
+
+def check_source(html: str) -> list[str]:
+    """Return every problem with the landing page source (empty when fine)."""
+    errors = []
+    if "<script" in html.lower():
+        errors.append("index.html must not contain scripts")
+    sources = re.findall(r"\bsrc\s*=", html, re.IGNORECASE)
+    if sources:
+        errors.append("index.html must not load external resources (src=)")
+    if re.search(r"<link\b", html, re.IGNORECASE):
+        errors.append("index.html must not load stylesheets or other <link> resources")
+    links = re.findall(r'\bhref\s*=\s*"([^"]*)"', html, re.IGNORECASE)
+    stray = [link for link in links if not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)]
+    if stray:
+        errors.append(f"index.html may link only to {OFFICIAL_REPO}: {stray}")
+    if DOWNLOAD_URL not in links:
+        errors.append(f"index.html must link to the latest release: {DOWNLOAD_URL}")
+    if "beta" not in html.lower():
+        errors.append("index.html must say EleSync is in beta")
+    return errors
 
 
 def verify(body: bytes, raw_headers: str) -> None:
     if body != (ROOT / "index.html").read_bytes():
         raise ValueError("Deployed HTML does not match this source commit")
-    headers = {}
+    headers: dict[str, str] = {}
     for line in raw_headers.splitlines():
         if line.startswith("HTTP/"):
             headers = {}
@@ -24,9 +57,18 @@ def verify(body: bytes, raw_headers: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--body", type=Path, required=True)
-    parser.add_argument("--headers", type=Path, required=True)
+    parser.add_argument("--check-source", type=Path, metavar="HTML")
+    parser.add_argument("--body", type=Path)
+    parser.add_argument("--headers", type=Path)
     args = parser.parse_args()
+    if args.check_source:
+        errors = check_source(args.check_source.read_text(encoding="utf-8"))
+        if errors:
+            raise SystemExit("\n".join(errors))
+        print("Landing page OK: self-contained, links only to the official repository.")
+        return
+    if not (args.body and args.headers):
+        parser.error("--body and --headers are required unless --check-source is given")
     verify(args.body.read_bytes(), args.headers.read_text())
     print("Site HTML and content type match this source commit.")
 

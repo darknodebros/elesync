@@ -114,34 +114,10 @@ jobs:
           uv export --locked --all-extras --all-groups --no-emit-project --output-file "$RUNNER_TEMP/locked-requirements.txt" > /dev/null
           python -m pip_audit --no-deps --disable-pip --require-hashes -r "$RUNNER_TEMP/locked-requirements.txt"
 
-      # Both site deployments publish ONLY index.html and CNAME. Keep the page
-      # self-contained and prevent public setup or distribution guidance from
-      # returning unnoticed.
-      - name: Landing page integrity (description only)
-        run: |
-          python - << 'EOF'
-          import re, sys
-          html = open('index.html', encoding='utf-8').read()
-          errors = []
-
-          resources = re.findall(r'\b(?:src|href)="([^"]*)"', html)
-          if resources:
-              errors.append(f'index.html must not expose links or external resources: {resources}')
-
-          forbidden = re.compile(
-              r'\b(?:install|download|setup|quickstart|getting started|pipx?|pypi|'
-              r'scoop|homebrew|winget|docker|npm|npx|curl|wget|powershell|bash|'
-              r'terminal|command line|mcp|registry|github)\b',
-              re.IGNORECASE,
-          )
-          found = sorted({match.group(0).lower() for match in forbidden.finditer(html)})
-          if found:
-              errors.append(f'index.html contains public setup/distribution terms: {found}')
-
-          if errors:
-              print('\n'.join(errors)); sys.exit(1)
-          print('landing page OK: self-contained and distribution-free')
-          EOF
+      # The Pages deployment publishes ONLY index.html and CNAME. Keep the page
+      # self-contained and its links pointed at the official repository.
+      - name: Landing page integrity
+        run: python scripts/verify_site.py --check-source index.html
 
       # A stray web-ui-dashboard.png was swept into the tree at v1.11.0 release
       # time by `git add -A` and had to be kept out of the release by hand. The
@@ -200,7 +176,7 @@ jobs:
 
   # Build the wheel and sdist, then validate them with twine. Catches
   # broken metadata, missing files, and license issues in the package the
-  # private installer is built from. Nothing is uploaded anywhere. Runs on
+  # installers are built from. Nothing is uploaded anywhere. Runs on
   # every push/PR so a broken build is never the thing discovered at release
   # time.
   package:
