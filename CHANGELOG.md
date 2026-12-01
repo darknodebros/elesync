@@ -6,6 +6,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- README and setup guide install from PyPI (`pipx install elesync`, `pip install elesync`)
+  now that 1.24.81 is published there and in the MCP Registry.
+
 ## [1.24.81] - 2026-12-01
 
 EleSync is now a free public beta.

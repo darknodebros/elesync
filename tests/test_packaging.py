@@ -89,39 +89,32 @@ class TestVersionSurfacesAgree(unittest.TestCase):
 
 
 class TestReadmeInstallPath(unittest.TestCase):
-    """A stranger must be able to install from the README alone. PyPI is not
-    live, the PyPI command led the old Install section, and the source
-    instructions cloned `elesync` then changed into `EleSync`, which fails on
-    case-sensitive file systems."""
+    """A stranger must be able to install from the docs alone. Before EleSync
+    reached PyPI the README led with a PyPI command that could not work; once
+    it was published, the docs still said it was not on PyPI. The source
+    instructions also cloned `elesync` then changed into `EleSync`, which
+    fails on case-sensitive file systems."""
 
     @classmethod
     def setUpClass(cls):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         cls.install = text[text.index("## Install\n") : text.index("## First import\n")]
+        cls.setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
 
-    def test_release_wheel_url_matches_current_version(self):
-        version = _pyproject_version()
-        self.assertIn(
-            "https://github.com/darknodebros/elesync/releases/download/"
-            f"v{version}/elesync-{version}-py3-none-any.whl",
-            self.install,
-        )
+    def test_readme_installs_from_pypi_and_the_mcp_registry_name(self):
+        self.assertIn("pipx install elesync\n", self.install)
+        self.assertIn("uvx --from elesync elesync", self.install)
+        manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        self.assertIn(manifest["name"], self.install)
 
-    def test_setup_guide_installs_the_current_release_wheel(self):
-        version = _pyproject_version()
-        setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
-        self.assertIn(
-            "https://github.com/darknodebros/elesync/releases/download/"
-            f"v{version}/elesync-{version}-py3-none-any.whl",
-            setup,
-        )
-        self.assertNotIn("EleSync-master.zip", setup)
+    def test_setup_guide_installs_from_pypi(self):
+        self.assertIn("pip install elesync\n", self.setup)
+        self.assertNotIn("EleSync-master.zip", self.setup)
 
-    def test_pypi_is_not_the_first_install_command(self):
-        first_command = re.search(r"```(?:bash|powershell)\n(.+)", self.install)
-        self.assertIsNotNone(first_command)
-        assert first_command is not None  # for mypy
-        self.assertNotRegex(first_command.group(1), r"\binstall\b.*\belesync\s*$")
+    def test_docs_do_not_say_elesync_is_missing_from_pypi(self):
+        for name, text in (("README.md", self.install), ("SETUP.md", self.setup)):
+            with self.subTest(doc=name):
+                self.assertNotRegex(text, r"(?i)not on PyPI")
 
     def test_clone_folder_matches_repository_name(self):
         clone = re.search(r"git clone \S+/([^/\s]+?)(?:\.git)?\n(cd \S+)", self.install)

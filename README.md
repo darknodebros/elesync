@@ -142,20 +142,18 @@ grep -E '  (ele-linux|EleSync-linux)$' SHA256SUMS | sha256sum --check
 
 ### macOS, other systems, and Python users
 
-Requires Python 3.11 or newer. Install the Python package attached to the release with
+Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/) with
 [pipx](https://pipx.pypa.io/):
 
 ```bash
-pipx install "https://github.com/darknodebros/elesync/releases/download/v1.24.81/elesync-1.24.81-py3-none-any.whl"
+pipx install elesync
 ele web
 ```
 
-`python -m pip install` with the same URL works inside a virtual environment.
+`python -m pip install elesync` works inside a virtual environment.
 For a local MCP client, the installed `elesync` command starts the stdio server.
-
-EleSync is not on PyPI yet. Once it is, `pipx install elesync` (or
-`uvx --from elesync elesync` for MCP clients) will work, and the MCP Registry
-name will be `io.github.darknodebros/elesync`.
+With uv, use `uvx --from elesync elesync`. EleSync is listed in the MCP Registry as
+`io.github.darknodebros/elesync`.
 
 ### From source
 
