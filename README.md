@@ -146,7 +146,7 @@ Requires Python 3.11 or newer. Install the Python package attached to the releas
 [pipx](https://pipx.pypa.io/):
 
 ```bash
-pipx install "https://github.com/darknodebros/elesync/releases/download/v1.24.80/elesync-1.24.80-py3-none-any.whl"
+pipx install "https://github.com/darknodebros/elesync/releases/download/v1.24.81/elesync-1.24.81-py3-none-any.whl"
 ele web
 ```
 
@@ -299,7 +299,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.80** (1174 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.81** (1175 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

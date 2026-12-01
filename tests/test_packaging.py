@@ -107,6 +107,16 @@ class TestReadmeInstallPath(unittest.TestCase):
             self.install,
         )
 
+    def test_setup_guide_installs_the_current_release_wheel(self):
+        version = _pyproject_version()
+        setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "https://github.com/darknodebros/elesync/releases/download/"
+            f"v{version}/elesync-{version}-py3-none-any.whl",
+            setup,
+        )
+        self.assertNotIn("EleSync-master.zip", setup)
+
     def test_pypi_is_not_the_first_install_command(self):
         first_command = re.search(r"```(?:bash|powershell)\n(.+)", self.install)
         self.assertIsNotNone(first_command)
