@@ -151,12 +151,12 @@ class TestWritePathBehaviourUnchanged(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_isolated_pair_still_hints(self):
-        self.svc.remember("Santo lives in Portland Oregon", type="fact", source="t")
-        out = self.svc.remember("Santo lives in Seattle Oregon", type="fact", source="t")
+        self.svc.remember("Alex lives in Portland Oregon", type="fact", source="t")
+        out = self.svc.remember("Alex lives in Seattle Oregon", type="fact", source="t")
         self.assertIn("may update", out)
 
     def test_unrelated_save_gets_no_hint(self):
-        self.svc.remember("Santo lives in Portland Oregon", type="fact", source="t")
+        self.svc.remember("Alex lives in Portland Oregon", type="fact", source="t")
         out = self.svc.remember("Penguins are birds that cannot fly", type="fact", source="t")
         self.assertNotIn("may update", out)
 
@@ -169,9 +169,9 @@ class TestWritePathBehaviourUnchanged(unittest.TestCase):
         self.assertNotIn("may update", out)
 
     def test_auto_supersede_still_fires_on_tagged_update(self):
-        self.svc.remember("Santo lives in Portland Oregon", type="fact", tags="home", source="t")
+        self.svc.remember("Alex lives in Portland Oregon", type="fact", tags="home", source="t")
         out = self.svc.remember(
-            "Santo lives in Seattle Oregon", type="fact", tags="home", source="t"
+            "Alex lives in Seattle Oregon", type="fact", tags="home", source="t"
         )
         self.assertIn("Auto-superseded", out)
 

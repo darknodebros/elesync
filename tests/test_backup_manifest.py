@@ -266,7 +266,7 @@ class TestRetention(_VaultCase):
         )
 
     def test_unrecorded_archives_count_against_keep(self):
-        """Santo's call: retention manages the directory, not just the manifest — a
+        """Maintainer's call: retention manages the directory, not just the manifest — a
         hand-copied archive counts toward `keep` instead of accumulating forever."""
         self._aged("01", "02")
         backups.manifest_path(self.backup_dir).unlink()  # both now unrecorded
