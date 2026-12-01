@@ -492,8 +492,8 @@ def run_doctor(vault_dir: str, config_path: Path | None = None) -> list[tuple[st
 
     # Python version
     v = sys.version_info
-    ok = (v.major, v.minor) >= (3, 10)
-    results.append(("PASS" if ok else "FAIL", "Python >= 3.10", f"{v.major}.{v.minor}.{v.micro}"))
+    ok = (v.major, v.minor) >= (3, 11)
+    results.append(("PASS" if ok else "FAIL", "Python >= 3.11", f"{v.major}.{v.minor}.{v.micro}"))
 
     # Vault dir writable
     vp = Path(vault_dir).expanduser()
