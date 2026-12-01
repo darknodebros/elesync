@@ -65,14 +65,71 @@
     .summary + .summary {
       margin-top: 1rem;
     }
+
+    .badge {
+      display: inline-block;
+      margin-left: .6rem;
+      padding: .2rem .55rem;
+      border: 1px solid #22385a;
+      border-radius: 999px;
+      color: #e8f0ff;
+      font-size: .7rem;
+      letter-spacing: .08em;
+      vertical-align: middle;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 2.25rem;
+    }
+
+    .actions a {
+      display: inline-block;
+      padding: .8rem 1.25rem;
+      border: 1px solid #22385a;
+      border-radius: 10px;
+      color: #e8f0ff;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .actions a.primary {
+      border-color: #00f5ff;
+      background: #00f5ff;
+      color: #050a18;
+    }
+
+    .actions a:hover,
+    .actions a:focus-visible {
+      border-color: #00f5ff;
+    }
+
+    .actions a:focus-visible {
+      outline: 2px solid #00f5ff;
+      outline-offset: 3px;
+    }
+
+    .note {
+      margin: 1.25rem 0 0;
+      color: #7f93b2;
+      font-size: .92rem;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
   <main>
-    <p class="brand">EleSync</p>
+    <p class="brand">EleSync <span class="badge">Free public beta</span></p>
     <h1>Your private AI workspace.</h1>
     <p class="summary">Organize your projects, memories, knowledge, tasks, and decisions in one private, local-first AI workspace.</p>
     <p class="summary">Preserve useful context across conversations and AI assistants, with a local vault and explicit project-based access controls.</p>
+    <div class="actions">
+      <a class="primary" href="https://github.com/darknodebros/elesync/releases/latest">Download the free beta</a>
+      <a href="https://github.com/darknodebros/elesync#install">Install guide on GitHub</a>
+    </div>
+    <p class="note">Windows installer and Linux downloads, or the Python package on macOS and other systems. No account needed: your vault stays on your computer.</p>
   </main>
 </body>
 </html>

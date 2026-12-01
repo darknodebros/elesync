@@ -4,6 +4,10 @@
 
 ## Your private AI workspace
 
+> **Free public beta.** EleSync is free to download and use while it is in beta.
+> Expect rough edges, back up your vault, and please
+> [report problems](https://github.com/darknodebros/elesync/issues).
+
 EleSync gives you a private workspace that your AI tools can share.
 
 When every AI assistant keeps a separate history, you repeat the same background,
@@ -86,26 +90,13 @@ The product workflow is:
 
 ## Install
 
-Install EleSync from PyPI or use the standalone Windows and Linux downloads.
-
-### Python / pip
-
-Requires Python 3.11 or newer. Once the release is published to PyPI:
-
-```bash
-python -m pip install --upgrade elesync
-ele web
-```
-
-Use a virtual environment or `pipx install elesync` on systems with externally managed Python.
-For a local MCP client, the installed `elesync` command starts the stdio server.
-With uv, use `uvx --from elesync elesync`. The MCP Registry name is
-`io.github.darknodebros/elesync`.
+Every release on the [releases page](https://github.com/darknodebros/elesync/releases/latest)
+has a Windows installer, Linux executables, and a Python package. Pick the path for your system.
 
 ### Windows: easiest path
 
-When a Windows installer is available, download `EleSync-Setup.exe` from the
-[releases page](https://github.com/darknodebros/elesync/releases), run it, and open EleSync.
+Download `EleSync-Setup.exe` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest), run it, and open EleSync.
 
 The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected
 your PC". Choose **More info**, then **Run anyway**.
@@ -120,6 +111,9 @@ ChatGPT · Claude · Gemini · Grok · Perplexity · Copilot · DeepSeek
 Claude Desktop is the optional local connection that can be pre-wired during installation.
 Remote assistants require your authorization and a secure HTTPS connection, so the installer
 does not silently configure them.
+
+Portable zips of the app (`EleSync-windows.zip`) and the `ele` command (`ele-windows.zip`)
+are attached to the same release if you prefer not to run an installer.
 
 ### Linux x86-64
 
@@ -146,25 +140,33 @@ Verify downloads against the release's `SHA256SUMS` before running them. For exa
 grep -E '  (ele-linux|EleSync-linux)$' SHA256SUMS | sha256sum --check
 ```
 
-### Standalone builds
+### macOS, other systems, and Python users
 
-Standalone Windows builds (the installer plus portable zips of the app and the `ele` command)
-are attached to each release in the
-[repository](https://github.com/darknodebros/elesync/releases), when available.
+Requires Python 3.11 or newer. Install the Python package attached to the release with
+[pipx](https://pipx.pypa.io/):
 
-### From source (Python)
+```bash
+pipx install "https://github.com/darknodebros/elesync/releases/download/v1.24.81/elesync-1.24.81-py3-none-any.whl"
+ele web
+```
 
-For macOS, Linux, or users who prefer Python tooling, install from a clone of the
-repository:
+`python -m pip install` with the same URL works inside a virtual environment.
+For a local MCP client, the installed `elesync` command starts the stdio server.
+
+EleSync is not on PyPI yet. Once it is, `pipx install elesync` (or
+`uvx --from elesync elesync` for MCP clients) will work, and the MCP Registry
+name will be `io.github.darknodebros/elesync`.
+
+### From source
 
 ```bash
 git clone https://github.com/darknodebros/elesync.git
-cd EleSync
+cd elesync
 pipx install .
 ele web
 ```
 
-Requires Python 3.11 or newer. You can also use `pip install .` inside the clone.
+You can also use `pip install .` inside the clone.
 
 ## First import
 
@@ -297,11 +299,14 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.80** (1167 tests, ~12,500 LOC). The current product focus is stabilization:
+EleSync is at **1.24.81** (1175 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
-EleSync is proprietary software.
+EleSync is proprietary software, free to use during the public beta. The
+[EleSync Public Beta License](LICENSE) lets anyone download, install and run it
+for personal or commercial use, read the source, and change their own copy.
+Redistributing it, or publishing modified versions, needs written permission.
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Current proprietary development does not revoke or alter rights already granted under those historical MIT releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases.

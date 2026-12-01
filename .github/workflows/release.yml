@@ -264,7 +264,7 @@ jobs:
           MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
         run: echo "::notice::No signing certificate configured — skipping macOS code signing"
 
-      # Stage under the exact filenames expected by private distribution.
+      # Stage under the exact filenames the release page and README link to.
       - name: Stage assets and smoke-test the binaries
         shell: bash
         run: |

@@ -794,7 +794,7 @@ _LAUNCHER_TEMPLATE = '''\
 │  🐘  EleSync — Portable AI Memory                                    │
 │                                                                      │
 │  This script sets up EleSync from this USB drive on any computer.   │
-│  You need Python 3.10+ with EleSync already installed.               │
+│  You need Python 3.11+ with EleSync already installed.               │
 │                                                                      │
 │  Just run:  python RUN_ME.py                                         │
 └──────────────────────────────────────────────────────────────────────┘
@@ -904,7 +904,7 @@ without your passphrase — not even if this drive is lost or stolen.
   HOW TO USE ON A NEW COMPUTER
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Requirements: Python 3.10 or newer  (python.org/downloads), with
+Requirements: Python 3.11 or newer  (python.org/downloads), with
               EleSync installed. EleSync is not on PyPI; if it's
               missing, RUN_ME.py tells you how to install it.
 

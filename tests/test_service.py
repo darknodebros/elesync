@@ -344,7 +344,7 @@ class TestOnboarding(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rows = onboarding.run_doctor(str(Path(d) / "vault"))
             checks = {r[1] for r in rows}
-            self.assertIn("Python >= 3.10", checks)
+            self.assertIn("Python >= 3.11", checks)
             self.assertIn("Vault directory writable", checks)
 
     def test_doctor_checks_mcp_sdk_version(self):

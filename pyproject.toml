@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elesync"
-version = "1.24.80"
+version = "1.24.81"
 description = "Local-first AI project workspace — a private vault where approved assistants share context, knowledge, and tasks."
 readme = "README.md"
 license = { text = "Proprietary" }
@@ -13,7 +13,7 @@ keywords = ["mcp", "ai-memory", "local-first", "claude", "chatgpt", "gemini",
             "grok", "deepseek", "memory", "elesync"]
 authors = [{ name = "Alphanymous" }]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "License :: Other/Proprietary License",
