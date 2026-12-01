@@ -613,4 +613,4 @@ Nothing is ever sent anywhere — your memories stay exactly where you put them.
 
 ---
 
-*EleSync is proprietary software — see [LICENSE](LICENSE).*
+*EleSync is proprietary software, free to use during the public beta — see [LICENSE](LICENSE).*

@@ -1,6 +1,7 @@
 # Releasing EleSync
 
-EleSync is developed and distributed as proprietary software.
+EleSync is proprietary software, distributed free of charge under the
+[EleSync Public Beta License](LICENSE).
 
 Historical versions previously released under the MIT License remain governed by the licenses attached to those specific releases.
 
@@ -18,7 +19,8 @@ Historical versions previously released under the MIT License remain governed by
 
 The current public repository is `darknodebros/elesync`. Release tags publish
 Windows and Linux downloads, a Python wheel and sdist, then PyPI, then the MCP
-Registry listing `io.github.darknodebros/elesync`. The license remains proprietary.
+Registry listing `io.github.darknodebros/elesync`. The license remains proprietary
+(free use during the public beta; see LICENSE).
 GitHub Pages hosts the website; Vercel is no longer the deployment target.
 
 One-time service configuration:

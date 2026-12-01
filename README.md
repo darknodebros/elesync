@@ -297,11 +297,14 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.80** (1167 tests, ~12,500 LOC). The current product focus is stabilization:
+EleSync is at **1.24.80** (1168 tests, ~12,500 LOC). The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
-EleSync is proprietary software.
+EleSync is proprietary software, free to use during the public beta. The
+[EleSync Public Beta License](LICENSE) lets anyone download, install and run it
+for personal or commercial use, read the source, and change their own copy.
+Redistributing it, or publishing modified versions, needs written permission.
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Current proprietary development does not revoke or alter rights already granted under those historical MIT releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases.

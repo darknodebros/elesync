@@ -1,22 +1,76 @@
-EleSync Proprietary Software
+EleSync Public Beta License
 
 Copyright (c) 2026 Alphanymous. All rights reserved.
 
-EleSync and its associated source code, documentation, interfaces, assets,
-and other materials contained in this repository are proprietary.
+EleSync is proprietary software. This license lets anyone use it free of
+charge during the public beta. "EleSync" means the software, documentation,
+interfaces and assets published by the copyright holder in the repository
+github.com/darknodebros/elesync, in that repository's official release
+downloads, and in the official "elesync" package on PyPI.
 
-No permission is granted to copy, modify, distribute, sublicense, publish,
-disclose, reverse engineer, create derivative works from, or commercially
-exploit this software or any substantial portion of it except pursuant to
-a separate written agreement with the copyright holder.
+1. Free use
 
-Historical versions of EleSync that were previously released under the
-MIT License remain subject to the license terms applicable to those specific
-releases. This proprietary notice applies to subsequent proprietary
-development and does not revoke rights previously granted under the MIT License.
+   The copyright holder grants you a free, worldwide, non-exclusive,
+   non-transferable license to:
 
-Third-party software incorporated into or used by EleSync remains subject
-to its respective licenses.
+   a. download, install and run EleSync on devices you own or control, for
+      personal or commercial purposes;
+   b. make the copies needed to install, back up and run it on those devices;
+   c. read the source code published in the repository; and
+   d. modify your own copy for your own use, as long as you do not distribute
+      the modified version.
 
-THE SOFTWARE IS PROVIDED WITHOUT WARRANTY EXCEPT AS EXPRESSLY PROVIDED IN
-A SEPARATE WRITTEN AGREEMENT.
+2. Restrictions
+
+   Except as permitted above or by a separate written agreement with the
+   copyright holder, you may not:
+
+   a. redistribute, sell, rent, sublicense or publish EleSync or any
+      substantial portion of it, whether modified or not;
+   b. distribute derivative works based on EleSync, or offer EleSync or a
+      derivative of it to third parties as a hosted or managed service; or
+   c. remove or alter this license or any copyright notice.
+
+   Linking to the official repository, release downloads or PyPI package so
+   that others can obtain EleSync themselves is always allowed.
+
+3. Your data
+
+   This license gives the copyright holder no rights to your vault, your
+   memories, your imports or anything else you create or store with EleSync.
+
+4. Beta terms
+
+   EleSync is pre-release software. Features may change or be removed. The
+   copyright holder may change these terms for future versions, and will
+   publish any change in the repository. A version you obtained under this
+   license stays usable under it.
+
+5. Contributions
+
+   If you submit a contribution (for example a pull request), you confirm
+   that you have the right to do so and grant the copyright holder a
+   perpetual, worldwide, royalty-free license to use, modify and distribute
+   it as part of EleSync under any terms.
+
+6. Historical MIT releases
+
+   Historical versions of EleSync that were previously released under the
+   MIT License remain subject to the license terms of those specific
+   releases. This license does not revoke rights previously granted under
+   the MIT License.
+
+7. Third-party software
+
+   Third-party software incorporated into or used by EleSync remains subject
+   to its respective licenses.
+
+8. No warranty and limitation of liability
+
+   ELESYNC IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+   THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, DATA LOSS OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+   FROM, OUT OF OR IN CONNECTION WITH ELESYNC OR THE USE OF OR OTHER
+   DEALINGS IN ELESYNC.

@@ -343,6 +343,15 @@ class TestLicenseMetadata(unittest.TestCase):
         license_classifiers = re.findall(r'"(License :: [^"]+)"', text)
         self.assertEqual(license_classifiers, ["License :: Other/Proprietary License"])
 
+    def test_license_grants_free_public_beta_use(self):
+        """A public beta needs a written grant to use the software. The old
+        LICENSE granted no permission at all without a separate agreement."""
+        text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("EleSync Public Beta License", text)
+        self.assertIn("download, install and run EleSync", text)
+        self.assertIn("personal or commercial purposes", text)
+        self.assertNotIn("No permission is granted", text)
+
     def test_windows_exe_copyright_matches_license(self):
         spec = (ROOT / "scripts" / "elesync.spec").read_text(encoding="utf-8")
         match = re.search(r'"LegalCopyright",\s*"([^"]+)"', spec)
