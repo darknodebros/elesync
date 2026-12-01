@@ -88,6 +88,38 @@ class TestVersionSurfacesAgree(unittest.TestCase):
         self.assertEqual(m.group(1), _pyproject_version())
 
 
+class TestReadmeInstallPath(unittest.TestCase):
+    """A stranger must be able to install from the README alone. PyPI is not
+    live, the PyPI command led the old Install section, and the source
+    instructions cloned `elesync` then changed into `EleSync`, which fails on
+    case-sensitive file systems."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        cls.install = text[text.index("## Install\n") : text.index("## First import\n")]
+
+    def test_release_wheel_url_matches_current_version(self):
+        version = _pyproject_version()
+        self.assertIn(
+            "https://github.com/darknodebros/elesync/releases/download/"
+            f"v{version}/elesync-{version}-py3-none-any.whl",
+            self.install,
+        )
+
+    def test_pypi_is_not_the_first_install_command(self):
+        first_command = re.search(r"```(?:bash|powershell)\n(.+)", self.install)
+        self.assertIsNotNone(first_command)
+        assert first_command is not None  # for mypy
+        self.assertNotRegex(first_command.group(1), r"\binstall\b.*\belesync\s*$")
+
+    def test_clone_folder_matches_repository_name(self):
+        clone = re.search(r"git clone \S+/([^/\s]+?)(?:\.git)?\n(cd \S+)", self.install)
+        self.assertIsNotNone(clone, "source install instructions not found")
+        assert clone is not None  # for mypy
+        self.assertEqual(clone.group(2), f"cd {clone.group(1)}")
+
+
 class TestStaticAssetsShipped(unittest.TestCase):
     """The dashboard and login JS/CSS live in ``elesync/static/`` and are served
     at runtime from the installed package. If they are not declared as
