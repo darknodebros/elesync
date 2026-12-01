@@ -111,8 +111,7 @@ sudo apt install python3 python3-pip
 
 ### Step 1 — Install EleSync
 
-EleSync is not on PyPI yet, so `pip install elesync` will not find it. Install the
-Python package attached to the GitHub release instead.
+Install EleSync from PyPI.
 
 > 💡 **On Windows and don't want the terminal?** Download `EleSync-Setup.exe` from the
 > latest release instead (see the [README](README.md#install)) and use the dashboard.
@@ -120,7 +119,7 @@ Python package attached to the GitHub release instead.
 Paste this into the terminal and press **Enter**:
 
 ```
-pip install "https://github.com/darknodebros/elesync/releases/download/v1.24.81/elesync-1.24.81-py3-none-any.whl"
+pip install elesync
 ```
 
 A bunch of text scrolls by — that's normal. When it stops, check it worked:

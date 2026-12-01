@@ -27,7 +27,7 @@ One-time service configuration:
 
 - Enable Settings → Pages → Source: GitHub Actions in this repository. Set the custom domain to `elesync.dev` and enforce HTTPS after domain validation.
 - Point the domain's DNS at GitHub Pages, removing the old Vercel destination. Confirm ownership before switching live DNS. The default project address is `https://darknodebros.github.io/elesync/`. As of 2026-12-01, elesync.dev still resolves to the old Vercel site, so changes to `index.html` are not visible there until DNS moves.
-- PyPI has no `elesync` project yet (the v1.24.80 `pypi` job failed for that reason). On PyPI, add a *pending* Trusted Publisher for project `elesync` with owner `darknodebros`, repository `elesync`, workflow `release.yml`, environment `pypi`. The first successful release then creates the project. Until then, the README installs the wheel attached to the GitHub release.
+- PyPI publishes through a Trusted Publisher on the `elesync` project: owner `darknodebros`, repository `elesync`, workflow `release.yml`, environment `pypi` (set up on 2026-12-01; v1.24.81 was the first release on PyPI). If the `pypi` job fails with `invalid-publisher`, check these values, then rerun only the failed jobs with `gh run rerun <run-id> --failed`.
 - MCP publishing uses GitHub OIDC for the organization namespace; no registry token is embedded in the repository. The package must be visible on PyPI before the registry accepts its README ownership marker.
 
 The MCP entry starts a local stdio server. GitHub Pages serves only the static
@@ -38,7 +38,7 @@ Never put vault files, provider keys, or runtime configuration in the Pages arti
 
 A version bump must update all of these together; `tests/test_packaging.py` checks them:
 `pyproject.toml`, `elesync/__init__.py`, both versions in `server.json`, the README status
-line, the release wheel URLs in the README Install section and SETUP.md Step 1, a `## [x.y.z]` section in
+line, a `## [x.y.z]` section in
 `CHANGELOG.md`, and the project entry in `uv.lock` (run `uv lock`).
 
 ## Release safety
