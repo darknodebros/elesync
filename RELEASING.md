@@ -25,8 +25,8 @@ GitHub Pages hosts the website; Vercel is no longer the deployment target.
 
 One-time service configuration:
 
-- Enable Settings → Pages → Source: GitHub Actions in this repository. Set the custom domain to `elesync.dev` and enforce HTTPS after domain validation.
-- Point the domain's DNS at GitHub Pages, removing the old Vercel destination. Confirm ownership before switching live DNS. The default project address is `https://darknodebros.github.io/elesync/`. As of 2026-12-01, elesync.dev still resolves to the old Vercel site, so changes to `index.html` are not visible there until DNS moves.
+- Settings → Pages → Source: GitHub Actions. The custom domain is `elesync.dev`, with HTTPS enforced (set up on 2026-12-01). The Pages workflow ignores the `CNAME` file, so the domain lives in the Pages settings.
+- DNS is at Namecheap (Advanced DNS): four `A` records for `@` pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` for `www` pointing to `darknodebros.github.io`. The `MX` records handle email for the domain: leave them alone. `https://darknodebros.github.io/elesync/` and `www.elesync.dev` redirect to `https://elesync.dev/`.
 - PyPI publishes through a Trusted Publisher on the `elesync` project: owner `darknodebros`, repository `elesync`, workflow `release.yml`, environment `pypi` (set up on 2026-12-01; v1.24.81 was the first release on PyPI). If the `pypi` job fails with `invalid-publisher`, check these values, then rerun only the failed jobs with `gh run rerun <run-id> --failed`.
 - MCP publishing uses GitHub OIDC for the organization namespace; no registry token is embedded in the repository. The package must be visible on PyPI before the registry accepts its README ownership marker.
 
