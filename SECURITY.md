@@ -19,6 +19,9 @@ Report security issues privately to:
 
 **hello@elesync.dev**
 
+or use **Report a vulnerability** on the repository's
+[Security tab](https://github.com/darknodebros/elesync/security/advisories/new).
+
 Include, when possible:
 
 1. A description of the vulnerability
