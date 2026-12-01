@@ -393,6 +393,14 @@ class TestLicenseMetadata(unittest.TestCase):
         license_classifiers = re.findall(r'"(License :: [^"]+)"', text)
         self.assertEqual(license_classifiers, ["License :: Other/Proprietary License"])
 
+    def test_metadata_and_readme_say_beta(self):
+        """The beta launched while pyproject still said Production/Stable."""
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        status = re.findall(r'"(Development Status :: [^"]+)"', text)
+        self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Free public beta", readme[: readme.index("## The five-minute path")])
+
     def test_license_grants_free_public_beta_use(self):
         """A public beta needs a written grant to use the software. The old
         LICENSE granted no permission at all without a separate agreement."""

@@ -4,6 +4,10 @@
 
 ## Your private AI workspace
 
+> **Free public beta.** EleSync is free to download and use while it is in beta.
+> Expect rough edges, back up your vault, and please
+> [report problems](https://github.com/darknodebros/elesync/issues).
+
 EleSync gives you a private workspace that your AI tools can share.
 
 When every AI assistant keeps a separate history, you repeat the same background,
@@ -295,7 +299,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.80** (1173 tests, ~12,500 LOC). The current product focus is stabilization:
+EleSync is at **1.24.80** (1174 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

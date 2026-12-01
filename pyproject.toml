@@ -13,7 +13,7 @@ keywords = ["mcp", "ai-memory", "local-first", "claude", "chatgpt", "gemini",
             "grok", "deepseek", "memory", "elesync"]
 authors = [{ name = "Alphanymous" }]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "License :: Other/Proprietary License",
