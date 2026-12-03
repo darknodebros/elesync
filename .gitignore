@@ -105,6 +105,7 @@ htmlcov/
 # Adding a legitimate new root entry means editing BOTH this list and the
 # allowlist in ci.yml; tests/test_packaging.py asserts the two never drift.
 /*
+!/.agents/
 !/.gitattributes
 !/.github/
 !/.gitignore
@@ -124,6 +125,7 @@ htmlcov/
 !/docs/
 !/elesync/
 !/examples/
+!/glama.json
 !/index.html
 !/packaging/
 !/pyproject.toml
