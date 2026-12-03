@@ -19,8 +19,8 @@ EleSync is now a free public beta.
   of charge for personal or commercial purposes, read the source and modify their own copy.
   Redistribution and publishing modified versions still need written permission.
 - README and setup guide install from the GitHub release (installer, Linux binaries, or the
-  release wheel with pipx/pip) while EleSync is not yet on PyPI. The source instructions now
-  change into the folder `git clone` actually creates.
+  release wheel with pipx/pip) because PyPI publication was still pending at the time. The
+  source instructions now change into the folder `git clone` actually creates.
 - The landing page links to the latest release and the install guide, and says beta. Its CI
   guard now checks that it stays self-contained and links only to the official repository.
 - Package metadata says "Development Status :: 4 - Beta".
