@@ -130,6 +130,7 @@ jobs:
       - name: No stray root-level files
         run: |
           allowed=$(cat << 'EOF'
+          .agents
           .gitattributes
           .github
           .gitignore
