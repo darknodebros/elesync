@@ -111,19 +111,15 @@ sudo apt install python3 python3-pip
 
 ### Step 1 — Install EleSync
 
-EleSync is not on PyPI, so `pip install elesync` will
-not find it. Install it from the GitHub repository.
+Install EleSync from PyPI.
 
 > 💡 **On Windows and don't want the terminal?** Download `EleSync-Setup.exe` from the
 > latest release instead (see the [README](README.md#install)) and use the dashboard.
 
-1. Open
-   [github.com/darknodebros/EleSync](https://github.com/darknodebros/EleSync).
-2. Click the green **Code** button → **Download ZIP**. Leave the file zipped.
-3. Paste this into the terminal (change the path to where the ZIP was saved) and press **Enter**:
+Paste this into the terminal and press **Enter**:
 
 ```
-pip install "C:\Users\YourName\Downloads\EleSync-master.zip"
+pip install elesync
 ```
 
 A bunch of text scrolls by — that's normal. When it stops, check it worked:
@@ -613,4 +609,4 @@ Nothing is ever sent anywhere — your memories stay exactly where you put them.
 
 ---
 
-*EleSync is proprietary software — see [LICENSE](LICENSE).*
+*EleSync is proprietary software, free to use during the public beta — see [LICENSE](LICENSE).*

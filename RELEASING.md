@@ -1,6 +1,7 @@
 # Releasing EleSync
 
-EleSync is developed and distributed as proprietary software.
+EleSync is proprietary software, distributed free of charge under the
+[EleSync Public Beta License](LICENSE).
 
 Historical versions previously released under the MIT License remain governed by the licenses attached to those specific releases.
 
@@ -18,19 +19,27 @@ Historical versions previously released under the MIT License remain governed by
 
 The current public repository is `darknodebros/elesync`. Release tags publish
 Windows and Linux downloads, a Python wheel and sdist, then PyPI, then the MCP
-Registry listing `io.github.darknodebros/elesync`. The license remains proprietary.
+Registry listing `io.github.darknodebros/elesync`. The license remains proprietary
+(free use during the public beta; see LICENSE).
 GitHub Pages hosts the website; Vercel is no longer the deployment target.
 
 One-time service configuration:
 
-- Enable Settings → Pages → Source: GitHub Actions in this repository. Set the custom domain to `elesync.dev` and enforce HTTPS after domain validation.
-- Point the domain's DNS at GitHub Pages, removing the old Vercel destination. Confirm ownership before switching live DNS. The default project address is `https://darknodebros.github.io/elesync/`.
-- In the existing PyPI `elesync` project, configure a Trusted Publisher with owner `darknodebros`, repository `elesync`, workflow `release.yml`, environment `pypi`. The old repository's trust configuration does not cover this repository.
+- Settings → Pages → Source: GitHub Actions. The custom domain is `elesync.dev`, with HTTPS enforced (set up on 2026-12-01). The Pages workflow ignores the `CNAME` file, so the domain lives in the Pages settings.
+- DNS is at Namecheap (Advanced DNS): four `A` records for `@` pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` for `www` pointing to `darknodebros.github.io`. The `MX` records handle email for the domain: leave them alone. `https://darknodebros.github.io/elesync/` and `www.elesync.dev` redirect to `https://elesync.dev/`.
+- PyPI publishes through a Trusted Publisher on the `elesync` project: owner `darknodebros`, repository `elesync`, workflow `release.yml`, environment `pypi` (set up on 2026-12-01; v1.24.81 was the first release on PyPI). If the `pypi` job fails with `invalid-publisher`, check these values, then rerun only the failed jobs with `gh run rerun <run-id> --failed`.
 - MCP publishing uses GitHub OIDC for the organization namespace; no registry token is embedded in the repository. The package must be visible on PyPI before the registry accepts its README ownership marker.
 
 The MCP entry starts a local stdio server. GitHub Pages serves only the static
 website; remote MCP connections still run on the user's computer or server.
 Never put vault files, provider keys, or runtime configuration in the Pages artifact.
+
+## Version surfaces
+
+A version bump must update all of these together; `tests/test_packaging.py` checks them:
+`pyproject.toml`, `elesync/__init__.py`, both versions in `server.json`, the README status
+line, a `## [x.y.z]` section in
+`CHANGELOG.md`, and the project entry in `uv.lock` (run `uv lock`).
 
 ## Release safety
 

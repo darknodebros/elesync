@@ -53,9 +53,9 @@ def _full_id(store: MemoryStore, remember_result: str) -> str:
 class TestAutoSupersedeFires(unittest.TestCase):
     def test_clean_single_conflict_is_auto_superseded(self):
         with _tmp_svc() as (store, svc):
-            old = svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            old = svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             old_id = _full_id(store, old)
-            new = svc.remember("Santo is based in Portland", type="fact", tags="location")
+            new = svc.remember("Alex is based in Portland", type="fact", tags="location")
 
             self.assertIn("Auto-superseded", new)
             self.assertIn(old_id[:8], new)
@@ -67,11 +67,11 @@ class TestAutoSupersedeFires(unittest.TestCase):
 
     def test_recall_drops_superseded_and_history_walks_it(self):
         with _tmp_svc() as (store, svc):
-            svc.remember("Santo is based in Westbrook", type="fact", tags="location")
-            new = svc.remember("Santo is based in Portland", type="fact", tags="location")
+            svc.remember("Alex is based in Westbrook", type="fact", tags="location")
+            new = svc.remember("Alex is based in Portland", type="fact", tags="location")
             new_id = _full_id(store, new)
 
-            recalled = svc.recall("Santo based")
+            recalled = svc.recall("Alex based")
             self.assertIn("Portland", recalled)
             self.assertNotIn("Westbrook", recalled)
             # History still knows the old value.
@@ -79,9 +79,9 @@ class TestAutoSupersedeFires(unittest.TestCase):
 
     def test_reindex_round_trip_preserves_auto_supersession(self):
         with _tmp_svc() as (store, svc):
-            old = svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            old = svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             old_id = _full_id(store, old)
-            svc.remember("Santo is based in Portland", type="fact", tags="location")
+            svc.remember("Alex is based in Portland", type="fact", tags="location")
 
             # Rebuild the SQLite index from the markdown notes (files are truth).
             store.reindex()
@@ -99,27 +99,27 @@ class TestAutoSupersedeStaysOut(unittest.TestCase):
             from elesync.models import MemoryItem
 
             store.upsert_status(
-                MemoryItem(content="Santo is based in Westbrook", type="fact", tags="location")
+                MemoryItem(content="Alex is based in Westbrook", type="fact", tags="location")
             )
             store.upsert_status(
-                MemoryItem(content="Santo is based in Portland", type="fact", tags="location")
+                MemoryItem(content="Alex is based in Portland", type="fact", tags="location")
             )
-            new = svc.remember("Santo is based in Augusta", type="fact", tags="location")
+            new = svc.remember("Alex is based in Augusta", type="fact", tags="location")
             self.assertNotIn("Auto-superseded", new)
             self.assertEqual(len(store.all(include_superseded=False)), 3)
 
     def test_cross_scope_does_not_fire(self):
         with _tmp_svc() as (store, svc):
-            svc.remember("Santo is based in Westbrook", type="fact", scopes="work", tags="location")
+            svc.remember("Alex is based in Westbrook", type="fact", scopes="work", tags="location")
             new = svc.remember(
-                "Santo is based in Portland", type="fact", scopes="home", tags="location"
+                "Alex is based in Portland", type="fact", scopes="home", tags="location"
             )
             self.assertNotIn("Auto-superseded", new)
             self.assertEqual(len(store.all(include_superseded=False)), 2)
 
     def test_below_threshold_does_not_fire(self):
         with _tmp_svc() as (store, svc):
-            svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             new = svc.remember("The office coffee machine is broken again", type="fact")
             self.assertNotIn("Auto-superseded", new)
             self.assertEqual(len(store.all(include_superseded=False)), 2)
@@ -128,26 +128,26 @@ class TestAutoSupersedeStaysOut(unittest.TestCase):
         with _tmp_svc() as (store, svc):
             # Same clean update shape, but no shared tag — the subject anchor is
             # absent, so auto-supersession abstains and both facts stay live.
-            svc.remember("Santo is based in Westbrook", type="fact")
-            new = svc.remember("Santo is based in Portland", type="fact")
+            svc.remember("Alex is based in Westbrook", type="fact")
+            new = svc.remember("Alex is based in Portland", type="fact")
             self.assertNotIn("Auto-superseded", new)
             self.assertEqual(len(store.all(include_superseded=False)), 2)
 
     def test_non_fact_does_not_fire(self):
         with _tmp_svc() as (store, svc):
-            svc.remember("Santo prefers dark mode in the editor", type="preference")
-            new = svc.remember("Santo prefers light mode in the editor", type="preference")
+            svc.remember("Alex prefers dark mode in the editor", type="preference")
+            new = svc.remember("Alex prefers light mode in the editor", type="preference")
             self.assertNotIn("Auto-superseded", new)
 
     def test_resolved_pair_does_not_fire(self):
         with _tmp_svc() as (store, svc):
-            a = svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            a = svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             a_id = _full_id(store, a)
-            b = svc.remember("Santo is based in Portland Maine", type="fact", tags="location")
+            b = svc.remember("Alex is based in Portland Maine", type="fact", tags="location")
             b_id = _full_id(store, b)
             # A human already resolved this pair; record it so auto never re-acts.
             store.record_resolution("c1", [(a_id, b_id)], kept_id=a_id, strategy="manual")
-            new = svc.remember("Santo is based in Portland", type="fact", tags="location")
+            new = svc.remember("Alex is based in Portland", type="fact", tags="location")
             # New vs the already-resolved pair members must not auto-fire against a
             # resolved relationship.
             candidate = conflicts_mod.auto_supersede_candidate(
@@ -166,11 +166,11 @@ class TestKillSwitchAndExplicit(unittest.TestCase):
         import os
 
         with _tmp_svc() as (store, svc):
-            svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             prev = os.environ.get("ELESYNC_AUTO_SUPERSEDE")
             os.environ["ELESYNC_AUTO_SUPERSEDE"] = "0"
             try:
-                new = svc.remember("Santo is based in Portland", type="fact", tags="location")
+                new = svc.remember("Alex is based in Portland", type="fact", tags="location")
             finally:
                 if prev is None:
                     del os.environ["ELESYNC_AUTO_SUPERSEDE"]
@@ -181,7 +181,7 @@ class TestKillSwitchAndExplicit(unittest.TestCase):
 
     def test_explicit_supersedes_still_wins(self):
         with _tmp_svc() as (store, svc):
-            old = svc.remember("Santo is based in Westbrook", type="fact", tags="location")
+            old = svc.remember("Alex is based in Westbrook", type="fact", tags="location")
             old_id = _full_id(store, old)
             new = svc.remember(
                 "Completely unrelated note about the weather",
@@ -194,9 +194,9 @@ class TestKillSwitchAndExplicit(unittest.TestCase):
 
     def test_readonly_never_auto_supersedes(self):
         with _tmp_svc() as (store, _writer):
-            _writer.remember("Santo is based in Westbrook", type="fact", tags="location")
+            _writer.remember("Alex is based in Westbrook", type="fact", tags="location")
             ro = MemoryService(store, readonly=True)
-            out = ro.remember("Santo is based in Portland", type="fact", tags="location")
+            out = ro.remember("Alex is based in Portland", type="fact", tags="location")
             self.assertNotIn("Auto-superseded", out)
             self.assertEqual(len(store.all(include_superseded=False)), 1)
 

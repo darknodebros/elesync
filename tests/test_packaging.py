@@ -88,6 +88,41 @@ class TestVersionSurfacesAgree(unittest.TestCase):
         self.assertEqual(m.group(1), _pyproject_version())
 
 
+class TestReadmeInstallPath(unittest.TestCase):
+    """A stranger must be able to install from the docs alone. Before EleSync
+    reached PyPI the README led with a PyPI command that could not work; once
+    it was published, the docs still said it was not on PyPI. The source
+    instructions also cloned `elesync` then changed into `EleSync`, which
+    fails on case-sensitive file systems."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        cls.install = text[text.index("## Install\n") : text.index("## First import\n")]
+        cls.setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
+
+    def test_readme_installs_from_pypi_and_the_mcp_registry_name(self):
+        self.assertIn("pipx install elesync\n", self.install)
+        self.assertIn("uvx --from elesync elesync", self.install)
+        manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        self.assertIn(manifest["name"], self.install)
+
+    def test_setup_guide_installs_from_pypi(self):
+        self.assertIn("pip install elesync\n", self.setup)
+        self.assertNotIn("EleSync-master.zip", self.setup)
+
+    def test_docs_do_not_say_elesync_is_missing_from_pypi(self):
+        for name, text in (("README.md", self.install), ("SETUP.md", self.setup)):
+            with self.subTest(doc=name):
+                self.assertNotRegex(text, r"(?i)not on PyPI")
+
+    def test_clone_folder_matches_repository_name(self):
+        clone = re.search(r"git clone \S+/([^/\s]+?)(?:\.git)?\n(cd \S+)", self.install)
+        self.assertIsNotNone(clone, "source install instructions not found")
+        assert clone is not None  # for mypy
+        self.assertEqual(clone.group(2), f"cd {clone.group(1)}")
+
+
 class TestStaticAssetsShipped(unittest.TestCase):
     """The dashboard and login JS/CSS live in ``elesync/static/`` and are served
     at runtime from the installed package. If they are not declared as
@@ -249,34 +284,52 @@ class TestReadmeStatusCounts(unittest.TestCase):
         )
 
 
-class TestLandingPagePrivacy(unittest.TestCase):
-    """The public site is deliberately a description-only holding page."""
+class TestLandingPage(unittest.TestCase):
+    """The public site is one self-contained page that points visitors at the
+    official repository so they can download the beta. It used to be a
+    description-only holding page with no way to get the product."""
 
     @classmethod
     def setUpClass(cls):
         cls.html = (ROOT / "index.html").read_text(encoding="utf-8")
+        path = ROOT / "scripts" / "verify_site.py"
+        spec = importlib.util.spec_from_file_location("_test_packaging_verify_site", path)
+        assert spec and spec.loader, f"could not load {path}"
+        cls.verify_site = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.verify_site)
 
-    def test_page_and_deployments_expose_no_external_content(self):
-        self.assertNotRegex(self.html, r"\b(?:href|src)=")
-        self.assertNotIn("<script", self.html.lower())
+    def test_page_passes_the_source_check(self):
+        self.assertEqual(self.verify_site.check_source(self.html), [])
+
+    def test_deployment_publishes_only_the_page(self):
         self.assertFalse((ROOT / "vercel.json").exists())
         pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
         self.assertIn("cp index.html _site/", pages)
         self.assertIn("cp CNAME _site/", pages)
 
-    def test_page_has_no_setup_or_distribution_guidance(self):
-        forbidden = re.compile(
-            r"\b(?:install|download|setup|quickstart|getting started|pipx?|pypi|"
-            r"scoop|homebrew|winget|docker|npm|npx|curl|wget|powershell|bash|"
-            r"terminal|command line|mcp|registry|github)\b",
-            re.IGNORECASE,
-        )
-        self.assertEqual(
-            sorted({match.group(0).lower() for match in forbidden.finditer(self.html)}),
-            [],
-        )
+    def test_ci_runs_the_source_check(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("python scripts/verify_site.py --check-source index.html", ci)
 
-    def test_page_keeps_only_product_description(self):
+    def test_source_check_rejects_scripts_resources_and_foreign_links(self):
+        ok = (
+            '<p>Free beta</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
+            "Download</a>"
+        )
+        self.assertEqual(self.verify_site.check_source(ok), [])
+        for bad in (
+            ok + "<script>alert(1)</script>",
+            ok + '<img src="https://tracker.example/pixel.gif">',
+            ok + '<link rel="stylesheet" href="https://github.com/darknodebros/elesync/x.css">',
+            ok + '<a href="https://evil.example/elesync">mirror</a>',
+            ok + '<a href="https://github.com/darknodebros/elesync-fake">fork</a>',
+            ok.replace("Free beta", "Free"),
+            "<p>beta</p>",
+        ):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.verify_site.check_source(bad), [])
+
+    def test_page_keeps_the_product_description(self):
         self.assertIn("private AI workspace", self.html)
         self.assertIn("local-first AI workspace", self.html)
         self.assertEqual(self.html.count("<main>"), 1)
@@ -342,6 +395,23 @@ class TestLicenseMetadata(unittest.TestCase):
         self.assertRegex(text, r'license\s*=\s*\{\s*text\s*=\s*"Proprietary"\s*\}')
         license_classifiers = re.findall(r'"(License :: [^"]+)"', text)
         self.assertEqual(license_classifiers, ["License :: Other/Proprietary License"])
+
+    def test_metadata_and_readme_say_beta(self):
+        """The beta launched while pyproject still said Production/Stable."""
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        status = re.findall(r'"(Development Status :: [^"]+)"', text)
+        self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Free public beta", readme[: readme.index("## The five-minute path")])
+
+    def test_license_grants_free_public_beta_use(self):
+        """A public beta needs a written grant to use the software. The old
+        LICENSE granted no permission at all without a separate agreement."""
+        text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("EleSync Public Beta License", text)
+        self.assertIn("download, install and run EleSync", text)
+        self.assertIn("personal or commercial purposes", text)
+        self.assertNotIn("No permission is granted", text)
 
     def test_windows_exe_copyright_matches_license(self):
         spec = (ROOT / "scripts" / "elesync.spec").read_text(encoding="utf-8")

@@ -10,7 +10,6 @@ This applies to issues, pull requests, discussions, and any other project space.
 
 **Enforcement:** maintainers may edit, hide, or remove contributions that violate these
 norms, and may block repeat or serious offenders. If you experience or witness unacceptable
-behaviour, open a confidential report by contacting the maintainers at the address listed on
-the project's GitHub organization profile.
+behaviour, send a confidential report to the maintainers at **hello@elesync.dev**.
 
 We aim to handle reports promptly, fairly, and with discretion.
