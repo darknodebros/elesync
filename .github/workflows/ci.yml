@@ -149,6 +149,7 @@ jobs:
           docs
           elesync
           examples
+          glama.json
           index.html
           packaging
           pyproject.toml
