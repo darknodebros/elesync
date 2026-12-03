@@ -130,6 +130,7 @@ jobs:
       - name: No stray root-level files
         run: |
           allowed=$(cat << 'EOF'
+          .agents
           .gitattributes
           .github
           .gitignore
@@ -148,6 +149,7 @@ jobs:
           docs
           elesync
           examples
+          glama.json
           index.html
           packaging
           pyproject.toml
