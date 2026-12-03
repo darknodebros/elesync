@@ -1,3 +1,7 @@
+
+
+[![EleSync MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/darknodebros/EleSync/badges/card.svg)](https://glama.ai/mcp/servers/darknodebros/EleSync)
+
 # EleSync
 
 <!-- mcp-name: io.github.darknodebros/elesync -->
@@ -5,7 +9,7 @@
 ## Your private AI workspace
 
 > **Free public beta.** EleSync is free to download and use while it is in beta.
-> Expect rough edges, back up your vault, and please
+> Don't expect rough edges, but always be safe and back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
 EleSync gives you a private workspace that your AI tools can share.
