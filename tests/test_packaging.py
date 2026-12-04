@@ -144,6 +144,13 @@ class TestStaticAssetsShipped(unittest.TestCase):
             text,
             "static assets must be declared as package-data or they won't ship",
         )
+        setuptools = text.split("[tool.setuptools]", 1)[1]
+        setuptools = re.split(r"\n\[", setuptools, maxsplit=1)[0]
+        self.assertIn(
+            '"elesync.static"',
+            setuptools,
+            "the static package must be listed explicitly when packages are configured manually",
+        )
         block = text.split("[tool.setuptools.package-data]", 1)[1]
         # Stop at the next table header so we only inspect this section.
         block = re.split(r"\n\[", block, maxsplit=1)[0]
@@ -390,11 +397,24 @@ class TestLicenseMetadata(unittest.TestCase):
     classifier and the Windows .exe version info still claimed MIT. Package
     metadata must agree with LICENSE."""
 
-    def test_pyproject_classifiers_match_proprietary_license(self):
+    def test_pyproject_uses_pep639_license_metadata(self):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertRegex(text, r'license\s*=\s*\{\s*text\s*=\s*"Proprietary"\s*\}')
+        self.assertRegex(
+            text,
+            r'(?m)^license\s*=\s*"LicenseRef-EleSync-Public-Beta"\s*$',
+            "use a PEP 639 SPDX license reference instead of deprecated table metadata",
+        )
+        self.assertRegex(
+            text,
+            r'(?m)^license-files\s*=\s*\["LICENSE"\]\s*$',
+            "include the EleSync Public Beta License text in distributions",
+        )
         license_classifiers = re.findall(r'"(License :: [^"]+)"', text)
-        self.assertEqual(license_classifiers, ["License :: Other/Proprietary License"])
+        self.assertEqual(
+            license_classifiers,
+            [],
+            "license classifiers are superseded by the SPDX expression",
+        )
 
     def test_metadata_and_readme_say_beta(self):
         """The beta launched while pyproject still said Production/Stable."""

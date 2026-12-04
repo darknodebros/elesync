@@ -7,7 +7,8 @@ name = "elesync"
 version = "1.24.81"
 description = "Local-first AI project workspace — a private vault where approved assistants share context, knowledge, and tasks."
 readme = "README.md"
-license = { text = "Proprietary" }
+license = "LicenseRef-EleSync-Public-Beta"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 keywords = ["mcp", "ai-memory", "local-first", "claude", "chatgpt", "gemini",
             "grok", "deepseek", "memory", "elesync"]
@@ -16,7 +17,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
-    "License :: Other/Proprietary License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -58,7 +58,7 @@ Repository = "https://github.com/darknodebros/elesync"
 Issues = "https://github.com/darknodebros/elesync/issues"
 
 [tool.setuptools]
-packages = ["elesync", "elesync.commands"]
+packages = ["elesync", "elesync.commands", "elesync.static"]
 
 [tool.setuptools.package-data]
 elesync = ["static/*.css", "static/*.js", "static/*.png", "static/*.webp", "static/*.json", "static/*.svg", "static/*.woff2", "static/*.txt"]
