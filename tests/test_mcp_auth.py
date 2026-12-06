@@ -67,12 +67,48 @@ class TestBearerAuthEnforced(unittest.TestCase):
         self._built_stores.append(mcp.elesync_store)
         return mcp
 
+    def test_revocation_and_rotation_apply_without_restart(self):
+        config = {"http": {"auth": {"token": "first"}}}
+        with (
+            patch.dict(os.environ, {}, clear=False) as env,
+            patch("elesync.cli._load_config", side_effect=lambda: config),
+        ):
+            env.pop("ELESYNC_TOKEN", None)
+            mcp = self._build(auth_token=None)
+            client = TestClient(mcp.streamable_http_app(), raise_server_exceptions=False)
+
+            def check(token):
+                return client.get(
+                    "/missing", headers={"Authorization": "Bearer " + token}
+                ).status_code
+
+            self.assertNotEqual(check("first"), 401)
+            config["http"]["auth"]["token"] = "second"
+            self.assertEqual(check("first"), 401)
+            self.assertNotEqual(check("second"), 401)
+            config["http"]["auth"].pop("token")
+            self.assertEqual(check("second"), 401)
+            self.assertEqual(check("first"), 401)
+
     def test_streamable_http_rejects_missing_auth(self):
         mcp = self._build()
         app = mcp.streamable_http_app()
         client = TestClient(app, raise_server_exceptions=False)
         resp = client.get("/definitely-not-a-real-path")
         self.assertEqual(resp.status_code, 401, resp.text)
+
+    def test_oauth_resource_requires_auth_before_any_token_exists(self):
+        with (
+            patch.dict(
+                os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}, clear=True
+            ),
+            patch("elesync.cli._load_config", return_value={}),
+        ):
+            server = self._build(auth_token=None)
+            client = TestClient(server.streamable_http_app(), raise_server_exceptions=False)
+            response = client.get("/missing")
+            self.assertEqual(response.status_code, 401)
+            self.assertIn("resource_metadata=", response.headers["www-authenticate"])
 
     def test_streamable_http_rejects_wrong_token(self):
         mcp = self._build()

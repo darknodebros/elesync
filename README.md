@@ -6,10 +6,10 @@
 
 <!-- mcp-name: io.github.darknodebros/elesync -->
 
-## Your private AI workspace
+## Your AI changes. Your memory shouldn't.
 
 > **Free public beta.** EleSync is free to download and use while it is in beta.
-> Don't expect rough edges, but always be safe and back up your vault, and please
+> Expect rough edges, back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
 EleSync gives you a private workspace that your AI tools can share.
@@ -35,62 +35,21 @@ Approved AI assistants
 No EleSync account, hosted cloud database, e-mail registration, telemetry, subscription,
 or mandatory cloud sync is required.
 
+Optional features can contact external services: connected assistants receive the context
+you grant them, cloud summarization sends selected content to its provider, and optional
+semantic search may download a model. Review the provider's privacy terms before use.
+
 ## The five-minute path
 
-A new user should be able to go from installation to a useful AI workspace like this:
+1. Install EleSync and choose a local vault.
+2. Import or add memories, then create a project to organize them.
+3. Connect an assistant and ask it to retrieve your project context.
 
-1. **Choose a vault.** Pick the local folder where EleSync will keep your workspace.
-2. **Protect access.** Add a local dashboard username and password when you need remote
-   or shared-device access.
-3. **Import AI history.** Bring in ChatGPT, Claude, Gemini, WhatsApp, or other supported
-   exports and review what will become durable context.
-4. **Create a project.** Give your memories a purpose and a boundary.
-5. **Connect an assistant.** Connect Claude Desktop locally, or use a secure HTTPS/OAuth
-   flow for a remote assistant such as ChatGPT, Gemini, or Grok.
-6. **Test recall.** Ask your assistant: `What useful context can you retrieve from EleSync?`
-
-The dashboard includes a guided first-launch wizard and progress tracking for these steps.
-
-## What EleSync does
-
-- **Memory:** gives assistants continuity across conversations and providers.
-- **Projects:** give context purpose, organization, and boundaries.
-- **Knowledge:** stores reusable knowledge sheets, tasks, decisions, and handoffs.
-- **MCP/connectors:** let approved AI assistants participate in the workspace.
-- **Imports:** bring existing AI history, documents, and WhatsApp conversations into one place.
-- **PWA/mobile:** capture and access the workspace from a phone while your computer runs EleSync.
-- **Privacy:** keeps the vault local-first and makes sharing explicit.
-
-Important: when you connect an AI assistant, that assistant may read the context you make
-available to it. Use project boundaries, scopes, read-only permissions, and separate vaults
-when you need stronger limits.
-
-## Visual tour
-
-The dashboard is the center of the workspace: memories, projects, imports, connection health,
-and mobile access are all reached from one place.
-
-The product workflow is:
-
-| Area | What you use it for |
-| --- | --- |
-| **Import** | Upload ChatGPT, Claude, Gemini, WhatsApp, JSON, CSV, Markdown, TXT, or ZIP exports. |
-| **Memories** | Search, review, edit, and organize imported and saved context. |
-| **Projects** | Collect memories, knowledge sheets, tasks, decisions, and handoffs. |
-| **Connect AI** | Configure local Claude Desktop or secure remote AI connections. |
-| **Connection Health** | See whether the vault, dashboard security, local clients, and remote setup are ready. |
-| **PWA/mobile** | Capture text, links, and imports from a phone. |
-
-## Privacy by design
-
-- **Local-first:** notes and the search index live in the vault on your computer.
-- **User-controlled:** you choose the vault folder, backups, and what becomes durable.
-- **No mandatory cloud account:** normal local use works without an EleSync cloud service.
-- **Optional encryption:** encrypted vaults use Argon2id and XSalsa20-Poly1305 at rest;
-  plaintext remains the default for portability.
-- **Scoped AI access:** client grants can limit which memory scopes an assistant can read or write.
-- **Project isolation:** project-bound connections cannot recall or modify memories outside their project.
-- **Reviewable imports:** imported conversations and WhatsApp messages can be reviewed before saving.
+EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
+optional at-rest encryption is available. Back up your vault, and use project boundaries,
+scopes and read-only grants to limit assistant access. A connected assistant can read the
+context you make available to it. Remote connections require HTTPS and authorization.
+See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
 
 ## Install
 
@@ -265,9 +224,9 @@ ele web                         # open the local dashboard
 ele doctor                      # check installation health
 ele import memories.json        # import exported memories or notes
 echo "I prefer dark mode" | ele import -
-ele remember "Prefer short answers with examples"
-ele recall "how should my AI answer me?"
-ele sync                        # rebuild the local search index
+ele add "Prefer short answers with examples"
+ele search "short answers"
+ele sync                        # reconcile the local search index
 ele summary                     # show a vault summary
 ```
 
@@ -286,7 +245,7 @@ Common fixes:
 
 - If the dashboard does not open, run `ele web` and copy the error.
 - If an AI assistant cannot see memories, restart it after setup.
-- If search looks stale, run `ele sync`.
+- If search looks stale, run `ele sync`; use `ele reindex` to rebuild the index.
 - If an import looks wrong, keep the original export and check its source format.
 - If a remote connector is rejected, verify HTTPS, the public `/mcp` URL, the tunnel target,
   and the authentication state in Connection Health.
@@ -301,7 +260,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.81** (1175 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.82** (1203 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

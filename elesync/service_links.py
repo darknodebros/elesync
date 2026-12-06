@@ -43,6 +43,8 @@ class LinkServiceMixin:
         to another. Never raises: a bad reference degrades to a message."""
         from .service import READONLY_MSG
 
+        if self.project_id:
+            return "Global memory changes are unavailable for project-scoped connections."
         op = "UNLINK" if remove else "LINK"
         try:
             self.access.require_write()
@@ -92,6 +94,10 @@ class LinkServiceMixin:
 
     def related_memories(self, memory_ref: str) -> str:
         """Memories directly linked to or from ``memory_ref``, both directions."""
+        try:
+            self.access.require_read()
+        except PermissionError as error:
+            return str(error)
         self.audit.log("RELATED", client=self._client_label, detail=f"id={memory_ref!r}")
         memory_id, err = self._resolve(memory_ref)
         if memory_id is None:

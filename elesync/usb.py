@@ -800,9 +800,8 @@ _LAUNCHER_TEMPLATE = '''\
 └──────────────────────────────────────────────────────────────────────┘
 
 What this does:
-  1. Checks that EleSync is installed. EleSync is not on PyPI, so install
-     it first; if it's missing, this script
-     tells you how and stops.
+  1. Checks that EleSync is installed. If it is missing, this script
+     tells you how to install it and stops.
   2. Connects this USB vault to your AI client — one onboard command.
   3. You're done. Restart your AI client to activate.
 """
@@ -816,18 +815,15 @@ print("🐘  EleSync Portable Setup")
 print("=" * 50)
 
 # --- Step 1: check EleSync is installed ----------------------------------
-# EleSync is not on PyPI, so this script can't install it for you.
+# Tell the user how to install EleSync; never install it automatically.
 try:
     import elesync  # noqa: F401
 except ImportError:
     print("❌  EleSync is not installed for this Python.")
     print()
-    print("    EleSync is not on PyPI, so this")
-    print("    script can't install it. Install it first:")
+    print("    Install EleSync from PyPI using this Python:")
     print()
-    print("    • From source: download the ZIP from the private GitHub repository")
-    print("      (github.com/darknodebros/EleSync → Code → Download ZIP), run")
-    print('        python -m pip install "<path to EleSync-master.zip>"')
+    print("        python -m pip install elesync")
     print("      and then run this script again.")
     print()
     if os.name == "nt":
@@ -905,8 +901,8 @@ without your passphrase — not even if this drive is lost or stolen.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Requirements: Python 3.11 or newer  (python.org/downloads), with
-              EleSync installed. EleSync is not on PyPI; if it's
-              missing, RUN_ME.py tells you how to install it.
+              EleSync installed. If it is missing, RUN_ME.py tells
+              you how to install it from PyPI.
 
   1. Open a terminal (Command Prompt on Windows, Terminal on Mac/Linux)
   2. Run:   python RUN_ME.py

@@ -113,13 +113,12 @@ class TestUsbInstall(unittest.TestCase):
         self.assertIn("onboard", content)
 
     def test_launcher_does_not_pip_install_elesync(self):
-        # EleSync is not on PyPI: `pip install elesync` always fails, so the
-        # launcher must point at the private install paths instead.
+        # The launcher provides installation help without installing anything.
         self._install()
         content = (self.drive / "RUN_ME.py").read_text(encoding="utf-8")
         self.assertNotIn('"install", "elesync"', content)
-        self.assertIn("not on PyPI", content)
-        self.assertIn("EleSync-master.zip", content)
+        self.assertNotIn("not on PyPI", content)
+        self.assertIn("python -m pip install elesync", content)
         self.assertIn("EleSync-Setup.exe", content)
         compile(content, "RUN_ME.py", "exec")
 
@@ -138,7 +137,7 @@ class TestUsbInstall(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(r.stderr, "")
         self.assertIn("EleSync is not installed", r.stdout)
-        self.assertIn('python -m pip install "<path to EleSync-master.zip>"', r.stdout)
+        self.assertIn("python -m pip install elesync", r.stdout)
         if os.name == "nt":
             self.assertIn("usb attach", r.stdout)
         self.assertNotIn("Connecting vault", r.stdout)

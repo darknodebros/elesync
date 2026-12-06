@@ -14,6 +14,7 @@ compartment.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -126,6 +127,8 @@ class MemoryService(LinkServiceMixin):
     def _resolve_project(self, project_id: str) -> dict:
         """Resolve a full project id or unique prefix to its canonical row."""
         prefix = project_id.strip() if isinstance(project_id, str) else ""
+        if self.project_id:
+            self.access.require_project(prefix)
         matches = [project for project in self.store.projects() if project["id"].startswith(prefix)]
         if not prefix or not matches:
             raise ValueError("Project not found. Use list_projects to see available project ids.")
@@ -280,9 +283,10 @@ class MemoryService(LinkServiceMixin):
 
     def _get_clusters(self) -> list[list]:
         """Return conflict clusters, skipping already-resolved pairs."""
+        self.access.require_read()
         resolved = self.store.resolved_pairs()
         return conflicts_mod.find_conflicts(
-            self._visible(self.store.all()),
+            [item for item in self._project_items() if not item.superseded_by],
             resolved_pairs=resolved,
             vectors=self._vectors(),
         )
@@ -292,7 +296,10 @@ class MemoryService(LinkServiceMixin):
         with provenance — so the user can resolve them (e.g. `forget` the stale one).
         Only memories this client is allowed to see are considered, so conflict
         output never leaks a memory from outside the client's scope."""
-        clusters = self._get_clusters()
+        try:
+            clusters = self._get_clusters()
+        except PermissionError as error:
+            return str(error)
         if not clusters:
             return "No conflicting memories found."
         out = [f"Found {len(clusters)} possible conflict(s) — review and `forget` the wrong one:"]
@@ -304,7 +311,10 @@ class MemoryService(LinkServiceMixin):
 
     def conflicts_list(self) -> str:
         """List unresolved conflicts with stable cluster IDs for use with resolve-conflict."""
-        clusters = self._get_clusters()
+        try:
+            clusters = self._get_clusters()
+        except PermissionError as error:
+            return str(error)
         if not clusters:
             return "No conflicting memories found."
         out = [
@@ -336,6 +346,8 @@ class MemoryService(LinkServiceMixin):
         `history`) rather than deleted. The resolution is recorded so the cluster
         won't resurface.
         """
+        if self.project_id:
+            return "Global memory changes are unavailable for project-scoped connections."
         try:
             self.access.require_write()
         except PermissionError:
@@ -347,7 +359,10 @@ class MemoryService(LinkServiceMixin):
         if strategy and strategy not in ("newest", "oldest", "longest"):
             return "Strategy must be one of: newest, oldest, longest."
 
-        clusters = self._get_clusters()
+        try:
+            clusters = self._get_clusters()
+        except PermissionError as error:
+            return str(error)
         if not clusters:
             return "No unresolved conflicts found."
 
@@ -412,6 +427,12 @@ class MemoryService(LinkServiceMixin):
         """Show the supersession chain a memory belongs to — every version that
         led to or replaced it, oldest first — so an AI can see what a fact used
         to be and when it changed. This is the "what was true when" view."""
+        try:
+            self.access.require_read()
+        except PermissionError as error:
+            return str(error)
+        if self.project_id:
+            return "History is unavailable for project-scoped connections."
         self.audit.log("HISTORY", client=self._client_label, detail=f"id={memory_id!r}")
         target, err = self._resolve(memory_id)
         if target is None:
@@ -683,6 +704,8 @@ class MemoryService(LinkServiceMixin):
                 detail="DENIED (read-only or project permission)",
             )
             return READONLY_MSG
+        if self.project_id and supersedes:
+            return "Global memory changes are unavailable for project-scoped connections."
         # Emptiness is checked *after* the template block: with `fields`, the
         # template builds the content, so an empty `content` is the normal case
         # rather than an error.
@@ -690,6 +713,8 @@ class MemoryService(LinkServiceMixin):
         if fields and not template:
             return "`fields` needs a `template` to fill — name one from memory://templates."
         if template:
+            if self.project_id:
+                return "Templates are unavailable for project-scoped connections."
             from . import templates as templates_mod
 
             try:
@@ -737,23 +762,71 @@ class MemoryService(LinkServiceMixin):
             project_id = self._bound_project_id()
         except ValueError:
             return "This connection is limited to a project that no longer exists."
-        mem_id, inserted = self.store.upsert_status(item)
-        if not inserted:
-            return f"Already in your vault (id={mem_id[:8]}) — nothing to add."
-        if project_id:
-            self.store.add_to_project(project_id, mem_id, actor=self._project_actor())
+        from contextlib import nullcontext
+
+        lock = self.store.project_write_lock() if project_id else nullcontext()
+        with lock:
+            if project_id:
+                self.store._recover_project_write()
+                # Compare actual current project members, not the global hash index:
+                # an owner can edit a note or remove it from this project.
+                wanted_hash = item.compute_hash()
+                for existing in self.store.project_memories(project_id):
+                    if existing.compute_hash() == wanted_hash:
+                        return (
+                            "Memory request processed."
+                            if (
+                                not self.project_read
+                                or self.grant is not None
+                                or (
+                                    item.type == "conversation"
+                                    and not self.project_read_conversations
+                                )
+                                or not self._visible([existing])
+                            )
+                            else f"Already in your project (id={existing.id[:8]}) — nothing to add."
+                        )
+                item.content_hash = hashlib.sha256(
+                    f"elesync-project-v1:{project_id}:{item.id}:{wanted_hash}".encode()
+                ).hexdigest()
+            if project_id:
+                self.store._begin_project_write(item, project_id)
+                try:
+                    mem_id, inserted = self.store.upsert_status(item)
+                    if not inserted or mem_id != item.id:
+                        raise RuntimeError("project write collided with an existing note")
+                    self.store.add_to_project(project_id, mem_id, actor=self._project_actor())
+                    self.store._sync_project_write_files(item.id)
+                    self.store._finish_project_write()
+                except Exception:
+                    self.store._recover_project_write()
+                    raise
+            else:
+                mem_id, inserted = self.store.upsert_status(item)
+                if not inserted:
+                    return f"Already in your vault (id={mem_id[:8]}) — nothing to add."
         where = "" if not chosen else f" in scope {scopes_mod.label_of(chosen)}"
         self.audit.log(
             "REMEMBER", client=self._client_label, memory_id=mem_id[:8], detail=f"type={type}"
         )
         saved = f"Saved (id={mem_id[:8]}){where}."
+        if project_id:
+            if self.project_read:
+                self._flag_conflict(item, self._project_items(), self.store.resolved_pairs())
+            return (
+                saved
+                if self.project_read
+                and self.grant is None
+                and (item.type != "conversation" or self.project_read_conversations)
+                else "Memory request processed."
+            )
         if supersedes:
             saved += " " + self._supersede(mem_id, supersedes)
-            return saved
+            return "Memory request processed." if project_id else saved
         # Both the auto-supersede gate and the hint need the same two reads. Doing
         # them once and passing them down turns four vault loads per save into one;
         # they were the other half of why `remember()` slowed as the vault grew.
-        live_facts = self._visible(self.store.all())
+        live_facts = self._project_items() if not project_id or self.project_read else []
         resolved_pairs = self.store.resolved_pairs()
         acted = (
             self._auto_supersede(item, live_facts, resolved_pairs)
@@ -767,7 +840,7 @@ class MemoryService(LinkServiceMixin):
             # nudge instead — surface the pair, let the user accept it explicitly.
             self._flag_conflict(item, live_facts, resolved_pairs)
             saved += self._supersede_hint(item, live_facts, resolved_pairs)
-        return saved
+        return "Memory request processed." if project_id else saved
 
     def _flag_conflict(self, new_item: MemoryItem, live_facts, resolved_pairs) -> None:
         """Record a CONFLICT audit entry when a newly saved fact disagrees with
@@ -869,6 +942,8 @@ class MemoryService(LinkServiceMixin):
         is kept as recoverable history, hidden from recall — never deleted. This is
         the accept step for a proposal surfaced by `ele conflicts`. Never raises: a
         bad reference degrades to a message rather than a traceback."""
+        if self.project_id:
+            return "Global memory changes are unavailable for project-scoped connections."
         try:
             self.access.require_write()
         except PermissionError:
@@ -917,6 +992,8 @@ class MemoryService(LinkServiceMixin):
         """Resolve a full id or unambiguous 8-char prefix to a full id, honouring
         the client's grant (a scoped client can only address memories it can see).
         Returns (id, error_message); id is None on failure."""
+        if self.project_id and not self.project_read:
+            return None, "This project connection does not have read access."
         memory_id = (memory_id or "").strip()
         if not memory_id:
             return None, "No id given."
@@ -937,6 +1014,8 @@ class MemoryService(LinkServiceMixin):
         return None, f"{len(candidate_ids)} memories match '{memory_id}'. Be more specific."
 
     def forget(self, memory_id: str) -> str:
+        if self.project_id:
+            return "Global memory changes are unavailable for project-scoped connections."
         try:
             self.access.require_write()
         except PermissionError:
@@ -953,6 +1032,8 @@ class MemoryService(LinkServiceMixin):
     def scope(self, memory_id: str, scopes: str) -> str:
         """Re-assign the scopes of an existing memory (full id or 8-char prefix).
         Empty `scopes` moves it back to `general` (visible to all)."""
+        if self.project_id:
+            return "Global memory changes are unavailable for project-scoped connections."
         try:
             self.access.require_write()
         except PermissionError:
@@ -975,6 +1056,10 @@ class MemoryService(LinkServiceMixin):
         return f"Scoped (id={target[:8]}) → {scopes_mod.label_of(labels)}."
 
     def status(self) -> str:
+        try:
+            self.access.require_read()
+        except PermissionError as error:
+            return str(error)
         self.audit.log("STATUS", client=self._client_label)
         if self.grant is None and not self.project_id:
             s = self.store.stats()
@@ -1001,7 +1086,18 @@ class MemoryService(LinkServiceMixin):
 
     def scope_summary(self) -> str:
         """List the scope compartments visible to this client, with counts."""
-        counts = self.store.scope_counts(grant=self.grant)
+        try:
+            self.access.require_read()
+        except PermissionError as error:
+            return str(error)
+        if self.project_id:
+            counts: dict[str, int] = {}
+            for item in self._project_items():
+                for label in item.scopes or [scopes_mod.GENERAL]:
+                    if self.grant is None or label == scopes_mod.GENERAL or label in self.grant:
+                        counts[label] = counts.get(label, 0) + 1
+        else:
+            counts = self.store.scope_counts(grant=self.grant)
         if not counts:
             return "Vault empty."
         # general first, then the rest alphabetically.
@@ -1010,7 +1106,11 @@ class MemoryService(LinkServiceMixin):
         return "Scopes ({}):\n{}".format(scopes_mod.describe(self.grant), "\n".join(lines))
 
     def recent(self, n: int = 25) -> str:
-        items = self._visible(self.store.all())[:n]
+        try:
+            self.access.require_read()
+        except PermissionError as error:
+            return str(error)
+        items = [item for item in self._project_items() if not item.superseded_by][:n]
         if self.grant is not None or self.project_id:
             # A note's links name other memories; keep only the ones this client can see.
             visible = {i.id for i in self._project_items()}
@@ -1027,6 +1127,8 @@ class MemoryService(LinkServiceMixin):
         them, and the body is shown verbatim so the model can see the shape it
         is filling rather than infer it from the field names.
         """
+        if self.project_id:
+            return "Templates are unavailable for project-scoped connections."
         from . import templates as templates_mod
 
         available, errors = templates_mod.load_all(self.store.vault_dir)
@@ -1057,5 +1159,7 @@ class MemoryService(LinkServiceMixin):
         self, *, operation: str | None = None, client: str | None = None, last: int = 50
     ) -> str:
         """Return a formatted summary of the audit log."""
+        if self.project_id:
+            return "Audit logs are unavailable for project-scoped connections."
         entries = self.audit.read(operation=operation, client=client, last=last)
         return self.audit.format_entries(entries)

@@ -42,6 +42,20 @@ class TestSetupMtls(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
+    def test_server_identity_contains_dns_and_ip_sans(self):
+        import ipaddress
+
+        from cryptography import x509
+
+        from elesync.auth import setup_mtls
+
+        paths = setup_mtls(self.cert_dir, hosts=["example.test", "127.0.0.1", "::1"])
+        cert = x509.load_pem_x509_certificate(Path(paths["server_cert"]).read_bytes())
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        self.assertIn("example.test", san.get_values_for_type(x509.DNSName))
+        self.assertIn(ipaddress.ip_address("127.0.0.1"), san.get_values_for_type(x509.IPAddress))
+        self.assertIn(ipaddress.ip_address("::1"), san.get_values_for_type(x509.IPAddress))
+
     def test_generates_all_six_files(self):
         from elesync.auth import setup_mtls
 

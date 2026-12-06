@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
 import sqlite3
+import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import crypto, embeddings
@@ -29,6 +33,8 @@ from .store_projects import document_lifecycle as _document_lifecycle
 VAULT_SCHEMA_VERSION = 1
 
 _log = logging.getLogger("elesync.store")
+_project_write_lock = threading.RLock()
+_vault_lock_state = threading.local()
 
 META_FILE = "meta.json"
 PROJECTS_FILE = "projects.json"
@@ -58,6 +64,46 @@ class MemoryStore(ProjectMixin, LinkMixin):
         "newFileLocation": "root",
         "alwaysUpdateLinks": True,
     }
+
+    @contextmanager
+    def project_write_lock(self):
+        """Serialize project save transactions between threads and processes."""
+        with _project_write_lock:
+            held = getattr(_vault_lock_state, "held", {})
+            vault = str(self.vault_dir.resolve())
+            if vault in held:
+                if held[vault] is not self:
+                    raise RuntimeError("nested operations on separate handles for the same vault")
+                yield
+                return
+            path = self.vault_dir / ".project-write.lock"
+            fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    if os.fstat(fd).st_size == 0:
+                        os.write(fd, b"0")
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                try:
+                    _vault_lock_state.held = {**held, vault: self}
+                    if getattr(self, "_vault_ready", False):
+                        self._prepare_vault_access()
+                    yield
+                finally:
+                    _vault_lock_state.held = held
+                    if os.name == "nt":
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
 
     @staticmethod
     def _init_obsidian_config(vault_dir: Path) -> None:
@@ -115,6 +161,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db = sqlite3.connect(self.db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
+        self._vault_ready = False
         # WAL mode + busy timeout so concurrent CLI/MCP-server processes don't
         # hit SQLITE_BUSY when they both touch the index at the same time.
         # Skip for in-memory (encrypted locked-mode) — no file-level concurrency.
@@ -122,18 +169,162 @@ class MemoryStore(ProjectMixin, LinkMixin):
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA busy_timeout=5000")
         self._fts = self._init_schema()
-        self._load_or_create_projects_manifest()
+        with self.project_write_lock():
+            self._load_or_create_projects_manifest()
+            self._recover_project_write()
+            with self._lock:
+                if self._ensure_project_events_unsafe():
+                    self._write_projects_manifest_unsafe()
+            if self.encrypted:
+                # Decrypt every note into the in-memory index at startup. This is
+                # inherent to encryption-at-rest, not a missed optimisation: the
+                # index cannot be cached to disk (a plaintext index would leak the
+                # very content encryption protects), so there is nothing to load
+                # incrementally — the searchable form only ever exists in memory and
+                # must be rebuilt from the ciphertext each time the vault is opened.
+                self.reindex()
+        self._vault_ready = True
+
+    def _project_journal_path(self) -> Path:
+        return self.vault_dir / (".project-write.enc" if self.encrypted else ".project-write.json")
+
+    def _prepare_vault_access(self) -> None:
+        """Recover pending writes and refresh the private encrypted index under the vault lock."""
         with self._lock:
-            if self._ensure_project_events_unsafe():
-                self._write_projects_manifest_unsafe()
+            if self.encrypted:
+                raw = crypto.decrypt(self.key, self._projects_path().read_bytes())
+                for table in ("project_documents", "project_access", "project_events"):
+                    self.db.execute(f"DELETE FROM {table}")
+                self._restore_projects_unsafe(json.loads(raw), replace=True)
+            self._recover_project_write()
+            if self.encrypted:
+                # Parse all notes before touching the in-memory cache. Unlike
+                # reindex, do not rewrite the durable project manifest here.
+                items = [MemoryItem.from_markdown(self._read_note(p)) for p in self._note_paths()]
+                self.db.execute("DELETE FROM memories")
+                self.db.commit()
+                for item in items:
+                    if not self._insert(item, write_note=False):
+                        raise RuntimeError("duplicate note encountered while refreshing vault")
+
+    @staticmethod
+    def _sync_directory(path: Path) -> None:
+        if os.name != "nt":
+            fd = os.open(path, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+    def _begin_project_write(self, item: MemoryItem, project_id: str) -> None:
+        """Record rollback intent before creating a new project note; caller holds vault lock."""
+        path = self._project_journal_path()
+        if path.exists() or self._note_path(item.id).exists() or self.get(item.id):
+            raise RuntimeError("project write requires recovery or has an id collision")
+        prior_events = [
+            row["id"]
+            for row in self.db.execute(
+                "SELECT id FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added'",
+                (project_id, item.id),
+            )
+        ]
+        raw = json.dumps(
+            {
+                "version": 2,
+                "project": project_id,
+                "item": item.to_dict(),
+                "prior_events": prior_events,
+            }
+        ).encode()
         if self.encrypted:
-            # Decrypt every note into the in-memory index at startup. This is
-            # inherent to encryption-at-rest, not a missed optimisation: the
-            # index cannot be cached to disk (a plaintext index would leak the
-            # very content encryption protects), so there is nothing to load
-            # incrementally — the searchable form only ever exists in memory and
-            # must be rebuilt from the ciphertext each time the vault is opened.
-            self.reindex()
+            raw = crypto.encrypt(self.key, raw)
+        self._atomic_file_write(path, raw)
+
+    def _finish_project_write(self) -> None:
+        path = self._project_journal_path()
+        path.unlink()
+        self._sync_directory(self.vault_dir)
+
+    def _sync_project_write_files(self, memory_id: str) -> None:
+        for path in (self._note_path(memory_id), self._projects_path()):
+            with open(path, "rb") as stream:
+                os.fsync(stream.fileno())
+        self._sync_directory(self.notes_dir)
+        self._sync_directory(self.vault_dir)
+
+    def _recover_project_write(self) -> None:
+        """Recover under the vault lock before serving data.
+
+        An attached, unchanged note is completed by persisting its manifest;
+        an unattached, unchanged new note is rolled back. Changed or unreadable
+        data fails closed for manual recovery. The journal remains until the
+        resulting files and index are durable, so repeating recovery is safe.
+        """
+        path = self._project_journal_path()
+        if not path.exists():
+            return
+        raw = path.read_bytes()
+        if self.encrypted:
+            raw = crypto.decrypt(self.key, raw)
+        data = json.loads(raw)
+        if data.get("version") not in (1, 2) or not isinstance(data.get("item"), dict):
+            raise ValueError("invalid project-write journal; vault requires recovery")
+        project = data.get("project")
+        prior = data.get("prior_events")
+        if data["version"] == 2 and (
+            not isinstance(project, str)
+            or not isinstance(prior, list)
+            or not all(isinstance(event_id, str) for event_id in prior)
+        ):
+            raise ValueError("invalid project-write journal event metadata")
+        item = MemoryItem.from_dict(data["item"])
+        if not re.fullmatch(r"[0-9a-f]{32}", item.id):
+            raise ValueError("invalid project-write journal memory id")
+        note = self._note_path(item.id)
+        memberships = self.db.execute(
+            "SELECT 1 FROM project_memories WHERE memory_id = ? LIMIT 1", (item.id,)
+        ).fetchone()
+        row = self.db.execute("SELECT * FROM memories WHERE id = ?", (item.id,)).fetchone()
+        if row and self._row_to_item(row).to_markdown() != item.to_markdown():
+            raise RuntimeError("journalled index entry changed; vault requires recovery")
+        if data["version"] == 1:
+            if not isinstance(project, str):
+                raise ValueError("invalid legacy project-write journal")
+            ambiguous_event = self.db.execute(
+                "SELECT 1 FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added' LIMIT 1",
+                (project, item.id),
+            ).fetchone()
+            if ambiguous_event:
+                raise RuntimeError(
+                    "legacy project-write journal has an ambiguous event; vault requires recovery"
+                )
+        if memberships:
+            if not note.exists() or self._read_note(note) != item.to_markdown():
+                raise RuntimeError("attached journalled note changed; vault requires recovery")
+            self._write_projects_manifest_unsafe()
+            self._sync_project_write_files(item.id)
+            self._finish_project_write()
+            return
+        if note.exists():
+            if self._read_note(note) != item.to_markdown():
+                raise RuntimeError("journalled note changed; vault requires recovery")
+            note.unlink()
+            self._sync_directory(self.notes_dir)
+        self.db.execute("DELETE FROM memories WHERE id = ?", (item.id,))
+        if data["version"] == 2:
+            events = self.db.execute(
+                "SELECT id FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added'",
+                (project, item.id),
+            ).fetchall()
+            for event in events:
+                if event["id"] not in prior:
+                    self.db.execute("DELETE FROM project_events WHERE id = ?", (event["id"],))
+        self.db.commit()
+        self._write_projects_manifest_unsafe()
+        self._finish_project_write()
 
     # -- vault metadata --------------------------------------------------
     def _ensure_meta(self) -> None:
@@ -174,9 +365,25 @@ class MemoryStore(ProjectMixin, LinkMixin):
         text = item.to_markdown()
         path = self._note_path(item.id)
         if self.encrypted:
-            path.write_bytes(crypto.encrypt(self.key, text.encode("utf-8")))
+            data = crypto.encrypt(self.key, text.encode("utf-8"))
         else:
-            path.write_text(text, encoding="utf-8")
+            data = text.encode("utf-8")
+        self._atomic_file_write(path, data)
+
+    def _atomic_file_write(self, path: Path, data: bytes) -> None:
+        fd, name = tempfile.mkstemp(prefix=".elesync-tmp-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(name, path)
+            self._sync_directory(path.parent)
+        finally:
+            try:
+                os.unlink(name)
+            except FileNotFoundError:
+                pass
 
     def _read_note(self, path: Path) -> str:
         if self.encrypted:
@@ -229,13 +436,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
     def _write_projects_manifest_unsafe(self) -> None:
         path = self._projects_path()
-        tmp = path.with_name(path.name + ".tmp")
         raw = (json.dumps(self._project_snapshot_unsafe(), indent=2) + "\n").encode("utf-8")
         if self.encrypted:
-            tmp.write_bytes(crypto.encrypt(self.key, raw))
-        else:
-            tmp.write_bytes(raw)
-        tmp.replace(path)
+            raw = crypto.encrypt(self.key, raw)
+        self._atomic_file_write(path, raw)
 
     @staticmethod
     def _manifest_has_stale_lifecycle(payload: dict) -> bool:
@@ -254,6 +458,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
         """Restore projects from their durable file, or migrate the old DB-only form."""
         path = self._projects_path()
         if not path.exists():
+            if self._project_journal_path().exists():
+                raise RuntimeError("cannot recover project write without a project manifest")
             self._write_projects_manifest_unsafe()
             return
         try:
@@ -267,6 +473,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 # carrying task fields on non-task documents.
                 self._write_projects_manifest_unsafe()
         except Exception as exc:
+            if self._project_journal_path().exists():
+                raise RuntimeError("cannot recover project write without a valid manifest") from exc
             # Preserve a usable index and the unreadable file for recovery.
             _log.warning(
                 "could not load project manifest %s: %s: %s",
@@ -664,8 +872,16 @@ class MemoryStore(ProjectMixin, LinkMixin):
             ).fetchone()
             if existing:
                 return existing["id"], False
-            self._insert(item)
-            return item.id, True
+            if self._insert(item):
+                return item.id, True
+            # Another process may have inserted the same hash since the
+            # lookup above. Never report a nonexistent item as inserted.
+            existing = self.db.execute(
+                "SELECT id FROM memories WHERE content_hash = ?", (item.content_hash,)
+            ).fetchone()
+            if not existing:
+                raise RuntimeError("Memory insertion raced with another change; retry the request.")
+            return existing["id"], False
 
     def upsert(self, item: MemoryItem) -> str:
         """Insert, or skip if an identical memory exists. Returns the stored id."""
@@ -1397,3 +1613,24 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
+
+
+def _guard_vault_methods() -> None:
+    """All public store operations observe recovery and share the vault lock."""
+    import functools
+    import inspect
+
+    def guard(method):
+        @functools.wraps(method)
+        def guarded(self, *args, **kwargs):
+            with self.project_write_lock():
+                return method(self, *args, **kwargs)
+
+        return guarded
+
+    for name, method in inspect.getmembers(MemoryStore, inspect.isfunction):
+        if not name.startswith("_") and name not in {"project_write_lock", "close"}:
+            setattr(MemoryStore, name, guard(method))
+
+
+_guard_vault_methods()

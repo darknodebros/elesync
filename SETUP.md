@@ -313,6 +313,16 @@ nothing is exposed to the internet). Press **Ctrl + C** in the terminal to stop 
 > 💡 If port 7477 is busy, pick another: `ele web --port 8080`
 > Don't want it to open a browser automatically? `ele web --no-browser`
 
+### Vault encryption and encrypted backups
+
+The dashboard's **Not encrypted** status describes the active vault. Its link opens
+Vault & backups, where an encrypted copy can be made; that copy does not encrypt
+the active vault. To migrate a plaintext vault with existing notes to encryption
+at rest, back it up and run `ele encrypt` against that vault. EleSync prompts for
+a passphrase. Keep the passphrase safe: it is required to unlock the vault. To
+migrate back to plaintext, run `ele decrypt`; it restores the notes and rebuilds
+the search index. Both commands operate on the selected `--vault` if supplied.
+
 > 🔒 **Using an encrypted vault?** `ele web` will ask for your passphrase before
 > it starts, then decrypts on the fly — your memories are never written unencrypted.
 
@@ -610,3 +620,23 @@ Nothing is ever sent anywhere — your memories stay exactly where you put them.
 ---
 
 *EleSync is proprietary software, free to use during the public beta — see [LICENSE](LICENSE).*
+
+### Remote MCP credentials and mTLS certificates
+
+`ele auth revoke` removes the bearer token stored in the EleSync configuration.
+A running server that was started with bearer authentication rechecks that
+configuration for each request and protected tool call. An `ELESYNC_TOKEN`
+environment variable takes precedence; removing the stored token does not revoke
+a token held in a running process's environment. Likewise, an `auth_token`
+passed directly to `build_server` remains valid for that server's lifetime.
+Stop the affected server and remove or rotate these credentials in its launch
+environment or application configuration. A server started without bearer or
+OAuth authentication does not become authenticated automatically when a token
+is subsequently added; restart it after configuring authentication. mTLS and
+OAuth grant revocation are independent of the stored bearer token.
+
+For a new mTLS certificate, use `ele auth setup-mtls --host NAME` and repeat
+`--host` for every DNS name or IP address clients actually use. Without `--host`,
+the certificate covers `localhost`, `127.0.0.1`, and `::1`. Distribute the CA
+certificate and client certificate and key securely to each authorized client.
+Clients must validate the server name and CA.

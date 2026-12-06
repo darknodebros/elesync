@@ -164,7 +164,7 @@ def build_server(
             bound_project["id"] = matches[0]
         return bound_project["id"]
 
-    oauth_context: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    oauth_context: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar(
         "elesync_oauth_context", default=None
     )
 
@@ -181,15 +181,20 @@ def build_server(
         return normalize_ai_name(getattr(info, "name", ""))
 
     def _active_service() -> MemoryService:
-        oauth_token = oauth_context.get()
+        credential = oauth_context.get()
         access = None
-        if oauth_token is not None:
+        if credential is not None and credential[0] == "bearer":
+            current_token = auth_token or _auth_mod.get_configured_token(_lc())
+            if not current_token or not _auth_mod.verify_token(credential[1], current_token):
+                raise PermissionError("This bearer credential has been revoked.")
+        if credential is not None and credential[0] == "oauth":
+            oauth_token = credential[1]
             from . import oauth
 
             # Stateful MCP sessions can retain the context of their initial
             # request. Reload the token on each call so that session reuse
             # cannot retain reduced permissions or bypass expiry/revocation.
-            access = oauth.validate_token(vault_dir, oauth_token)
+            access = oauth.validate_token(vault_dir, oauth_token, oauth.configured_resource())
             if access is None:
                 raise PermissionError("This OAuth authorization has expired or been revoked.")
         current_ai.set(_request_ai_name(access))
@@ -282,7 +287,7 @@ def build_server(
     mcp = FastMCP("elesync", host=host, port=port, transport_security=transport_security)
     _oauth_file_exists = (Path(vault_dir) / ".oauth.json").exists()
 
-    if _auth_token or _oauth_file_exists:
+    if _auth_token or _oauth_file_exists or "ELESYNC_MCP_RESOURCE" in os.environ:
         import logging
 
         _auth_logger = logging.getLogger("elesync.auth")
@@ -292,10 +297,18 @@ def build_server(
             from starlette.middleware.base import BaseHTTPMiddleware
             from starlette.responses import JSONResponse
 
-            _token_snapshot = _auth_token  # capture for the closure
-
             class _BearerAuthMiddleware(BaseHTTPMiddleware):
                 async def dispatch(self, request, call_next):
+                    from . import oauth
+
+                    resource = oauth.configured_resource()
+                    challenge = (
+                        {
+                            "WWW-Authenticate": f'Bearer resource_metadata="{resource.removesuffix("/mcp")}/.well-known/oauth-protected-resource/mcp"'
+                        }
+                        if resource
+                        else {"WWW-Authenticate": "Bearer"}
+                    )
                     auth_header = request.headers.get("Authorization", "")
                     if not auth_header.startswith("Bearer "):
                         _auth_logger.warning(
@@ -303,23 +316,30 @@ def build_server(
                             request.client.host if request.client else "unknown",
                             request.url.path,
                         )
-                        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+                        return JSONResponse(
+                            {"error": "Unauthorized"}, status_code=401, headers=challenge
+                        )
                     provided = auth_header[len("Bearer ") :]
                     access = None
-                    if _token_snapshot and _auth_mod.verify_token(provided, _token_snapshot):
+                    current_token = auth_token or _auth_mod.get_configured_token(_lc())
+                    if current_token and _auth_mod.verify_token(provided, current_token):
                         pass
                     else:
-                        from . import oauth
-
-                        access = oauth.validate_token(vault_dir, provided)
+                        access = oauth.validate_token(
+                            vault_dir, provided, oauth.configured_resource()
+                        )
                         if access is None:
                             _auth_logger.warning(
                                 "Auth failure: invalid token from %s %s",
                                 request.client.host if request.client else "unknown",
                                 request.url.path,
                             )
-                            return JSONResponse({"error": "Unauthorized"}, status_code=401)
-                    marker = oauth_context.set(provided if access is not None else None)
+                            return JSONResponse(
+                                {"error": "Unauthorized"}, status_code=401, headers=challenge
+                            )
+                    marker = oauth_context.set(
+                        ("oauth" if access is not None else "bearer", provided)
+                    )
                     try:
                         return await call_next(request)
                     finally:

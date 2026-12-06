@@ -78,6 +78,7 @@ class _ServerState:
         self.tls_enabled = False
         self.share_targets: dict[str, tuple[float, dict]] = {}
         self.whatsapp_previews: dict[str, tuple[float, dict]] = {}
+        self.oauth_transactions: dict[str, tuple[float, str, dict, dict[str, dict]]] = {}
         self.store_leases: dict[MemoryStore, int] = {}
         self.retired_stores: set[MemoryStore] = set()
         self.lock = threading.RLock()
@@ -582,7 +583,7 @@ def _api_backup_now() -> dict:
                 "This vault is encrypted, so its backup must be too: "
                 "use Vault → Copy & encrypt here."
             )
-        with store._lock:
+        with store.project_write_lock(), store._lock:
             payload = _export_payload(
                 store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
             )
@@ -1042,7 +1043,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store._lock:
+            with store.project_write_lock(), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1064,7 +1065,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store._lock:
+            with store.project_write_lock(), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1161,7 +1162,7 @@ def _vault_change_key(store) -> tuple:
     pairwise grouping."""
     import hashlib
 
-    with store._lock:
+    with store.project_write_lock(), store._lock:
         row = store.db.execute(
             "SELECT COUNT(*), "
             "SUM(CASE WHEN has_embedding THEN 1 ELSE 0 END), "
@@ -1263,7 +1264,7 @@ def _api_onboarding_progress() -> dict:
     imported = False
     if any(source.lower() in imported_sources for source in by_source):
         placeholders = ",".join("?" for _ in imported_sources)
-        with store._lock:
+        with store.project_write_lock(), store._lock:
             imported = (
                 store.db.execute(
                     "SELECT 1 FROM memories WHERE COALESCE(source_ref, '') != '' "
@@ -1547,6 +1548,11 @@ def _forwarded_proto(handler) -> str | None:
 
 
 def _oauth_base(handler) -> str:
+    from .oauth import configured_resource
+
+    resource = configured_resource()
+    if resource:
+        return resource.removesuffix("/mcp")
     forwarded = _forwarded_proto(handler)
     scheme = forwarded or ("https" if _state.tls_enabled else "http")
     return f"{scheme}://{handler.headers.get('Host', 'localhost')}"
@@ -1648,14 +1654,18 @@ def _oauth_validate_client_request(fields: dict[str, str]) -> dict:
 
     if fields.get("response_type") != "code" or fields.get("code_challenge_method") != "S256":
         raise ValueError("OAuth requires response_type=code and PKCE S256")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", fields.get("code_challenge", "")):
+        raise ValueError("Invalid PKCE S256 challenge")
     client = oauth.get_client(_state.vault_dir, fields.get("client_id", ""))
     if not client:
         raise ValueError("unknown OAuth client")
     redirect_uri = fields.get("redirect_uri", "")
-    if redirect_uri not in client.get("redirect_uris", []):
+    if not any(
+        oauth.redirect_matches(uri, redirect_uri) for uri in client.get("redirect_uris", [])
+    ):
         raise ValueError("redirect URI is not registered")
     project_id = fields.get("project_id", "")
-    if not project_id or _project_service().get(project_id) is None:
+    if project_id and _project_service().get(project_id) is None:
         raise ValueError("project not found")
     return client
 
@@ -2131,6 +2141,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "authorization",
                 "content-type",
                 "mcp-session-id",
+                "mcp-protocol-version",
                 "last-event-id",
                 "origin",
                 "user-agent",
@@ -2150,7 +2161,7 @@ class _Handler(BaseHTTPRequestHandler):
                     self.send_header(key, value)
             self.end_headers()
             while True:
-                chunk = response.read(64 * 1024)
+                chunk = response.read1(64 * 1024)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
@@ -2612,10 +2623,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(_oauth_discovery(self))
             return
 
-        if path == "/.well-known/oauth-protected-resource":
+        if path in (
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp",
+        ):
+            from .oauth import configured_resource
+
+            resource = configured_resource()
+            if not resource:
+                self._send_error(503, "OAuth resource is not configured")
+                return
             self._send_json(
                 {
-                    "resource": _oauth_base(self) + "/mcp",
+                    "resource": resource,
                     "authorization_servers": [_oauth_base(self)],
                 }
             )
@@ -2624,9 +2644,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/oauth/authorize":
             username = self._current_session_user()
             if username is None:
-                self._send_html(
-                    _oauth_authorize_html("Sign in to EleSync before approving this AI connection.")
-                )
+                self.send_response(302)
+                self.send_header("Location", "/login?" + urlencode({"next": self.path}))
+                self.end_headers()
                 return
             if _state.user_mgr is None or not _state.user_mgr.is_admin(username):
                 self._send_error(403, "administrator approval required")
@@ -2636,16 +2656,75 @@ class _Handler(BaseHTTPRequestHandler):
             fields = {key: values[0] for key, values in params.items() if values}
             try:
                 client = _oauth_validate_client_request(fields)
-                providers = _oauth_active_providers(fields["project_id"])
-                if not providers:
+                from . import oauth
+
+                resource = oauth.configured_resource()
+                if not resource or fields.get("resource", resource) != resource:
+                    raise ValueError("OAuth resource is missing or does not match")
+                if not fields.get("code_challenge"):
+                    raise ValueError("PKCE challenge is required")
+                fixed = fields.get("project_id", "")
+                projects = _project_service().list_projects()
+                choices = [
+                    (p, grant)
+                    for p in projects
+                    if not fixed or p["id"] == fixed
+                    for grant in _oauth_active_providers(p["id"])
+                ]
+                if not choices:
                     raise ValueError("This project has no active AI access grants.")
-                message = (
-                    f"Approve access to project {fields.get('project_id', '')[:8]} only if "
-                    "you recognize the callback destination below."
+                tx = secrets.token_urlsafe(32)
+                with _state.lock:
+                    now = time.time()
+                    _state.oauth_transactions = {
+                        k: v for k, v in _state.oauth_transactions.items() if v[0] > now
+                    }
+                    if len(_state.oauth_transactions) >= 1024:
+                        raise ValueError("Too many pending authorizations")
+                    _state.oauth_transactions[tx] = (
+                        now + 300,
+                        _csrf_token_for(session_token),
+                        fields,
+                        {
+                            p["id"] + ":" + grant["provider"]: {
+                                k: bool(grant.get(k))
+                                for k in ("can_read", "can_write", "can_read_conversations")
+                            }
+                            for p, grant in choices
+                        },
+                    )
+                options = "".join(
+                    '<option value="'
+                    + _html_escape(p["id"] + ":" + grant["provider"])
+                    + '">'
+                    + _html_escape(
+                        p["name"]
+                        + " — "
+                        + grant["provider"]
+                        + " — "
+                        + ", ".join(
+                            k
+                            for k in ("can_read", "can_write", "can_read_conversations")
+                            if grant.get(k)
+                        )
+                    )
+                    + "</option>"
+                    for p, grant in choices
                 )
-                self._send_html(
-                    _oauth_authorize_html(message, fields, client, providers, csrf_token=csrf)
+                html = (
+                    "<!doctype html><html><head><title>Authorize EleSync</title></head><body><main><h1>Authorize EleSync</h1><p>Unverified client: "
+                    + _html_escape(str(client.get("name", "")))
+                    + "</p><p>Callback: "
+                    + _html_escape(fields["redirect_uri"])
+                    + '</p><form method="post" action="/oauth/authorize"><input type="hidden" name="transaction" value="'
+                    + _html_escape(tx)
+                    + '"><input type="hidden" name="csrf_token" value="'
+                    + _html_escape(csrf)
+                    + '"><label>Project and provider grant <select name="choice" required>'
+                    + options
+                    + "</select></label><button>Approve project access</button></form></main></body></html>"
                 )
+                self._send_html(html)
             except ValueError as e:
                 self._send_error(400, str(e))
             return
@@ -3111,11 +3190,16 @@ class _Handler(BaseHTTPRequestHandler):
 
                 form = self._read_form_body()
                 grant_type = form.get("grant_type", ["authorization_code"])[0]
+                resource = oauth.configured_resource()
+                supplied_resource = form.get("resource", [resource])[0]
+                if not resource or supplied_resource != resource:
+                    raise ValueError("OAuth resource is missing or does not match")
                 if grant_type == "refresh_token":
                     response = oauth.refresh_access_token(
                         _state.vault_dir,
                         form.get("refresh_token", [""])[0],
                         form.get("client_id", [""])[0],
+                        expected_resource=resource,
                     )
                 elif grant_type == "authorization_code":
                     response = oauth.exchange_code(
@@ -3124,6 +3208,7 @@ class _Handler(BaseHTTPRequestHandler):
                         form.get("client_id", [""])[0],
                         form.get("redirect_uri", [""])[0],
                         form.get("code_verifier", [""])[0],
+                        expected_resource=resource,
                     )
                 else:
                     raise ValueError("unsupported grant_type")
@@ -3161,7 +3246,30 @@ class _Handler(BaseHTTPRequestHandler):
                 if not _verify_csrf(session_token, form.get(CSRF_FORM_FIELD, "")):
                     self._send_error(403, "CSRF token missing or invalid")
                     return
+                with _state.lock:
+                    pending = _state.oauth_transactions.pop(form.get("transaction", ""), None)
+                if (
+                    not pending
+                    or pending[0] <= time.time()
+                    or not secrets.compare_digest(pending[1], _csrf_token_for(session_token))
+                ):
+                    raise ValueError("Authorization transaction expired or invalid")
+                fields = pending[2]
+                choice = form.get("choice", "")
+                project, separator, provider = choice.partition(":")
+                if (
+                    not separator
+                    or form.get("choice", "") not in pending[3]
+                    or (fields.get("project_id") and fields["project_id"] != project)
+                ):
+                    raise ValueError("Invalid project selection")
+                form = {**fields, "project_id": project, "provider": provider}
                 _client, permissions = _oauth_validate_request(form)
+                if permissions != pending[3][choice]:
+                    raise ValueError("Project permissions changed; restart authorization")
+                resource = oauth.configured_resource()
+                if not resource or form.get("resource", resource) != resource:
+                    raise ValueError("OAuth resource is missing or does not match")
                 code = oauth.create_code(
                     _state.vault_dir,
                     form["client_id"],
@@ -3170,6 +3278,7 @@ class _Handler(BaseHTTPRequestHandler):
                     form["project_id"],
                     permissions,
                     provider=form["provider"],
+                    resource=resource,
                 )
                 separator = "&" if "?" in form["redirect_uri"] else "?"
                 location = (
