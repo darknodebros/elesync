@@ -221,7 +221,22 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path = self._project_journal_path()
         if path.exists() or self._note_path(item.id).exists() or self.get(item.id):
             raise RuntimeError("project write requires recovery or has an id collision")
-        raw = json.dumps({"version": 1, "project": project_id, "item": item.to_dict()}).encode()
+        prior_events = [
+            row["id"]
+            for row in self.db.execute(
+                "SELECT id FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added'",
+                (project_id, item.id),
+            )
+        ]
+        raw = json.dumps(
+            {
+                "version": 2,
+                "project": project_id,
+                "item": item.to_dict(),
+                "prior_events": prior_events,
+            }
+        ).encode()
         if self.encrypted:
             raw = crypto.encrypt(self.key, raw)
         self._atomic_file_write(path, raw)
@@ -253,8 +268,16 @@ class MemoryStore(ProjectMixin, LinkMixin):
         if self.encrypted:
             raw = crypto.decrypt(self.key, raw)
         data = json.loads(raw)
-        if data.get("version") != 1 or not isinstance(data.get("item"), dict):
+        if data.get("version") not in (1, 2) or not isinstance(data.get("item"), dict):
             raise ValueError("invalid project-write journal; vault requires recovery")
+        project = data.get("project")
+        prior = data.get("prior_events")
+        if data["version"] == 2 and (
+            not isinstance(project, str)
+            or not isinstance(prior, list)
+            or not all(isinstance(event_id, str) for event_id in prior)
+        ):
+            raise ValueError("invalid project-write journal event metadata")
         item = MemoryItem.from_dict(data["item"])
         if not re.fullmatch(r"[0-9a-f]{32}", item.id):
             raise ValueError("invalid project-write journal memory id")
@@ -278,7 +301,17 @@ class MemoryStore(ProjectMixin, LinkMixin):
             note.unlink()
             self._sync_directory(self.notes_dir)
         self.db.execute("DELETE FROM memories WHERE id = ?", (item.id,))
+        if data["version"] == 2:
+            events = self.db.execute(
+                "SELECT id FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added'",
+                (project, item.id),
+            ).fetchall()
+            for event in events:
+                if event["id"] not in prior:
+                    self.db.execute("DELETE FROM project_events WHERE id = ?", (event["id"],))
         self.db.commit()
+        self._write_projects_manifest_unsafe()
         self._finish_project_write()
 
     # -- vault metadata --------------------------------------------------
@@ -391,13 +424,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
     def _write_projects_manifest_unsafe(self) -> None:
         path = self._projects_path()
-        tmp = path.with_name(path.name + ".tmp")
         raw = (json.dumps(self._project_snapshot_unsafe(), indent=2) + "\n").encode("utf-8")
         if self.encrypted:
-            tmp.write_bytes(crypto.encrypt(self.key, raw))
-        else:
-            tmp.write_bytes(raw)
-        tmp.replace(path)
+            raw = crypto.encrypt(self.key, raw)
+        self._atomic_file_write(path, raw)
 
     @staticmethod
     def _manifest_has_stale_lifecycle(payload: dict) -> bool:

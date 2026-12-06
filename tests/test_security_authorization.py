@@ -606,6 +606,62 @@ class TestOAuthGrantReductions(unittest.TestCase):
                     any(i.id == existing.id for i in reopened.project_memories(self.project["id"]))
                 )
 
+    def test_recovery_removes_only_transaction_created_events(self):
+        from elesync.models import MemoryItem
+
+        item = MemoryItem(content="Event rollback note", type="fact")
+        with self.store.project_write_lock():
+            self.store._record_project_event_unsafe(
+                self.project["id"], "memory_added", "Earlier event", "", subject_id=item.id
+            )
+            self.store.db.commit()
+            self.store._write_projects_manifest_unsafe()
+            self.store._begin_project_write(item, self.project["id"])
+            self.store.upsert_status(item)
+            with mock.patch.object(
+                self.store,
+                "_write_projects_manifest_unsafe",
+                side_effect=OSError("synthetic failure"),
+            ):
+                with self.assertRaises(OSError):
+                    self.store.add_to_project(self.project["id"], item.id)
+        with MemoryStore(self.vault) as reopened:
+            self.assertIsNone(reopened.get(item.id))
+            events = [
+                e for e in reopened.project_snapshot()["events"] if e["subject_id"] == item.id
+            ]
+            self.assertEqual([e["title"] for e in events], ["Earlier event"])
+        with MemoryStore(self.vault) as reopened:
+            events = [
+                e for e in reopened.project_snapshot()["events"] if e["subject_id"] == item.id
+            ]
+            self.assertEqual([e["title"] for e in events], ["Earlier event"])
+
+    def test_manifest_replace_failure_keeps_previous_file(self):
+        previous = self.store._projects_path().read_bytes()
+        order = []
+        real_sync, real_replace = os.fsync, os.replace
+
+        def sync(fd):
+            order.append("sync")
+            return real_sync(fd)
+
+        def replace(source, target):
+            order.append("replace")
+            return real_replace(source, target)
+
+        with (
+            mock.patch("elesync.store.os.fsync", side_effect=sync),
+            mock.patch("elesync.store.os.replace", side_effect=replace),
+        ):
+            self.store._write_projects_manifest_unsafe()
+        self.assertIn("sync", order[: order.index("replace")])
+        previous = self.store._projects_path().read_bytes()
+        with mock.patch("elesync.store.os.replace", side_effect=OSError("synthetic failure")):
+            with self.assertRaises(OSError):
+                self.store._write_projects_manifest_unsafe()
+        self.assertEqual(self.store._projects_path().read_bytes(), previous)
+
     def test_recovery_keeps_a_committed_project_memory(self):
         from elesync.models import MemoryItem
 
