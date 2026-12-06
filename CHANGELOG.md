@@ -6,6 +6,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.84] - 2026-12-06
+
+A new look and a galaxy knowledge graph.
+
 ### Changed
 - New default look: warm graphite and brass, with a serif display face, flat surfaces, sentence-case
   labels and clearer hover, focus, empty and loading states. The classic violet theme is still available.
