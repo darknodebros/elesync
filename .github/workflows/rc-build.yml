@@ -1,0 +1,99 @@
+name: Release candidate artifacts
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/1.24.82-candidate'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.12.23'
+      - name: Install locked release dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --locked --group release --python 3.12
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
+          else
+            echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Audit release dependencies
+        run: python -m pip_audit --desc --format=json
+      - name: Install Inno Setup
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: choco install innosetup --no-progress --yes
+      - name: Build executables
+        run: python scripts/build.py
+      - name: Stage and smoke-test Linux binaries
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          dist/ele-linux/ele --version
+          dist/EleSync-linux/EleSync --version
+          python scripts/smoke_linux_release.py dist/ele-linux/ele dist/EleSync-linux/EleSync
+          cp dist/ele-linux/ele upload/ele-linux
+          cp dist/EleSync-linux/EleSync upload/EleSync-linux
+      - name: Stage and smoke-test Windows binaries
+        if: matrix.target == 'windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          dist/ele-windows/ele.exe --version
+          dist/EleSync-windows/EleSync.exe --version
+          test -f dist/ele-windows/_internal/elesync/static/dashboard.css
+          test -f dist/EleSync-windows/_internal/elesync/static/dashboard.css
+          (cd dist/ele-windows && 7z a -tzip -mx=9 "$GITHUB_WORKSPACE/upload/ele-windows.zip" .)
+          (cd dist/EleSync-windows && 7z a -tzip -mx=9 "$GITHUB_WORKSPACE/upload/EleSync-windows.zip" .)
+          7z l upload/ele-windows.zip | grep -q '_internal'
+          7z l upload/EleSync-windows.zip | grep -q '_internal'
+      - name: Build Windows installer
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $version = python -c "from elesync import __version__; print(__version__)"
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' "/DMyAppVersion=$version" 'packaging\windows\EleSync.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path 'dist\installer\EleSync-Setup.exe')) { throw 'Installer missing' }
+          Copy-Item 'dist\installer\EleSync-Setup.exe' 'upload\EleSync-Setup.exe'
+      - name: Record source, dependencies and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > upload/COMMIT.txt
+          python -m pip list --format=json > upload/python-dependencies.json
+          (cd upload && sha256sum * > SHA256SUMS)
+      - name: Upload temporary candidate artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rc-${{ matrix.target }}-${{ github.event.pull_request.head.sha }}
+          path: upload/*
+          if-no-files-found: error
+          retention-days: 7
