@@ -1,0 +1,9 @@
+# OAuth private migration (remediation candidate)
+
+This describes a proposed migration, pending full security and interoperability validation. Do not deploy the worktree as a release.
+
+Set `ELESYNC_MCP_RESOURCE` to the canonical client-facing HTTPS MCP URL (for example `https://bossy.example.ts.net:8443/mcp`) in both the web and MCP server environments. The same external HTTPS origin must route `/mcp` to the MCP server and OAuth, discovery, login and static paths to the dashboard. The dashboard can proxy `/mcp` to a loopback MCP server via `ELESYNC_MCP_UPSTREAM_PORT`. Ensure its allowed-host configuration permits only the intended name. Keep both services on loopback behind a verified, tailnet-only TLS proxy; restrict access to intended devices and do not use Tailscale Funnel. Configure a synthetic dashboard administrator, and explicitly approve project and provider permissions.
+
+Existing OAuth tokens and refresh tokens without a matching audience will be refused by the MCP server and refresh endpoint. They are not upgraded or silently given an audience: reconnect each client, authenticate as the vault administrator, and approve a fresh project/provider authorization. Existing registered callbacks are accepted only if they meet current redirect checks; clients with unsafe callbacks must register a safe HTTPS or native loopback callback again. Ordinary stored vault data is not changed by reauthorization. Back up the vault through its normal supported method before any upgrade.
+
+Do not run older and newer server versions concurrently against the same vault: older versions do not participate in the new cross-process OAuth store lock or audience checks. Restart both services with the same configuration. If the canonical resource changes, reauthorize clients for the new exact audience. Do not disable certificate validation to resolve a mismatch.
