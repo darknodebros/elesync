@@ -291,6 +291,14 @@ def build_server(
         import logging
 
         _auth_logger = logging.getLogger("elesync.auth")
+        from . import oauth as _oauth_mod
+
+        if _oauth_file_exists and not _oauth_mod.configured_resource():
+            _auth_logger.warning(
+                "OAuth clients are registered but ELESYNC_MCP_RESOURCE is unset or not an "
+                "https://HOST/mcp URL, so every OAuth token will be refused. Set it in both "
+                "the dashboard and MCP server environments; see docs/oauth-private-migration.md."
+            )
 
         try:
             # FastMCP exposes the underlying Starlette app via .app for middleware.

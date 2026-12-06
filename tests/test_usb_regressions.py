@@ -59,7 +59,8 @@ class DestinationTests(unittest.TestCase):
             folder.mkdir()
             file = Path(root) / "private.txt"
             file.write_text("not exposed")
-            self.assertEqual(usb.destination_folders(root)["folders"], [str(folder)])
+            # resolve(): Windows runners report temp paths in short 8.3 form (RUNNER~1).
+            self.assertEqual(usb.destination_folders(root)["folders"], [str(folder.resolve())])
             with self.assertRaises(ValueError):
                 usb.validate_destination(file)
 

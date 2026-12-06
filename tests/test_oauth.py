@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -7,6 +8,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 from elesync import oauth
 
@@ -349,3 +351,25 @@ class TestOAuthFoundation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOAuthResourceErrors(unittest.TestCase):
+    """A server without ELESYNC_MCP_RESOURCE says so instead of 'does not match'."""
+
+    def test_unset_resource_names_the_variable(self):
+        from elesync import web
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ELESYNC_MCP_RESOURCE", None)
+            with self.assertRaisesRegex(ValueError, "ELESYNC_MCP_RESOURCE"):
+                web._require_oauth_resource(None)
+
+    def test_mismatched_resource_is_reported_as_a_mismatch(self):
+        from elesync import web
+
+        url = "https://vault.example.ts.net/mcp"
+        with mock.patch.dict(os.environ, {"ELESYNC_MCP_RESOURCE": url}):
+            self.assertEqual(web._require_oauth_resource(None), url)
+            self.assertEqual(web._require_oauth_resource(url), url)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                web._require_oauth_resource("https://other.example/mcp")

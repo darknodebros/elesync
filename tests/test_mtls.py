@@ -16,6 +16,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests._env import home_only_env
+
 try:
     import cryptography  # noqa: F401
 
@@ -135,7 +137,7 @@ class TestGetMtlsConfig(unittest.TestCase):
                 }
             }
         }
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, home_only_env(), clear=True):
             result = get_mtls_config(cfg)
             self.assertIsNotNone(result)
             self.assertEqual(result["ca_cert"], "/cfg/ca.crt")
@@ -143,7 +145,7 @@ class TestGetMtlsConfig(unittest.TestCase):
     def test_none_when_not_configured(self):
         from elesync.auth import get_mtls_config
 
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, home_only_env(), clear=True):
             self.assertIsNone(get_mtls_config({}))
             self.assertIsNone(get_mtls_config(None))
 
@@ -152,7 +154,7 @@ class TestGetMtlsConfig(unittest.TestCase):
 
         with patch.dict(
             os.environ,
-            {"ELESYNC_MTLS_CA_CERT": "/tmp/ca.crt"},
+            home_only_env({"ELESYNC_MTLS_CA_CERT": "/tmp/ca.crt"}),
             clear=True,
         ):
             self.assertIsNone(get_mtls_config())
@@ -196,7 +198,7 @@ class TestBuildServerMtlsWiring(unittest.TestCase):
         """Without mTLS config, the runners are the original FastMCP methods."""
         from elesync.mcp_server import build_server
 
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, home_only_env(), clear=True):
             mcp = build_server(vault_dir=self.vault_dir)
             self._built_stores.append(mcp.elesync_store)
             # The runners should be the original bound methods (not replaced).
@@ -218,7 +220,7 @@ class TestServeExposureGuardMtls(unittest.TestCase):
         import elesync.cli as cli
 
         with (
-            patch.dict(os.environ, {}, clear=True),
+            patch.dict(os.environ, home_only_env(), clear=True),
             patch("elesync.cli._load_config") as mock_cfg,
             patch("elesync.cli._resolve_vault", return_value="/tmp/vault"),
             patch("elesync.mcp_server.build_server") as mock_build,

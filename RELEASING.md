@@ -15,6 +15,11 @@ Historical versions previously released under the MIT License remain governed by
 6. Release artifacts are built and attached before the GitHub draft is published.
 7. Publishing makes the release visible to everyone who can access the repository.
 
+To test installers before tagging, open the pull request from a `release/*`
+branch, or add the `rc-build` label to it. `.github/workflows/rc-build.yml` then
+builds the Linux binaries and Windows packages from that exact commit and keeps
+them as workflow artifacts for 7 days. It publishes nothing.
+
 ## Public publishing
 
 The current public repository is `darknodebros/elesync`. Release tags publish

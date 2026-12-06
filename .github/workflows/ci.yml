@@ -37,6 +37,34 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
 
+  # The Windows installer ships to everyday users, and Windows differs from
+  # Linux exactly where the vault is fragile: fsync needs a writable handle,
+  # file locks time out, and open files cannot be deleted. 1.24.82 passed the
+  # Linux matrix yet locked Windows users out of their vault on the first
+  # project save, so the full suite runs on Windows too.
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Set up locked dependency tooling
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.23"
+
+      - name: Install package
+        run: uv sync --locked --extra dev --group ci --python 3.13
+
+      - name: Run tests
+        env:
+          PYTHONUTF8: "1"
+        run: uv run --locked --no-sync python -m unittest discover -s tests -v
+
   # Keep browser-facing assets behind a focused gate as well as the full
   # Python matrix. This catches broken JavaScript or PWA shell wiring without
   # waiting for the broadest test job to finish.

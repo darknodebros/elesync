@@ -3,17 +3,20 @@ name: Release candidate artifacts
 on:
   pull_request:
     branches: [master]
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, labeled]
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # Same-repository pull requests only (no fork code), and only for a
+    # release branch (release/*) or a pull request labelled "rc-build".
+    # The job holds no secrets and publishes nothing; artifacts expire in 7 days.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.pull_request.head.ref == 'release/1.24.82-candidate' ||
-       (github.event.pull_request.number == 26 && github.event.pull_request.head.ref == 'remediation/oauth-project-selection'))
+      (startsWith(github.event.pull_request.head.ref, 'release/') ||
+       contains(github.event.pull_request.labels.*.name, 'rc-build'))
     strategy:
       fail-fast: false
       matrix:

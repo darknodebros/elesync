@@ -11,13 +11,18 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         vault = Path(directory) / "vault"
         vault.mkdir()
-        env = dict(os.environ, ELESYNC_PASSPHRASE="synthetic-passphrase-472")
+        env = dict(
+            os.environ, ELESYNC_PASSPHRASE="synthetic-passphrase-472", PYTHONIOENCODING="utf-8"
+        )
 
         def run(*args, expected=0, environment=env):
             result = subprocess.run(
                 [sys.executable, "-m", "elesync", "--vault", str(vault), *args],
                 env=environment,
                 text=True,
+                # The CLI prints emoji; the console code page (cp1252 on Windows) cannot decode them.
+                encoding="utf-8",
+                errors="replace",
                 capture_output=True,
             )
             assert result.returncode == expected, (

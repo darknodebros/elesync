@@ -1216,15 +1216,20 @@ class TestOAuthConsent(WebServerTestCase):
         registered, permissions = web_mod._oauth_validate_request(fields)
         self.assertEqual(registered["name"], "ChatGPT")
         self.assertTrue(permissions["can_read"])
-        html = web_mod._oauth_authorize_html(
-            "Review this request",
-            fields,
-            registered,
-            web_mod._oauth_active_providers(project["id"]),
+        choices = [(project, grant) for grant in web_mod._oauth_active_providers(project["id"])]
+        html = web_mod._oauth_consent_html(
+            registered, fields["redirect_uri"], "tx<1>", "csrf-token", choices
         )
+        self.assertIn('<meta charset="utf-8">', html)
+        self.assertIn("<style>", html)
         self.assertIn("Unverified client name", html)
+        self.assertIn("Client names are not trusted identities", html)
         self.assertIn("https://attacker.example", html)
-        self.assertEqual(html.count('name="provider"'), 1)
+        self.assertNotIn("/callback", html)  # the origin, not the full callback
+        self.assertIn("read memories", html)
+        self.assertNotIn("can_read", html)
+        self.assertIn("tx&lt;1&gt;", html)  # escaped
+        self.assertEqual(html.count('name="choice"'), 1)
 
 
 class TestProjectDocuments(WebServerTestCase):

@@ -139,7 +139,7 @@ class TestHTTPResourceLimits(unittest.TestCase):
                 try:
                     excess.sendall(b"GET /login HTTP/1.1\r\nHost: localhost\r\n\r\n")
                     self.assertEqual(excess.recv(100), b"")
-                except ConnectionResetError:
+                except (ConnectionResetError, ConnectionAbortedError):  # Windows reports either
                     pass
             self.assertTrue(self.completed.wait(2), "worker slot was not returned")
         self.assertEqual(self.request("/body", b"complete")[0], 200)

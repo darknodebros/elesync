@@ -591,6 +591,12 @@ or tray icon → Quit on Windows) then reopen it.
 → Make sure you're typing the exact passphrase you set during `ele usb install`.
 There is no reset — that's what keeps it secure.
 
+**Saving says "vault requires recovery"**
+→ A project save was interrupted and the files changed before EleSync could
+finish it. Nothing was deleted, and searching, browsing and backups still work,
+but saves are blocked until you follow the
+[vault recovery guide](docs/vault-recovery.md) to keep or drop that memory.
+
 **Not sure what's wrong**
 → Run `ele doctor` — it checks everything and tells you in plain words what to fix.
 
@@ -640,3 +646,17 @@ For a new mTLS certificate, use `ele auth setup-mtls --host NAME` and repeat
 the certificate covers `localhost`, `127.0.0.1`, and `::1`. Distribute the CA
 certificate and client certificate and key securely to each authorized client.
 Clients must validate the server name and CA.
+
+### Remote OAuth sign-in (`ELESYNC_MCP_RESOURCE`)
+
+OAuth sign-in for remote AI clients only works when `ELESYNC_MCP_RESOURCE` is
+set to the public HTTPS address of your MCP endpoint, ending in `/mcp` (for
+example `https://my-machine.example.ts.net:8443/mcp`). Set it in the
+environment of both `ele web` and `ele serve --transport http`, then restart
+them. Without it, OAuth is switched off: sign-in fails with "OAuth is not
+configured on this server" and existing OAuth tokens are refused.
+
+Upgrading from 1.24.81 or earlier? Tokens issued before 1.24.82 must be
+replaced: reconnect each client after setting the variable. See
+[docs/oauth-private-migration.md](docs/oauth-private-migration.md) for every
+step and a troubleshooting table.
