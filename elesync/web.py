@@ -1615,15 +1615,24 @@ _PERMISSION_LABELS = (
 )
 
 _CONSENT_STYLE = (
-    "body{font:16px system-ui;background:#080812;color:#fff;display:grid;place-items:center;"
-    "min-height:100vh;margin:0}"
-    ".box{max-width:560px;margin:16px;padding:28px;border:1px solid #39396a;border-radius:16px;"
-    "background:#131326}"
-    "label{display:block;margin-top:18px}"
-    "button,select{display:block;width:100%;box-sizing:border-box;margin-top:10px;"
-    "padding:12px 18px;border:0;border-radius:9px;font:inherit}"
-    "button{margin-top:18px;background:#c04dff;color:#fff;font-weight:700;cursor:pointer}"
-    ".warning{color:#ffcf70}dt{color:#aaa;margin-top:10px}dd{margin:3px 0;overflow-wrap:anywhere}"
+    ":root{color-scheme:dark}"
+    "body{font:15px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;background:#100f0d;color:#ede7db;"
+    "display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0}"
+    ".box{max-width:520px;margin:16px;padding:28px 28px 30px;border:1px solid #2c2a25;border-radius:10px;"
+    "background:#161512}"
+    "h1{margin:0 0 6px;font:400 28px/1.15 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;"
+    "letter-spacing:-.012em}"
+    "p{color:#b5ad9e}code{font-size:13px}"
+    "label{display:block;margin-top:20px;font-weight:600;font-size:14px}"
+    "button,select{display:block;width:100%;box-sizing:border-box;margin-top:8px;"
+    "padding:12px 14px;border-radius:6px;font:inherit}"
+    "select{border:1px solid #3d3a33;background:#1c1a17;color:#ede7db}"
+    "button{margin-top:20px;border:0;background:#c8a35e;color:#17130b;font-weight:600;cursor:pointer;"
+    "transition:background-color .16s}"
+    "button:hover{background:#e3cb98}button:active{transform:translateY(1px)}"
+    "button:focus-visible,select:focus-visible{outline:2px solid #c8a35e;outline-offset:2px}"
+    ".warning{color:#d8b365;padding:10px 12px;border-left:2px solid #d8b365;background:#1c1a17}"
+    "dt{color:#8c8576;margin-top:12px;font-size:13px}dd{margin:3px 0;overflow-wrap:anywhere}"
 )
 
 

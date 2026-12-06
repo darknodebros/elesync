@@ -1,124 +1,269 @@
-/* Cosmic theme: deep space black, gold light, ivory text, jewel-coloured markers and frosted-glass panels.
-   It is the default: the pages ship <html data-theme="cosmic"> and dashboard-theme.js removes it for users
-   who picked the classic violet look. Everything keys off the same variables the app already uses, so most surfaces follow
-   automatically; the rules below add the glass, the serif headings and the starfield. */
+/* Default theme ("cosmic" in code, for stored-choice compatibility): warm graphite and one brass accent.
+   The pages ship <html data-theme="cosmic"> and dashboard-theme.js removes it for users who picked the
+   classic violet look. Everything keys off the variables the app already uses, so most surfaces follow
+   automatically; the rules below only correct the places that hard-code glow, glass, pills or colour.
+
+   Rules of the look:
+   - One accent (brass). Links, focus, selection and the primary action use it; nothing else is coloured
+     except status (go / hold / fault) and the per-assistant marks.
+   - Neutrals are all tinted the same warm hue. Surfaces are flat tonal steps with hairline borders:
+     no gradients, no glass, no glow.
+   - Type: a serif for page titles (sentence case), Geist for everything you read and operate, Geist Mono
+     with tabular figures for counts. No wide-tracked capitals.
+   - Corners: 4px on tags, 6px on controls, 10px on panels. Nothing is a pill. */
 html[data-theme="cosmic"] {
-  --bg: #05060b; --surface: #0a0b13; --surface2: #11131f; --surface3: #191c2b; --surface-accent: #1c1709;
-  --border: #25262f; --border2: #43391f;
-  --accent: #f2b84b; --accent-strong: #c98a1e; --accent-soft: #ffe2a3; --accent-bg: rgb(var(--accent-rgb) / .12);
-  --accent2: #7ab8ff;
-  --text: #f4ecdc; --text2: #c3b9a5; --text3: #8f8777;
-  --success: #62d696; --warn: #ffc85a; --danger: #ff6b78;
-  --bg-rgb: 5 6 11; --surface-rgb: 10 11 19;
-  --accent-rgb: 242 184 75; --accent2-rgb: 122 184 255;
-  --success-rgb: 98 214 150; --warn-rgb: 255 200 90; --danger-rgb: 255 107 120;
-  --claude: #ff7a45; --manual: #ffd27a; --perplexity: #b08cff;
-  --glass: linear-gradient(150deg, rgba(255,244,214,.07), rgba(255,244,214,.015) 60%);
-  --glass-edge: rgba(255,226,163,.17);
-  --glass-shadow: inset 0 1px 0 rgba(255,244,214,.09), inset 0 0 30px rgba(242,184,75,.035), 0 12px 34px rgba(0,0,0,.5);
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Cormorant Garamond', Georgia, serif;
+  --bg: #100f0d; --surface: #161512; --surface2: #1c1a17; --surface3: #26241f; --surface-accent: #221d14;
+  --border: #2c2a25; --border2: #3d3a33;
+  --accent: #c8a35e; --accent-strong: #a9853f; --accent-soft: #e3cb98; --accent-bg: rgb(var(--accent-rgb) / .1);
+  /* --accent2 used to be a second, blue accent (tabs, links, focus). It now resolves to the one accent. */
+  --accent2: #c8a35e;
+  --text: #ede7db; --text2: #b5ad9e; --text3: #8c8576;
+  --success: #82bd93; --warn: #d8b365; --danger: #d97b70;
+  --bg-rgb: 16 15 13; --surface-rgb: 22 21 18;
+  --accent-rgb: 200 163 94; --accent2-rgb: 200 163 94;
+  --success-rgb: 130 189 147; --warn-rgb: 216 179 101; --danger-rgb: 217 123 112;
+  --claude: #d08a62; --manual: #d9c08c; --perplexity: #9d8bc4;
+  --radius: 10px; --radius-sm: 6px; --radius-lg: 12px; --radius-tag: 4px;
+  --shadow: 0 1px 0 rgb(0 0 0 / .25), 0 8px 24px rgb(6 5 3 / .45);
+  --glow: none; --glow-cyan: none;
+  --transition: 160ms cubic-bezier(.2, .7, .2, 1);
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --cc-line: var(--border);
+  color-scheme: dark;
 }
 
-/* Starfield and a faint golden nebula behind everything (CSS only, no images). */
-html[data-theme="cosmic"] body {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(1px 1px at 23px 41px, rgba(255,255,255,.55), transparent),
-    radial-gradient(1px 1px at 97px 150px, rgba(255,244,214,.4), transparent),
-    radial-gradient(1.5px 1.5px at 171px 83px, rgba(255,214,140,.55), transparent),
-    radial-gradient(1px 1px at 139px 12px, rgba(170,200,255,.45), transparent),
-    radial-gradient(ellipse at 80% -10%, rgba(242,184,75,.10), transparent 42%),
-    radial-gradient(ellipse at 0% 85%, rgba(122,120,255,.07), transparent 38%);
-  background-size: 211px 197px, 263px 241px, 307px 293px, 181px 223px, auto, auto;
-}
+/* Plain, warm off-black. The old starfield, nebula and corner glows are gone. */
+html[data-theme="cosmic"] body,
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview),
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .content,
+html[data-theme="cosmic"] .content { background: var(--bg); background-image: none; }
+html[data-theme="cosmic"] body { font-feature-settings: "ss01", "cv11"; -webkit-font-smoothing: antialiased; }
 
-/* Frosted glass: cards, panels and dialogs. Blur is limited to these large surfaces to stay light on phones. */
+/* ── Surfaces: flat tonal panels, one hairline, no glass. ── */
 html[data-theme="cosmic"] .dashboard-card,
 html[data-theme="cosmic"] .card,
 html[data-theme="cosmic"] .cc-command-grid .dashboard-card,
-html[data-theme="cosmic"] .workspace-stat-card,
-html[data-theme="cosmic"] .cc-search,
+html[data-theme="cosmic"] .cc-command-grid .cc-knowledge,
 html[data-theme="cosmic"] .project-card,
+html[data-theme="cosmic"] .cc-companion-bar,
 html[data-theme="cosmic"] #graph-inspector,
 html[data-theme="cosmic"] #graph-controls-panel {
-  background: var(--glass), rgba(8,9,16,.62);
-  border-color: var(--glass-edge);
-  box-shadow: var(--glass-shadow);
+  background: var(--surface); border-color: var(--border); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-html[data-theme="cosmic"] .dashboard-card,
-html[data-theme="cosmic"] .cc-command-grid .dashboard-card,
-html[data-theme="cosmic"] #graph-controls-panel,
 html[data-theme="cosmic"] .sidebar,
-html[data-theme="cosmic"] .topbar {
-  -webkit-backdrop-filter: blur(10px) saturate(1.15);
-  backdrop-filter: blur(10px) saturate(1.15);
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .cc-sidebar {
+  background: var(--bg); border-right: 1px solid var(--border); -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-html[data-theme="cosmic"] .sidebar { background: rgba(7,8,14,.72); border-right-color: var(--glass-edge); }
-html[data-theme="cosmic"] .topbar { background: rgba(7,8,14,.6); border-bottom-color: var(--glass-edge); }
+html[data-theme="cosmic"] .topbar {
+  background: rgb(var(--bg-rgb) / .94); border-bottom-color: var(--border); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .cc-sidebar-brand { border-color: var(--border); }
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .sidebar-footer { border-color: var(--border); background: var(--surface); }
 
-/* Headings: wide-spaced serif capitals, like the reference slides. Body text stays in Geist. */
+/* Inner rows sit one step up from their panel instead of carrying their own border colour. */
+html[data-theme="cosmic"] .recent-row,
+html[data-theme="cosmic"] .relay-strip,
+html[data-theme="cosmic"] .cc-search,
+html[data-theme="cosmic"] .cc-project-strip .workspace-project,
+html[data-theme="cosmic"] .workspace-project-strip .workspace-project,
+html[data-theme="cosmic"] .cc-stats .workspace-stat-card,
+html[data-theme="cosmic"] .workspace-stat-card,
+html[data-theme="cosmic"] .collaborator-row,
+html[data-theme="cosmic"] .overview-import-grid button,
+html[data-theme="cosmic"] .connect-card {
+  background: var(--surface2); border-color: var(--border); box-shadow: none;
+}
+html[data-theme="cosmic"] .topbar-search,
+html[data-theme="cosmic"] .conflict-row,
+html[data-theme="cosmic"] .import-source-card,
+html[data-theme="cosmic"] .companion-reminder-input {
+  background: var(--surface2); border-color: var(--border); box-shadow: none;
+}
+html[data-theme="cosmic"] body:has(#page-overview.active) .main { background: var(--bg); }
+html[data-theme="cosmic"] .mobile-more-sheet:not([hidden]) { background: var(--surface); border-color: var(--border2); box-shadow: var(--shadow); }
+html[data-theme="cosmic"] .overview-dropzone { background: transparent; border-color: var(--border2); }
+html[data-theme="cosmic"] .overview-dropzone:hover { background: var(--surface2); border-color: var(--text3); }
+html[data-theme="cosmic"] .companion-brand-mark { background: var(--accent); color: #17130b; }
+/* Import sources: the brand colour lives in the icon, not in a thick left border. */
+html[data-theme="cosmic"] .import-source-card,
+html[data-theme="cosmic"] .import-source-card[class] { border-left: 1px solid var(--border); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="cosmic"] .import-source-card:hover { transform: none; background: var(--surface3); border-color: var(--border2); box-shadow: none; }
+  html[data-theme="cosmic"] .topbar-search:hover { border-color: var(--border2); color: var(--text); }
+}
+html[data-theme="cosmic"] .import-hero h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.012em; text-wrap: balance; }
+html[data-theme="cosmic"] .recent-row:hover,
+html[data-theme="cosmic"] .collaborator-row:hover,
+html[data-theme="cosmic"] .overview-import-grid button:hover,
+html[data-theme="cosmic"] .cc-project-strip .workspace-project:hover,
+html[data-theme="cosmic"] .workspace-stat-card:hover { background: var(--surface3); border-color: var(--border2); }
+html[data-theme="cosmic"] .cc-project-strip .workspace-project.active { border-color: rgb(var(--accent-rgb) / .55); box-shadow: none; }
+/* All three counters read the same; none is highlighted for being a different kind. */
+html[data-theme="cosmic"] .cc-stats .workspace-stat-card[class] { background: var(--surface); border-color: var(--border); }
+html[data-theme="cosmic"] .workspace-stat-card span { background: var(--surface3); color: var(--text2); }
+html[data-theme="cosmic"] .workspace-stat-card strong,
+html[data-theme="cosmic"] .cc-knowledge-metrics strong { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -.02em; }
+
+/* The active-project panel keeps the elephant, without the cyan halo or the pulsing glow. */
+html[data-theme="cosmic"] .cc-command-grid .cc-active-project {
+  background: var(--surface); border-color: var(--border2); box-shadow: none;
+}
+html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after { animation: none; filter: none; opacity: .9; }
+html[data-theme="cosmic"] .graph-stage,
+html[data-theme="cosmic"] .cc-command-grid .cc-hero-graph { background: var(--bg); border-color: var(--border); box-shadow: none; }
+html[data-theme="cosmic"] .graph-legend,
+html[data-theme="cosmic"] .graph-controls-toggle { background: rgb(var(--bg-rgb) / .9); border-color: var(--border); }
+html[data-theme="cosmic"] .graph-legend { border-radius: var(--radius-sm); }
+html[data-theme="cosmic"] .dot-project { background: var(--accent); box-shadow: none; }
+
+/* ── Type ── */
+/* Page titles: serif, sentence case, tight. Section and card titles stay in Geist. */
 html[data-theme="cosmic"] .cc-header h1,
 html[data-theme="cosmic"] .page-intro h2,
-html[data-theme="cosmic"] .topbar-title,
 html[data-theme="cosmic"] .pairing-header h1 {
-  font-family: var(--serif); font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--text);
+  font-family: var(--serif); font-weight: 400; letter-spacing: -.012em; text-transform: none;
+  line-height: 1.12; color: var(--text); text-wrap: balance;
 }
-html[data-theme="cosmic"] .cc-header h1 { font-size: 24px; }
-html[data-theme="cosmic"] .topbar-title { font-size: 14px; }
+html[data-theme="cosmic"] .cc-header h1 { font-size: 34px; }
+html[data-theme="cosmic"] .page-intro h2 { font-size: 30px; }
+html[data-theme="cosmic"] .page-intro p,
+html[data-theme="cosmic"] .cc-header p { max-width: 62ch; color: var(--text2); text-wrap: pretty; }
+/* The bar title is a quiet location label, not a second headline. */
+html[data-theme="cosmic"] .topbar-title {
+  font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text2);
+}
+html[data-theme="cosmic"] .dialog h3 { font-family: var(--serif); font-weight: 400; font-size: 22px; letter-spacing: -.01em; text-transform: none; }
+/* Eyebrow labels: small, mono, muted. Lowercase reads calmer than tracked capitals. */
 html[data-theme="cosmic"] .dashboard-label,
-html[data-theme="cosmic"] .cc-overview .dashboard-label { letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
-
-/* Navigation: each destination gets its own jewel marker, and the active one glows gold. */
-html[data-theme="cosmic"] .nav-item.active {
-  background: rgb(var(--accent-rgb) / .1); color: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .3), 0 0 18px rgb(var(--accent-rgb) / .1);
+html[data-theme="cosmic"] .cc-overview .dashboard-label,
+html[data-theme="cosmic"] .recent-label,
+html[data-theme="cosmic"] .inspector-eyebrow {
+  color: var(--text3); font: 500 12px/1.3 var(--mono); letter-spacing: .01em; text-transform: none;
 }
-html[data-theme="cosmic"] .nav-item .icon { filter: drop-shadow(0 0 5px currentColor); }
-html[data-theme="cosmic"] #nav-overview .icon { color: #f2b84b; }
-html[data-theme="cosmic"] #nav-projects .icon { color: #ff77b0; }
-html[data-theme="cosmic"] #nav-browse .icon { color: #7ab8ff; }
-html[data-theme="cosmic"] #nav-graph .icon { color: #5fe3ae; }
-html[data-theme="cosmic"] #nav-add .icon { color: #ffc85a; }
-html[data-theme="cosmic"] #nav-import .icon { color: #ff7d6b; }
-html[data-theme="cosmic"] #nav-connect .icon { color: #b794ff; }
-html[data-theme="cosmic"] #nav-remote .icon { color: #66e0ff; }
-html[data-theme="cosmic"] #nav-usb .icon { color: #9fb2c8; }
+html[data-theme="cosmic"] .memory-day-heading { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px; color: var(--text); }
+html[data-theme="cosmic"] .memory-day-heading::before { width: 6px; height: 6px; border-radius: 1px; background: var(--accent); }
+html[data-theme="cosmic"] .memory-day-heading span { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-/* Buttons: primary is warm gold with dark text; the rest take the glass edge. */
-html[data-theme="cosmic"] .btn-primary {
-  background: linear-gradient(135deg, #ffd885 0%, #d99a2b 100%); color: #1b1307; border-color: transparent;
-  box-shadow: 0 0 20px rgb(var(--accent-rgb) / .32);
+/* ── Navigation: one colour for every icon; the current page gets the accent and a thin rule. ── */
+html[data-theme="cosmic"] .nav-item .icon { color: inherit; filter: none; }
+html[data-theme="cosmic"] .nav-item { color: var(--text2); border-color: transparent; }
+html[data-theme="cosmic"] .nav-item:hover { background: var(--surface2); color: var(--text); }
+html[data-theme="cosmic"] .nav-item.active,
+html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .nav-item.active {
+  background: var(--surface2); color: var(--text); border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
-html[data-theme="cosmic"] .btn { border-color: var(--glass-edge); }
-
-/* The knowledge graph sits on the same black, with a golden haze. */
-html[data-theme="cosmic"] .graph-stage,
-html[data-theme="cosmic"] .cc-command-grid .cc-hero-graph { background: #05060b; border-color: var(--glass-edge); box-shadow: var(--glass-shadow); }
-html[data-theme="cosmic"] .graph-legend,
-html[data-theme="cosmic"] .graph-controls-toggle { background: rgba(8,9,16,.74); border-color: var(--glass-edge); }
-html[data-theme="cosmic"] .dot-project { background: #f2b84b; box-shadow: 0 0 8px #f2b84b; }
-
-/* The elephant is violet and blue, and a hue shift turns it red and green, so Cosmic uses a gold copy
-   (scripts/build_cosmic_icons.py). `content` shows it before dashboard-theme.js swaps the src, so the violet
-   one never flashes. The Home page has a more specific glow rule of its own, hence the override. */
+html[data-theme="cosmic"] .nav-item.active .icon { color: var(--accent); }
+html[data-theme="cosmic"] .sidebar-brand-copy strong { font-family: var(--serif); font-weight: 400; letter-spacing: -.01em; }
+html[data-theme="cosmic"] .sidebar-brand-copy span { color: var(--text3); font: 500 12px var(--font); letter-spacing: 0; text-transform: none; }
 html[data-theme="cosmic"] .sidebar-brand-lockup {
   content: url('/static/elesync-main-logo-cosmic.webp');
-  filter: drop-shadow(0 0 14px rgb(var(--accent-rgb) / .45)) !important;
+  filter: none !important;
 }
 
-/* Dialogs, the command menu and toasts: the same glass as the cards, over a deeper, blurred backdrop. */
-html[data-theme="cosmic"] .dialog-overlay { background: rgba(2,3,8,.66); }
-html[data-theme="cosmic"] .dialog-overlay.open { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-html[data-theme="cosmic"] .dialog,
-html[data-theme="cosmic"] .cmdk {
-  background: var(--glass), rgba(9,10,18,.9);
-  border-color: var(--glass-edge);
-  box-shadow: var(--glass-shadow), 0 0 40px rgb(var(--accent-rgb) / .06);
+/* ── Buttons ── */
+html[data-theme="cosmic"] .btn {
+  border-color: var(--border2); background: var(--surface2); color: var(--text); box-shadow: none;
 }
-html[data-theme="cosmic"] .dialog h3 { font-family: var(--serif); font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
-html[data-theme="cosmic"] .cmdk-bar { border-bottom-color: var(--glass-edge); }
+html[data-theme="cosmic"] .btn-primary {
+  background: var(--accent); color: #17130b; border-color: transparent; box-shadow: none; font-weight: 600;
+}
+html[data-theme="cosmic"] .btn-danger { background: transparent; border-color: rgb(var(--danger-rgb) / .55); color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="cosmic"] .btn:not(:disabled):hover { background: var(--surface3); border-color: var(--text3); color: var(--text); box-shadow: none; }
+  html[data-theme="cosmic"] .btn-primary:not(:disabled):hover { background: var(--accent-soft); color: #17130b; opacity: 1; box-shadow: none; transform: none; }
+  html[data-theme="cosmic"] .btn-danger:not(:disabled):hover { background: rgb(var(--danger-rgb) / .1); border-color: var(--danger); color: var(--danger); }
+}
+html[data-theme="cosmic"] .btn:not(:disabled):active { transform: translateY(1px); }
+html[data-theme="cosmic"] .btn:disabled { opacity: .45; cursor: not-allowed; }
+html[data-theme="cosmic"] :focus-visible { outline-color: var(--accent); }
+html[data-theme="cosmic"] .nav-item:focus-visible,
+html[data-theme="cosmic"] .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Status words stay in sentence case ("Not set up", not "Not Set Up"). */
+html[data-theme="cosmic"] .readiness-state { text-transform: none; display: inline-block; }
+html[data-theme="cosmic"] .readiness-state::first-letter { text-transform: uppercase; }
+
+/* Links read as links: accent text, underline on hover. */
+html[data-theme="cosmic"] .memory-open { color: var(--accent); opacity: 1; }
+html[data-theme="cosmic"] .memory-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── Tags, not pills ── */
+html[data-theme="cosmic"] .health-chip {
+  border-radius: var(--radius-tag); background: var(--surface); border-color: var(--border); font-weight: 500;
+}
+html[data-theme="cosmic"] button.health-chip:hover { border-color: var(--border2); background: var(--surface2); color: var(--text); }
+html[data-theme="cosmic"] .health-dot { border-radius: 1px; width: 6px; height: 6px; }
+html[data-theme="cosmic"] .memory-kind,
+html[data-theme="cosmic"] .memory-source-chip,
+html[data-theme="cosmic"] .project-status,
+html[data-theme="cosmic"] .inspector-chips span,
+html[data-theme="cosmic"] .nav-item .badge {
+  border-radius: var(--radius-tag); text-transform: none; letter-spacing: 0; font-weight: 600;
+}
+html[data-theme="cosmic"] .memory-kind.conversation-kind,
+html[data-theme="cosmic"] .note-card .memory-kind { background: var(--surface3); color: var(--text2); border-color: transparent; }
+html[data-theme="cosmic"] .memory-source-chip { border-color: var(--border2); font-weight: 500; }
+html[data-theme="cosmic"] .memory-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+/* Assistant cards: the assistant's colour is a small mark, not a coloured border on every card. */
+html[data-theme="cosmic"] .connect-card { border: 1px solid var(--border); }
+html[data-theme="cosmic"] .connect-card:hover,
+html[data-theme="cosmic"] .connect-card.selected { background: var(--surface3); border-color: var(--border2); }
+html[data-theme="cosmic"] .connect-card.selected { box-shadow: inset 0 0 0 1px var(--accent); border-color: var(--accent); }
+html[data-theme="cosmic"] .connect-card .connect-name::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 2px;
+  background: var(--client-color, var(--text3)); vertical-align: middle;
+}
+html[data-theme="cosmic"] .relay-node.relay-vault b { background: var(--accent); color: #17130b; }
+
+/* Dialogs, the command menu and toasts: solid panels over a plain dim backdrop. */
+html[data-theme="cosmic"] .dialog-overlay { background: rgb(8 7 5 / .7); }
+html[data-theme="cosmic"] .dialog-overlay.open { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-theme="cosmic"] .dialog,
+html[data-theme="cosmic"] .cmdk { background: var(--surface); border-color: var(--border2); box-shadow: var(--shadow); }
+html[data-theme="cosmic"] .cmdk-bar { border-bottom-color: var(--border); }
 html[data-theme="cosmic"] .toast.relay-toast,
-html[data-theme="cosmic"] .toast.conflict-card { background: var(--glass), rgba(9,10,18,.96); }
+html[data-theme="cosmic"] .toast.conflict-card { background: var(--surface2); border-color: var(--border2); box-shadow: var(--shadow); }
+
+/* Loading placeholders shimmer in the panel tone instead of showing a bare "Loading…". */
+html[data-theme="cosmic"] .skeleton {
+  background: linear-gradient(90deg, var(--surface2) 0%, var(--surface3) 50%, var(--surface2) 100%);
+  background-size: 200% 100%; animation: es-shimmer 1.4s ease-in-out infinite; border-radius: var(--radius-sm);
+}
+@keyframes es-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { html[data-theme="cosmic"] .skeleton { animation: none; } }
+
+/* ── Phones: rows of chips, filters and buttons scroll sideways; they never wrap or squeeze.
+   These layout rules apply in both themes; the colour rules after them only in this one. ── */
+@media (max-width: 700px) {
+  .cc-health,
+  .memory-filters,
+  .memory-tabs,
+  .graph-toolbar {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scroll-padding-inline: 14px;
+    margin-inline: -14px; padding-inline: 14px;
+  }
+  .cc-health::-webkit-scrollbar,
+  .memory-filters::-webkit-scrollbar,
+  .memory-tabs::-webkit-scrollbar,
+  .graph-toolbar::-webkit-scrollbar { display: none; }
+  .cc-health > *,
+  .memory-filters > *,
+  .memory-tabs > *,
+  .graph-toolbar > * { flex: none; scroll-snap-align: start; white-space: nowrap; }
+  .memory-filters .search-input { min-width: 0; width: 68vw; }
+  html[data-theme="cosmic"] .cc-header h1 { font-size: 30px; }
+  html[data-theme="cosmic"] .page-intro h2 { font-size: 26px; }
+  /* Bottom tab bar: no boxed active tab, just the accent on the icon and label. */
+  html[data-theme="cosmic"] .nav-item.active,
+  html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .nav-item.active {
+    background: linear-gradient(var(--accent), var(--accent)) top center / 22px 2px no-repeat; box-shadow: none; color: var(--text);
+  }
+  html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .cc-sidebar { border-right: 0; border-top: 1px solid var(--border); }
+}
 
 /* Theme switch in the sidebar footer. */
 .sidebar-footer .theme-switch {
@@ -127,11 +272,3 @@ html[data-theme="cosmic"] .toast.conflict-card { background: var(--glass), rgba(
 }
 .sidebar-footer .theme-switch:hover { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 700px) { .sidebar-footer .theme-switch { min-height: 44px; min-width: 44px; } }
-
-@media (prefers-reduced-transparency: reduce) {
-  html[data-theme="cosmic"] .dashboard-card, html[data-theme="cosmic"] .cc-command-grid .dashboard-card,
-  html[data-theme="cosmic"] #graph-controls-panel, html[data-theme="cosmic"] .sidebar, html[data-theme="cosmic"] .topbar,
-  html[data-theme="cosmic"] .dialog-overlay.open {
-    -webkit-backdrop-filter: none; backdrop-filter: none;
-  }
-}

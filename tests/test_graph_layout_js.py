@@ -76,7 +76,7 @@ const fs = require('fs');
 const noop = () => {};
 const ctx = new Proxy({}, {
   get: (target, key) => key in target ? target[key]
-    : key === 'createRadialGradient' ? () => ({ addColorStop: noop })
+    : key === 'createRadialGradient' || key === 'createLinearGradient' ? () => ({ addColorStop: noop })
     : key === 'measureText' ? () => ({ width: 10 }) : noop,
   set: (target, key, value) => { target[key] = value; return true; },
 });
@@ -134,7 +134,7 @@ const fs = require('fs');
 const noop = () => {};
 const ctx = new Proxy({}, {
   get: (target, key) => key in target ? target[key]
-    : key === 'createRadialGradient' ? () => ({ addColorStop: noop })
+    : key === 'createRadialGradient' || key === 'createLinearGradient' ? () => ({ addColorStop: noop })
     : key === 'measureText' ? () => ({ width: 10 }) : noop,
   set: (target, key, value) => { target[key] = value; return true; },
 });
