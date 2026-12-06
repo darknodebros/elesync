@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import hmac
+import ipaddress
 import os
 import secrets
 from pathlib import Path
@@ -93,7 +94,7 @@ def get_mtls_config(config: dict | None = None) -> dict | None:
     return None
 
 
-def setup_mtls(cert_dir: str | Path) -> dict:
+def setup_mtls(cert_dir: str | Path, hosts: list[str] | None = None) -> dict:
     """Generate a self-signed CA, server cert, and client cert for mTLS.
 
     Writes six files into ``cert_dir``:
@@ -117,6 +118,19 @@ def setup_mtls(cert_dir: str | Path) -> dict:
             "mTLS cert generation requires the 'cryptography' package.\n"
             'Install it with:  pip install "cryptography>=42.0"'
         ) from exc
+
+    identities = hosts if hosts is not None else ["localhost", "127.0.0.1", "::1"]
+    if not identities:
+        raise ValueError("At least one server hostname or IP address is required")
+    names: list[x509.GeneralName] = []
+    for identity in identities:
+        identity = identity.strip()
+        try:
+            names.append(x509.IPAddress(ipaddress.ip_address(identity)))
+        except ValueError:
+            if not identity or any(c in identity for c in "/: *"):
+                raise ValueError(f"Invalid server hostname: {identity!r}")
+            names.append(x509.DNSName(identity.encode("idna").decode("ascii")))
 
     cert_dir = Path(cert_dir)
     cert_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +179,9 @@ def setup_mtls(cert_dir: str | Path) -> dict:
         .not_valid_after(now + one_year * 5)
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
         .add_extension(
+            x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False
+        )
+        .add_extension(
             x509.KeyUsage(
                 digital_signature=True,
                 content_commitment=False,
@@ -195,6 +212,10 @@ def setup_mtls(cert_dir: str | Path) -> dict:
         .not_valid_after(now + one_year)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
+        )
+        .add_extension(x509.SubjectAlternativeName(names), critical=False)
+        .add_extension(
             x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.SERVER_AUTH]), critical=False
         )
         .sign(ca_key, hashes.SHA256())
@@ -213,6 +234,9 @@ def setup_mtls(cert_dir: str | Path) -> dict:
         .not_valid_before(now)
         .not_valid_after(now + one_year)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
+        )
         .add_extension(
             x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False
         )

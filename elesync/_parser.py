@@ -596,6 +596,12 @@ def build_parser() -> argparse.ArgumentParser:
     pauth_mtls.add_argument(
         "--force", action="store_true", help="Regenerate certs even if they already exist"
     )
+    pauth_mtls.add_argument(
+        "--host",
+        action="append",
+        dest="hosts",
+        help="Server DNS name or IP address; repeat for multiple identities (default: localhost and loopback IPs)",
+    )
     pauth_mtls.set_defaults(auth_func=cmd_auth_setup_mtls)
 
     po = sub.add_parser(

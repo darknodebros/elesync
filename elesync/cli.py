@@ -754,7 +754,7 @@ def cmd_auth_revoke(args) -> int:
     cfg["http"]["auth"].pop("token", None)
     cfg["http"]["auth"]["mode"] = "none"
     _save_config(cfg)
-    print("🔓  Token revoked. http/sse transports are now unauthenticated.")
+    print("🔓  Token revoked. Running authenticated servers reject the revoked token.")
     if os.environ.get("ELESYNC_TOKEN"):
         print("    Note: ELESYNC_TOKEN is still set in this environment and takes priority.")
     return 0
@@ -777,8 +777,8 @@ def cmd_auth_setup_mtls(args) -> int:
         return 1
 
     try:
-        paths = _auth_mod.setup_mtls(cert_dir)
-    except ImportError as e:
+        paths = _auth_mod.setup_mtls(cert_dir, hosts=getattr(args, "hosts", None))
+    except (ImportError, ValueError) as e:
         _err(str(e))
         return 1
 
@@ -1052,10 +1052,14 @@ def cmd_serve(args) -> int:
         _err(e)
         return 1
 
+    from . import auth as _auth_mod
+
+    scheme = "https" if _auth_mod.get_mtls_config(_load_config()) else "http"
+    url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
     if transport == "stdio":
         server.run()
     elif transport == "http":
-        print(f"🌐  EleSync MCP server (Streamable HTTP) → http://{host}:{port}/mcp")
+        print(f"🌐  EleSync MCP server (Streamable HTTP) → {scheme}://{url_host}:{port}/mcp")
         print("    Point a remote MCP client (e.g. ChatGPT Developer Mode) at that URL.")
         print(
             f"    For clients off this machine, tunnel it (e.g. `ngrok http {port}`) "
@@ -1064,7 +1068,7 @@ def cmd_serve(args) -> int:
         print("    A tunnel makes this URL public: set a token first (ele auth generate-token).")
         server.run(transport="streamable-http")
     else:  # sse
-        print(f"🌐  EleSync MCP server (SSE, legacy) → http://{host}:{port}/sse")
+        print(f"🌐  EleSync MCP server (SSE, legacy) → {scheme}://{url_host}:{port}/sse")
         server.run(transport="sse")
     return 0
 
