@@ -393,12 +393,38 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path = self._project_journal_path()
         if not path.exists():
             return
+        # Recovery decides from the project tables whether to finish or undo the
+        # save, and undoing deletes the note. Those tables are only trustworthy
+        # when the manifest they come from is present and readable, so check it
+        # on every attempt, not just when the vault is opened.
+        self._require_manifest_for_recovery()
         try:
             self._apply_project_write_journal(path)
         except VaultRecoveryRequired:
             raise
         except (RuntimeError, ValueError) as exc:
             raise VaultRecoveryRequired(f"{exc}. {RECOVERY_GUIDE_HINT}") from exc
+
+    def _require_manifest_for_recovery(self) -> None:
+        path = self._projects_path()
+        if not path.exists():
+            raise VaultRecoveryRequired(
+                "cannot recover project write without a project manifest. " + RECOVERY_GUIDE_HINT
+            )
+        try:
+            raw = path.read_bytes()
+            if self.encrypted:
+                raw = crypto.decrypt(self.key, raw)
+            payload = json.loads(raw.decode("utf-8"))
+            if not isinstance(payload, dict) or payload.get("format_version") not in {
+                1,
+                PROJECTS_FORMAT_VERSION,
+            }:
+                raise ValueError("unsupported project manifest")
+        except Exception as exc:
+            raise VaultRecoveryRequired(
+                "cannot recover project write without a valid manifest. " + RECOVERY_GUIDE_HINT
+            ) from exc
 
     def _apply_project_write_journal(self, path: Path) -> None:
         raw = path.read_bytes()

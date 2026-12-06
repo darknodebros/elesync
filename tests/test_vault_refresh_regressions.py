@@ -289,5 +289,76 @@ class TestFailedJournalRecoveryGuide(unittest.TestCase):
             store.close()
 
 
+class TestRecoveryNeedsAValidManifest(unittest.TestCase):
+    """Read-only mode must never let recovery act on project tables it cannot trust.
+
+    With a pending journal and no readable manifest, recovery would see no
+    project membership, treat the half-saved note as unattached and delete it.
+    """
+
+    PASS = "correct horse battery staple"
+
+    def _half_saved_vault(self, encrypted: bool):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        vault = Path(tmp.name)
+        key = None
+        if encrypted:
+            seed = MemoryStore(vault)
+            seed.upsert(MemoryItem(content="Seed memory", source="claude", type="fact"))
+            seed.close()
+            self.assertEqual(_run(["--vault", str(vault), "encrypt"], self.PASS), 0)
+            key = _key(vault, self.PASS)
+        store = MemoryStore(vault, key=key)
+        try:
+            project = store.create_project("Japan trip")
+            item = MemoryItem(content="Unchanged half-saved note", source="claude", type="fact")
+            with store.project_write_lock():
+                store._begin_project_write(item, project["id"])
+                store.upsert_status(item)
+            paths = (store._note_path(item.id), store._project_journal_path())
+            manifest = store._projects_path()
+        finally:
+            store.close()
+        return vault, key, paths, manifest
+
+    def _assert_reads_never_recover(self, vault, key, note, journal) -> None:
+        store = MemoryStore(vault, key=key)
+        try:
+            self.assertIsInstance(store.recovery_required, VaultRecoveryRequired)
+            for _ in range(3):
+                store.count()
+                store.projects()
+            self.assertIn("manifest", str(store.recovery_required))
+        finally:
+            store.close()
+        self.assertTrue(note.exists(), "recovery deleted the half-saved note")
+        self.assertTrue(journal.exists())
+
+    def test_missing_manifest_keeps_the_note(self) -> None:
+        vault, key, (note, journal), manifest = self._half_saved_vault(encrypted=False)
+        manifest.unlink()
+        self._assert_reads_never_recover(vault, key, note, journal)
+        self.assertFalse(manifest.exists())  # no empty manifest written either
+
+    def test_damaged_manifest_keeps_the_note(self) -> None:
+        vault, key, (note, journal), manifest = self._half_saved_vault(encrypted=False)
+        manifest.write_text("{not json", encoding="utf-8")
+        self._assert_reads_never_recover(vault, key, note, journal)
+
+    @unittest.skipUnless(crypto.available(), "PyNaCl not installed")
+    def test_encrypted_missing_manifest_keeps_the_note(self) -> None:
+        vault, key, (note, journal), manifest = self._half_saved_vault(encrypted=True)
+        manifest.unlink()
+        self._assert_reads_never_recover(vault, key, note, journal)
+        self.assertFalse(manifest.exists())
+
+    @unittest.skipUnless(crypto.available(), "PyNaCl not installed")
+    def test_encrypted_damaged_manifest_keeps_the_note(self) -> None:
+        vault, key, (note, journal), manifest = self._half_saved_vault(encrypted=True)
+        manifest.write_bytes(b"not a valid ciphertext")
+        self._assert_reads_never_recover(vault, key, note, journal)
+
+
 if __name__ == "__main__":
     unittest.main()
