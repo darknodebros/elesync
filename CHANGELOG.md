@@ -6,6 +6,11 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.83] - 2026-12-06
+
+Fixes for the 1.24.82 public beta candidate. Windows users of 1.24.82 should upgrade:
+the first save into a project could lock the whole vault.
+
 ### Fixed
 - Windows: a project-scoped save no longer locks the user out of the whole vault. The
   save flushed its files through read-only handles, which Windows refuses (EBADF);
