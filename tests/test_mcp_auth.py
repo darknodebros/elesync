@@ -97,6 +97,19 @@ class TestBearerAuthEnforced(unittest.TestCase):
         resp = client.get("/definitely-not-a-real-path")
         self.assertEqual(resp.status_code, 401, resp.text)
 
+    def test_oauth_resource_requires_auth_before_any_token_exists(self):
+        with (
+            patch.dict(
+                os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}, clear=True
+            ),
+            patch("elesync.cli._load_config", return_value={}),
+        ):
+            server = self._build(auth_token=None)
+            client = TestClient(server.streamable_http_app(), raise_server_exceptions=False)
+            response = client.get("/missing")
+            self.assertEqual(response.status_code, 401)
+            self.assertIn("resource_metadata=", response.headers["www-authenticate"])
+
     def test_streamable_http_rejects_wrong_token(self):
         mcp = self._build()
         app = mcp.streamable_http_app()

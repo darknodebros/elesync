@@ -18,7 +18,8 @@
           const err = await res.json().catch(() => ({ error: 'Sign in failed' }));
           throw new Error(err.error || 'Sign in failed');
         }
-        window.location.href = '/';
+        const next = new URLSearchParams(window.location.search).get('next');
+        window.location.href = next && next.startsWith('/oauth/authorize?') ? next : '/';
       } catch (err) {
         errEl.textContent = err.message;
         errEl.style.display = 'block';

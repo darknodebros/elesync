@@ -7,10 +7,12 @@ Provider passwords never enter EleSync.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import ipaddress
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -32,6 +34,58 @@ class ClientRegistrationRateLimit(ValueError):
 
 
 _OAUTH_LOCK = threading.RLock()
+
+
+@contextlib.contextmanager
+def _locked(vault_dir: str | Path):
+    """Serialize token-store transactions across threads and processes."""
+    with _OAUTH_LOCK:
+        lock_path = Path(vault_dir).expanduser() / ".oauth.lock"
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                if os.fstat(fd).st_size == 0:
+                    os.write(fd, b"0")
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # type: ignore[attr-defined]
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                if os.name == "nt":
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+                else:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def configured_resource() -> str:
+    """Return the explicitly configured HTTPS MCP audience, or fail closed."""
+    resource = os.environ.get("ELESYNC_MCP_RESOURCE", "")
+    try:
+        parts = urlsplit(resource)
+        _ = parts.port
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.path != "/mcp"
+            or parts.query
+            or parts.fragment
+            or resource != resource.strip()
+        ):
+            return ""
+    except ValueError:
+        return ""
+    return resource
 
 
 def _path(vault_dir: str | Path) -> Path:
@@ -62,7 +116,7 @@ def _load_unlocked(vault_dir: str | Path) -> dict:
 
 
 def _load(vault_dir: str | Path) -> dict:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         return _load_unlocked(vault_dir)
 
 
@@ -84,7 +138,7 @@ def _save_unlocked(vault_dir: str | Path, data: dict) -> None:
 
 
 def _save(vault_dir: str | Path, data: dict) -> None:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         _save_unlocked(vault_dir, data)
 
 
@@ -136,7 +190,7 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
                 is_loopback = hostname.lower() == "localhost"
             if parsed.scheme != "http" or not is_loopback:
                 raise ValueError("redirect URI must use HTTPS or a loopback HTTP address")
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
             raise ValueError("OAuth client registration capacity reached")
@@ -154,6 +208,9 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
     return {
         "client_id": client_id,
         "client_name": name or "MCP client",
+        "redirect_uris": redirect_uris,
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
         "token_endpoint_auth_method": "none",
     }
 
@@ -162,8 +219,21 @@ def redirect_matches(registered: str, requested: str) -> bool:
     """Match exactly except the port of a native loopback HTTP redirect."""
     try:
         reg, req = urlsplit(registered), urlsplit(requested)
+        if (
+            not reg.hostname
+            or reg.username is not None
+            or reg.password is not None
+            or reg.fragment
+            or not req.hostname
+            or req.username is not None
+            or req.password is not None
+            or req.fragment
+        ):
+            return False
+        _ = reg.port
+        _ = req.port
         if reg.scheme != "http" or req.scheme != "http":
-            return registered == requested
+            return reg.scheme == "https" and registered == requested
         if reg.username is not None or req.username is not None:
             return False
         if reg.password is not None or req.password is not None:
@@ -175,13 +245,15 @@ def redirect_matches(registered: str, requested: str) -> bool:
             loopback = ipaddress.ip_address(host).is_loopback
         except ValueError:
             loopback = host.lower() == "localhost"
-        return bool(loopback and reg.path == req.path and reg.query == req.query and not req.fragment)
+        return bool(
+            loopback and reg.path == req.path and reg.query == req.query and not req.fragment
+        )
     except ValueError:
         return False
 
 
 def get_client(vault_dir: str | Path, client_id: str) -> dict | None:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         return _load_unlocked(vault_dir)["clients"].get(client_id)
 
 
@@ -193,8 +265,9 @@ def create_code(
     project_id: str,
     permissions: dict,
     provider: str = "",
+    resource: str = "",
 ) -> str:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         _prune(data)
         code = secrets.token_urlsafe(32)
@@ -204,6 +277,7 @@ def create_code(
             "code_challenge": code_challenge,
             "project_id": project_id,
             "provider": provider,
+            "resource": resource,
             "permissions": permissions,
             "expires_at": time.time() + CODE_TTL,
         }
@@ -221,6 +295,7 @@ def _issue_tokens(data: dict, record: dict) -> dict:
         "client_id": record["client_id"],
         "project_id": record["project_id"],
         "provider": record.get("provider", ""),
+        "resource": record.get("resource", ""),
         "permissions": record["permissions"],
         "created_at": int(now),
     }
@@ -240,9 +315,14 @@ def _issue_tokens(data: dict, record: dict) -> dict:
 
 
 def exchange_code(
-    vault_dir: str | Path, code: str, client_id: str, redirect_uri: str, verifier: str
+    vault_dir: str | Path,
+    code: str,
+    client_id: str,
+    redirect_uri: str,
+    verifier: str,
+    expected_resource: str | None = None,
 ) -> dict:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         _prune(data)
         key = _hash(code)
@@ -251,7 +331,14 @@ def exchange_code(
             raise ValueError("authorization code expired or invalid")
         if record["client_id"] != client_id or record["redirect_uri"] != redirect_uri:
             raise ValueError("authorization request does not match")
-        if _pkce_challenge(verifier) != record["code_challenge"]:
+        if expected_resource is not None and (
+            not expected_resource or record.get("resource") != expected_resource
+        ):
+            raise ValueError("authorization resource does not match")
+        if (
+            not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", verifier)
+            or _pkce_challenge(verifier) != record["code_challenge"]
+        ):
             raise ValueError("PKCE verification failed")
         data["codes"].pop(key, None)
         response = _issue_tokens(data, record)
@@ -259,9 +346,11 @@ def exchange_code(
         return response
 
 
-def refresh_access_token(vault_dir: str | Path, refresh_token: str, client_id: str) -> dict:
+def refresh_access_token(
+    vault_dir: str | Path, refresh_token: str, client_id: str, expected_resource: str | None = None
+) -> dict:
     """Rotate one refresh token and issue a fresh access/refresh token pair."""
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         _prune(data)
         key = _hash(refresh_token)
@@ -270,25 +359,35 @@ def refresh_access_token(vault_dir: str | Path, refresh_token: str, client_id: s
             raise ValueError("refresh token expired or invalid")
         if record["client_id"] != client_id:
             raise ValueError("refresh token does not match this client")
+        if expected_resource is not None and (
+            not expected_resource or record.get("resource") != expected_resource
+        ):
+            raise ValueError("refresh token resource does not match")
         data["refresh_tokens"].pop(key, None)
         response = _issue_tokens(data, record)
         _save_unlocked(vault_dir, data)
         return response
 
 
-def validate_token(vault_dir: str | Path, token: str) -> dict | None:
-    with _OAUTH_LOCK:
+def validate_token(
+    vault_dir: str | Path, token: str, expected_resource: str | None = None
+) -> dict | None:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         changed = _prune(data)
         record = data["tokens"].get(_hash(token))
         if changed:
             _save_unlocked(vault_dir, data)
+        if expected_resource is not None and (
+            not expected_resource or not record or record.get("resource") != expected_resource
+        ):
+            return None
         return record
 
 
 def authorized_providers(vault_dir: str | Path) -> set[str]:
     """Providers that currently hold a live access or refresh token."""
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         changed = _prune(data)
         if changed:
@@ -302,7 +401,7 @@ def authorized_providers(vault_dir: str | Path) -> set[str]:
 
 
 def has_active_authorization(vault_dir: str | Path) -> bool:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         changed = _prune(data)
         if changed:
@@ -311,7 +410,7 @@ def has_active_authorization(vault_dir: str | Path) -> bool:
 
 
 def revoke_token(vault_dir: str | Path, token: str) -> bool:
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         key = _hash(token)
         record = data["tokens"].pop(key, None)
@@ -334,7 +433,7 @@ def revoke_project_authorizations(vault_dir: str | Path, project_id: str, provid
     project_id = project_id.strip()
     provider = provider.strip().lower()
     removed = 0
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         for bucket in ("codes", "tokens", "refresh_tokens"):
             for key, record in list(data[bucket].items()):
@@ -358,7 +457,7 @@ def restrict_project_authorizations(
     Updating refresh records also prevents rotation from restoring old rights.
     """
     provider = provider.strip().lower()
-    with _OAUTH_LOCK:
+    with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
         changed = False
         for bucket in ("codes", "tokens", "refresh_tokens"):

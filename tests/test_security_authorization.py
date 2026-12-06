@@ -7,6 +7,8 @@ import hashlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -88,12 +90,15 @@ class TestOAuthApprovalRoles(AuthEnabledWebServerTestCase):
     def setUp(self):
         from elesync import web
 
+        env = mock.patch.dict(os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"})
+        env.start()
+        self.addCleanup(env.stop)
         self.project = ProjectService(web._state.store).create("OAuth role regression")
         web._state.store.set_project_access(self.project["id"], "chatgpt", True, True, True)
         self.client = oauth.register_client(
             web._state.vault_dir, "Audit client", ["https://client.example/callback"]
         )
-        self.verifier = "regression-verifier-with-enough-entropy"
+        self.verifier = "regression-verifier-with-enough-entropy".ljust(43, "x")
         self.fields = {
             "client_id": self.client["client_id"],
             "redirect_uri": "https://client.example/callback",
@@ -110,7 +115,26 @@ class TestOAuthApprovalRoles(AuthEnabledWebServerTestCase):
         token = web._state.session_mgr.create_session(username)
         fields = {**self.fields, "csrf_token": web._csrf_token_for(token) if valid_csrf else "bad"}
         url = f"http://127.0.0.1:{self.port}/oauth/authorize"
-        body = urlencode(fields).encode() if method == "POST" else None
+        body = None
+        if method == "POST":
+            initial = Request(
+                url + "?" + urlencode(self.fields),
+                headers={"Cookie": f"{web.SESSION_COOKIE_NAME}={token}"},
+            )
+            try:
+                with build_opener(_NoRedirect).open(initial, timeout=5) as response:
+                    html = response.read().decode()
+                import re
+
+                transaction = re.search(r'name="transaction" value="([^"]+)"', html).group(1)
+            except HTTPError:
+                transaction = ""
+            fields = {
+                "transaction": transaction,
+                "choice": self.project["id"] + ":chatgpt",
+                "csrf_token": web._csrf_token_for(token) if valid_csrf else "bad",
+            }
+            body = urlencode(fields).encode()
         if method == "GET":
             url += "?" + urlencode(fields)
         request = Request(
@@ -164,9 +188,102 @@ class TestOAuthApprovalRoles(AuthEnabledWebServerTestCase):
         self.assertEqual(access["project_id"], self.project["id"])
         self.assertTrue(access["permissions"]["can_write"])
 
+    def test_generic_oauth_request_selects_project_and_transaction_is_single_use(self):
+        import re
+
+        from elesync import web
+
+        fields = {k: v for k, v in self.fields.items() if k not in ("project_id", "provider")}
+        token = web._state.session_mgr.create_session(self.ADMIN_USER)
+        url = f"http://127.0.0.1:{self.port}/oauth/authorize"
+        headers = {"Cookie": f"{web.SESSION_COOKIE_NAME}={token}"}
+        with build_opener(_NoRedirect).open(
+            Request(url + "?" + urlencode(fields), headers=headers)
+        ) as response:
+            html = response.read().decode()
+        self.assertIn(self.project["name"], html)
+        transaction = re.search(r'name="transaction" value="([^"]+)"', html).group(1)
+        data = urlencode(
+            {
+                "transaction": transaction,
+                "choice": self.project["id"] + ":chatgpt",
+                "csrf_token": web._csrf_token_for(token),
+            }
+        ).encode()
+        request = Request(
+            url, data=data, headers={**headers, "Content-Type": "application/x-www-form-urlencoded"}
+        )
+        with self.assertRaises(HTTPError) as approved:
+            build_opener(_NoRedirect).open(request)
+        self.assertEqual(approved.exception.code, 302)
+        code = parse_qs(urlparse(approved.exception.headers["Location"]).query)["code"][0]
+        approved.exception.close()
+        issued = oauth.exchange_code(
+            web._state.vault_dir,
+            code,
+            self.client["client_id"],
+            self.fields["redirect_uri"],
+            self.verifier,
+            expected_resource="https://server.example/mcp",
+        )
+        access = oauth.validate_token(
+            web._state.vault_dir, issued["access_token"], "https://server.example/mcp"
+        )
+        self.assertEqual(access["project_id"], self.project["id"])
+        self.assertEqual(access["provider"], "chatgpt")
+        with self.assertRaises(HTTPError) as reused:
+            build_opener(_NoRedirect).open(request)
+        self.assertEqual(reused.exception.code, 400)
+        reused.exception.close()
+
+    def test_oauth_transaction_rejects_cross_session_and_unlisted_project(self):
+        import re
+
+        from elesync import web
+
+        url = f"http://127.0.0.1:{self.port}/oauth/authorize"
+        session_a = web._state.session_mgr.create_session(self.ADMIN_USER)
+        session_b = web._state.session_mgr.create_session(self.ADMIN_USER)
+        headers_a = {"Cookie": f"{web.SESSION_COOKIE_NAME}={session_a}"}
+
+        def transaction():
+            with build_opener(_NoRedirect).open(
+                Request(url + "?" + urlencode(self.fields), headers=headers_a)
+            ) as response:
+                return re.search(
+                    r'name="transaction" value="([^"]+)"', response.read().decode()
+                ).group(1)
+
+        for token, choice in (
+            (session_b, self.project["id"] + ":chatgpt"),
+            (session_a, "0" * 32 + ":chatgpt"),
+        ):
+            data = urlencode(
+                {
+                    "transaction": transaction(),
+                    "choice": choice,
+                    "csrf_token": web._csrf_token_for(token),
+                }
+            ).encode()
+            request = Request(
+                url,
+                data=data,
+                headers={
+                    "Cookie": f"{web.SESSION_COOKIE_NAME}={token}",
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            with self.assertRaises(HTTPError) as rejected:
+                build_opener(_NoRedirect).open(request)
+            self.assertEqual(rejected.exception.code, 400)
+            rejected.exception.close()
+
 
 class TestOAuthGrantReductions(unittest.TestCase):
     def setUp(self):
+        env = mock.patch.dict(os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"})
+        env.start()
+        self.addCleanup(env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.vault = Path(self.temp.name)
@@ -177,7 +294,7 @@ class TestOAuthGrantReductions(unittest.TestCase):
         self.other = self.projects.create("Other project")
         self.projects.set_access(self.project["id"], "chatgpt", True, True, True)
         self.client = oauth.register_client(self.vault, "Client", ["https://client.example/cb"])
-        self.verifier = "grant-reduction-verifier"
+        self.verifier = "grant-reduction-verifier".ljust(43, "x")
         self.pending = self._code()
         self.issued = self._exchange(self._code())
 
@@ -191,6 +308,7 @@ class TestOAuthGrantReductions(unittest.TestCase):
             project or self.project["id"],
             {"can_read": True, "can_write": can_write, "can_read_conversations": True},
             provider=provider,
+            resource="https://server.example/mcp",
         )
 
     def _exchange(self, code):
@@ -233,7 +351,9 @@ class TestOAuthGrantReductions(unittest.TestCase):
     def test_mcp_session_checks_live_grants_and_never_expands_token_permissions(self):
         from starlette.testclient import TestClient
 
-        with mock.patch.dict(os.environ, {}, clear=True):
+        with mock.patch.dict(
+            os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}, clear=True
+        ):
             server = mcp_server.build_server(str(self.vault), auth_token="owner-test-token")
         self.addCleanup(server.elesync_store.close)
         with TestClient(server.streamable_http_app(), base_url="http://127.0.0.1:8000") as client:
@@ -298,7 +418,18 @@ class TestOAuthGrantReductions(unittest.TestCase):
             )
             # Even a different valid header must not revive an established
             # session whose original OAuth authorization has been revoked.
-            oauth.revoke_token(self.vault, self.issued["access_token"])
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import sys; from elesync.oauth import revoke_token; assert revoke_token(sys.argv[1], sys.stdin.read())",
+                    str(self.vault),
+                ],
+                input=self.issued["access_token"],
+                text=True,
+                check=True,
+                timeout=30,
+            )
             headers["Authorization"] = "Bearer owner-test-token"
             response = rpc("tools/call", {"name": "memory_status", "arguments": {}}, 5)
             self.assertTrue(response["result"].get("isError"), response)

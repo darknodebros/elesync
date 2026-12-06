@@ -1204,7 +1204,7 @@ class TestOAuthConsent(WebServerTestCase):
         fields = {
             "response_type": "code",
             "code_challenge_method": "S256",
-            "code_challenge": "challenge",
+            "code_challenge": "a" * 43,
             "client_id": client["client_id"],
             "redirect_uri": "https://attacker.example/callback",
             "project_id": project["id"],
