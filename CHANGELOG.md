@@ -13,6 +13,7 @@ All notable changes to EleSync are documented here. The format follows
 ## [1.24.82] - 2026-12-06
 
 ### Security
+- Update the locked release dependency filelock to 4.3.3 to address published advisories.
 - Recheck configured bearer credentials during requests and protected tool calls.
 - Include server DNS/IP identities in new mTLS certificates and advertise HTTPS correctly.
 - Existing mTLS certificates are not changed automatically. Back up the current
