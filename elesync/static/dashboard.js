@@ -241,7 +241,7 @@ function renderVaultHealth(s) {
 
   chips.push(s.encrypted
     ? { tone:'ok', text:'Encrypted at rest' }
-    : { tone:'neutral', text:'Not encrypted', tip:'Memories are plain files on this computer. Vault & backups can save an encrypted copy to a drive.', go:'usb' });
+    : { tone:'neutral', text:'Not encrypted', tip:'This vault is plaintext. Run ele encrypt to encrypt the vault at rest. Vault & backups can create a separate encrypted copy; that does not encrypt this vault.', go:'usb' });
 
   // Only where semantic search can run: the installed app is built without it,
   // and telling it to run `ele embed` pointed at a command it doesn't have.

@@ -10,6 +10,24 @@ All notable changes to EleSync are documented here. The format follows
 - README and setup guide install from PyPI (`pipx install elesync`, `pip install elesync`)
   now that 1.24.81 is published there and in the MCP Registry.
 
+## [1.24.82] - 2026-12-06
+
+### Security
+- Recheck configured bearer credentials during requests and protected tool calls.
+- Include server DNS/IP identities in new mTLS certificates and advertise HTTPS correctly.
+- Existing mTLS certificates are not changed automatically. Back up the current
+  certificates, then run `ele auth setup-mtls --force --host NAME` for each DNS
+  name or IP clients use (repeat `--host`); omit `--host` for loopback defaults.
+  This replaces the CA and client certificate as well as the server certificate.
+  Securely install the new CA and client certificate/key on every client before
+  reconnecting. Old clients will fail authentication until migrated. Keep normal
+  certificate and hostname verification enabled. See SETUP.md.
+
+### Changed
+- Refresh the public beta README and clarify that vault encryption is optional and plaintext is the default.
+- Correct command-line memory examples and search index guidance.
+- Publish current PyPI installation instructions in the package description.
+
 ## [1.24.81] - 2026-12-01
 
 EleSync is now a free public beta.
