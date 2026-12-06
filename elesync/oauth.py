@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import secrets
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 OAUTH_FILE = ".oauth.json"
 CODE_TTL = 300
@@ -119,6 +121,21 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
             raise ValueError("redirect URI is empty, invalid, or too long")
         if "#" in uri:
             raise ValueError("redirect_uri must not contain a fragment (#…)")
+        try:
+            parsed = urlsplit(uri)
+            hostname = parsed.hostname
+            _ = parsed.port
+        except ValueError as exc:
+            raise ValueError("invalid redirect URI") from exc
+        if not hostname or parsed.username is not None or parsed.password is not None:
+            raise ValueError("invalid redirect URI")
+        if parsed.scheme != "https":
+            try:
+                is_loopback = ipaddress.ip_address(hostname).is_loopback
+            except ValueError:
+                is_loopback = hostname.lower() == "localhost"
+            if parsed.scheme != "http" or not is_loopback:
+                raise ValueError("redirect URI must use HTTPS or a loopback HTTP address")
     with _OAUTH_LOCK:
         data = _load_unlocked(vault_dir)
         if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
@@ -139,6 +156,28 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
         "client_name": name or "MCP client",
         "token_endpoint_auth_method": "none",
     }
+
+
+def redirect_matches(registered: str, requested: str) -> bool:
+    """Match exactly except the port of a native loopback HTTP redirect."""
+    try:
+        reg, req = urlsplit(registered), urlsplit(requested)
+        if reg.scheme != "http" or req.scheme != "http":
+            return registered == requested
+        if reg.username is not None or req.username is not None:
+            return False
+        if reg.password is not None or req.password is not None:
+            return False
+        host = reg.hostname
+        if not host or host != req.hostname or req.port is None or req.port == 0:
+            return False
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = host.lower() == "localhost"
+        return bool(loopback and reg.path == req.path and reg.query == req.query and not req.fragment)
+    except ValueError:
+        return False
 
 
 def get_client(vault_dir: str | Path, client_id: str) -> dict | None:

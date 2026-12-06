@@ -1652,7 +1652,7 @@ def _oauth_validate_client_request(fields: dict[str, str]) -> dict:
     if not client:
         raise ValueError("unknown OAuth client")
     redirect_uri = fields.get("redirect_uri", "")
-    if redirect_uri not in client.get("redirect_uris", []):
+    if not any(oauth.redirect_matches(uri, redirect_uri) for uri in client.get("redirect_uris", [])):
         raise ValueError("redirect URI is not registered")
     project_id = fields.get("project_id", "")
     if not project_id or _project_service().get(project_id) is None:

@@ -10,6 +10,35 @@ from elesync import oauth
 
 
 class TestOAuthFoundation(unittest.TestCase):
+    def test_registration_rejects_unsafe_redirects(self):
+        with tempfile.TemporaryDirectory() as vault:
+            for uri in (
+                "http://attacker.example/callback",
+                "javascript://example/callback",
+                "https://user@example.com/callback",
+                "https://example.com/callback#fragment",
+            ):
+                with self.subTest(uri=uri), self.assertRaises(ValueError):
+                    oauth.register_client(vault, "client", [uri])
+
+    def test_registration_accepts_https_and_explicit_loopback_redirects(self):
+        with tempfile.TemporaryDirectory() as vault:
+            for uri in (
+                "https://example.com/callback",
+                "http://127.0.0.1:6276/callback",
+                "http://[::1]:6276/callback",
+                "http://localhost:6276/callback",
+                "http://127.0.0.1/callback",
+            ):
+                with self.subTest(uri=uri):
+                    self.assertIn("client_id", oauth.register_client(vault, "client", [uri]))
+
+    def test_native_redirect_port_may_change_but_path_and_host_must_match(self):
+        self.assertTrue(oauth.redirect_matches("http://127.0.0.1/cb", "http://127.0.0.1:51312/cb"))
+        self.assertFalse(oauth.redirect_matches("http://127.0.0.1/cb", "http://127.0.0.1:51312/other"))
+        self.assertFalse(oauth.redirect_matches("http://127.0.0.1/cb", "http://127.0.0.2:51312/cb"))
+        self.assertFalse(oauth.redirect_matches("https://example.com/cb", "https://example.com:443/cb"))
+
     def test_pkce_code_exchange_and_revoke(self):
         with tempfile.TemporaryDirectory() as directory:
             vault = Path(directory)
