@@ -6,13 +6,50 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Windows: a project-scoped save no longer locks the user out of the whole vault. The
+  save flushed its files through read-only handles, which Windows refuses (EBADF);
+  recovery then failed the same way and left a journal that blocked every later call.
+- Encrypted vaults no longer decrypt and re-embed every note on every call. Only notes
+  changed on disk since the last call are read again, and an unreadable note or a
+  sync-conflict copy is logged and skipped instead of making the vault unusable.
+- Windows: a second EleSync process now waits for the vault and OAuth locks instead of
+  failing after about ten seconds while another process runs a long import or backup.
+- OAuth requests on a server without `ELESYNC_MCP_RESOURCE` now say OAuth is not
+  configured, instead of "resource is missing or does not match", and the MCP server
+  warns at startup when OAuth clients exist but the variable is unset.
+- A vault that fails to open no longer keeps `index.db` open, so Windows can move or
+  delete the folder during recovery.
+
+### Added
+- [Vault recovery guide](docs/vault-recovery.md) for an interrupted project save that
+  EleSync cannot finish on its own. Those errors now say nothing was deleted and link
+  the guide.
+- Such a vault now opens read-only instead of not at all: searching, browsing, recall
+  and backups keep working while saves, edits, imports and deletes are blocked. Saving
+  resumes by itself once the journal is moved out of the vault. `MemoryStore.recovery_required`
+  holds the blocking error, or `None`.
+
 ### Changed
 - README and setup guide install from PyPI (`pipx install elesync`, `pip install elesync`)
   now that 1.24.81 is published there and in the MCP Registry.
+- CI runs the full test suite on Windows as well as Linux.
 
 ## [1.24.82] - 2026-12-06
 
+### Upgrade notes: OAuth
+- Remote OAuth stays off until `ELESYNC_MCP_RESOURCE` is set to the public
+  `https://HOST/mcp` address in both the dashboard and MCP server environments.
+- Tokens issued before 1.24.82 have no audience and are refused: reconnect each client
+  and approve a project.
+- Redirect addresses must be HTTPS or loopback HTTP; custom schemes such as `cursor://`
+  are no longer accepted. Clients with such callbacks must register again.
+- Step-by-step guide: [docs/oauth-private-migration.md](docs/oauth-private-migration.md).
+
 ### Security
+- Bind OAuth tokens to the configured MCP resource, validate redirect addresses (with
+  native loopback ports), and scope consent to one project and its permissions.
+- Project-scoped saves use a recoverable write journal.
 - Update the locked release dependency filelock to 4.3.3 to address published advisories.
 - Recheck configured bearer credentials during requests and protected tool calls.
 - Include server DNS/IP identities in new mTLS certificates and advertise HTTPS correctly.
