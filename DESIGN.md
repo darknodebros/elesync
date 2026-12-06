@@ -113,6 +113,18 @@ components:
 
 # Design System: EleSync
 
+## Default theme: warm graphite and brass
+
+The look new users see (`<html data-theme="cosmic">`, defined in `elesync/static/dashboard-theme-cosmic.css`) replaces the old space-black, gold-glass treatment. The violet console described in the rest of this document is still the **Classic** theme, which users can pick from the sidebar. The default theme follows these rules:
+
+- **One accent.** Brass `#c8a35e` (soft `#e3cb98`, strong `#a9853f`) marks links, focus, selection and the primary action. `--accent2` resolves to the same colour, so there is no second, blue accent. Only status (go `#82bd93`, hold `#d8b365`, fault `#d97b70`) and the small per-assistant marks add other colours.
+- **Tinted neutrals.** Every grey has the same warm tint: bg `#100f0d`, surfaces `#161512` / `#1c1a17` / `#26241f`, borders `#2c2a25` / `#3d3a33`, text `#ede7db` / `#b5ad9e` / `#8c8576` (the faintest text still passes AA against the panels).
+- **Flat surfaces.** Panels are tonal steps with one hairline border. There is no glass, no gradient, no glow, no starfield, and nav icons are not colour-coded.
+- **Type pairing.** Page titles use a serif (`Iowan Old Style` / `Palatino Linotype` / Georgia) in sentence case with tight tracking. Geist is for everything you read and operate. Geist Mono with tabular figures is for counts. There are no wide-tracked capitals, and eyebrow labels are small muted mono.
+- **Shapes.** Tags have a 4px radius, controls 6px and panels 10px. Nothing is a pill.
+- **States.** Hover moves one surface step up. A press nudges down 1px. Focus is a 2px brass ring. Disabled controls drop to 45% opacity.
+- **Phones.** Rows of chips, filters, tabs and toolbar buttons scroll sideways, never wrapping or squeezing (this rule applies in both themes). The bottom tab bar marks the current tab with a short brass bar, not a box.
+
 ## Overview
 
 **Creative North Star: "The Mission Console"**

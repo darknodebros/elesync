@@ -32,6 +32,12 @@ const GRAPH_DEPTH_RANGE = 1400;    // world units over which perspective scales 
 const GRAPH_SWAY = 0.45;           // radians the cloud turns to each side while swaying
 const GRAPH_BANNER_MAX_STRETCH = 6; // the Home banner widens the cloud at most this many times to fill its width
 const GRAPH_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const GRAPH_FLARES = 18;            // at most this many of the busiest stars wear a lens flare
+const GRAPH_COMET_TAIL = 5;         // points along a travelling pulse's tail
+const GRAPH_COMET_GAP = 0.028;      // spacing of those points, as a share of the line
+const GRAPH_EDGE_GLOW_LIMIT = 2500; // above this many lines, skip the soft glow pass under them
+const GRAPH_BRIGHT_STARS = 9;       // flared, twinkling foreground stars per 1000x700 px of sky
+const GRAPH_BAND_ANGLE = -0.42;     // tilt of the galaxy band across the sky
 
 let graphSettings = graphLoadSettings();
 function graphLoadSettings() {
@@ -80,6 +86,7 @@ function graphSprite(color) {
   const c = sprite.getContext('2d'), halo = c.createRadialGradient(64, 64, 0, 64, 64, 64);
   halo.addColorStop(0, color + '66');
   halo.addColorStop(0.5, color + '33');
+  halo.addColorStop(0.78, color + '0d'); // a long faint bloom, so neighbouring stars bleed light together
   halo.addColorStop(1, color + '00');
   c.fillStyle = halo;
   c.fillRect(0, 0, 128, 128);
@@ -93,7 +100,57 @@ function graphSprite(color) {
   return sprite;
 }
 
-/* Quiet backdrop: near-black, a faint teal glow behind the centre, and a few distant stars. */
+function graphRgb(hex) {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+/* The colour pushed towards white by k (0..1), as "r,g,b" for rgba(). */
+function graphHot(rgb, k) {
+  return rgb.map(v => Math.round(v + (255 - v) * k)).join(',');
+}
+
+/* A lens flare for the brightest stars: four long diffraction spikes, four short diagonal ones, a thin
+   horizontal streak, a faint ring and a white-hot core. Rendered once per colour and reused. */
+const graphFlares = new Map();
+function graphFlare(color) {
+  if (graphFlares.has(color)) return graphFlares.get(color);
+  const size = 256, h = size / 2, rgb = graphRgb(color);
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = size;
+  const c = sprite.getContext('2d');
+  c.globalCompositeOperation = 'lighter';
+  const spike = (angle, length, thick, alpha) => {
+    c.save(); c.translate(h, h); c.rotate(angle);
+    const grad = c.createLinearGradient(0, 0, length, 0);
+    grad.addColorStop(0, `rgba(${graphHot(rgb, 0.7)},${alpha})`);
+    grad.addColorStop(0.25, `rgba(${graphHot(rgb, 0.35)},${alpha * 0.45})`);
+    grad.addColorStop(1, `rgba(${graphHot(rgb, 0)},0)`);
+    c.fillStyle = grad;
+    c.beginPath(); c.moveTo(0, -thick); c.lineTo(length, 0); c.lineTo(0, thick); c.closePath(); c.fill();
+    c.restore();
+  };
+  for (let k = 0; k < 4; k++) spike(k * Math.PI / 2, h * 0.98, size * 0.012, 0.95);
+  for (let k = 0; k < 4; k++) spike(Math.PI / 4 + k * Math.PI / 2, h * 0.42, size * 0.007, 0.45);
+  c.save(); c.translate(h, h); c.scale(1, 0.045);
+  const streak = c.createRadialGradient(0, 0, 0, 0, 0, h);
+  streak.addColorStop(0, `rgba(${graphHot(rgb, 0.5)},0.55)`);
+  streak.addColorStop(1, `rgba(${graphHot(rgb, 0)},0)`);
+  c.fillStyle = streak; c.fillRect(-h, -h, size, size);
+  c.restore();
+  c.strokeStyle = `rgba(${graphHot(rgb, 0.3)},0.13)`; c.lineWidth = size * 0.008;
+  c.beginPath(); c.arc(h, h, h * 0.3, 0, Math.PI * 2); c.stroke();
+  const core = c.createRadialGradient(h, h, 0, h, h, h * 0.16);
+  core.addColorStop(0, 'rgba(255,255,255,0.95)');
+  core.addColorStop(0.35, `rgba(${graphHot(rgb, 0.5)},0.55)`);
+  core.addColorStop(1, `rgba(${graphHot(rgb, 0)},0)`);
+  c.fillStyle = core; c.fillRect(0, 0, size, size);
+  graphFlares.set(color, sprite);
+  return sprite;
+}
+
+/* Deep-space backdrop, painted once per size and theme: near-black, coloured nebula clouds, a tilted galaxy
+   band packed with tiny stars and split by a dark dust lane, and scattered distant stars. The few bright
+   foreground stars are drawn each frame instead (graphBrightStars), so they can twinkle. */
 function graphBackdrop(width, height, dpr) {
   const cosmic = document.documentElement.dataset.theme === 'cosmic';
   const layer = document.createElement('canvas');
@@ -101,20 +158,88 @@ function graphBackdrop(width, height, dpr) {
   layer.height = Math.round(height * dpr);
   const c = layer.getContext('2d'), random = graphRandom(11);
   c.scale(dpr, dpr);
-  c.fillStyle = cosmic ? '#05060b' : GRAPH_BACKGROUND;
+  c.fillStyle = cosmic ? '#0b0a09' : GRAPH_BACKGROUND;
   c.fillRect(0, 0, width, height);
-  const glow = c.createRadialGradient(width * 0.5, height * 0.55, 0, width * 0.5, height * 0.55, Math.max(width, height) * 0.6);
-  const haze = cosmic ? '58,40,14' : '18,52,60';
-  glow.addColorStop(0, `rgba(${haze},${cosmic ? 0.5 : 0.55})`);
-  glow.addColorStop(1, `rgba(${haze},0)`);
-  c.fillStyle = glow;
-  c.fillRect(0, 0, width, height);
-  for (let i = 0, stars = Math.round(width * height / 9000); i < stars; i++) {
-    c.globalAlpha = 0.15 + random() * 0.4;
-    c.fillStyle = '#dfe8ff';
-    c.fillRect(random() * width, random() * height, 1, 1);
+  const span = Math.hypot(width, height);
+  c.globalCompositeOperation = 'lighter';
+  // nebula: large soft clouds in a few deep tones, each squashed and turned a little differently
+  const tones = cosmic
+    ? ['200,140,60', '40,120,160', '120,60,170', '170,70,110']
+    : ['110,70,220', '40,150,190', '170,60,170', '60,90,200'];
+  for (let i = 0; i < 7; i++) {
+    const x = (0.1 + random() * 0.8) * width, y = (0.1 + random() * 0.8) * height, r = (0.25 + random() * 0.3) * span;
+    c.save(); c.translate(x, y); c.rotate(random() * Math.PI); c.scale(1, 0.45 + random() * 0.4);
+    const cloud = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    const tone = tones[i % tones.length], a = 0.05 + random() * 0.06;
+    cloud.addColorStop(0, `rgba(${tone},${a})`);
+    cloud.addColorStop(0.5, `rgba(${tone},${a * 0.4})`);
+    cloud.addColorStop(1, `rgba(${tone},0)`);
+    c.fillStyle = cloud; c.fillRect(-r, -r, r * 2, r * 2);
+    c.restore();
   }
+  // galaxy band: a long soft glow, thousands of tiny stars packed towards its centre line, a darker dust lane
+  c.save(); c.translate(width * 0.5, height * 0.48); c.rotate(GRAPH_BAND_ANGLE);
+  c.save(); c.scale(1, 0.16);
+  const band = c.createRadialGradient(0, 0, 0, 0, 0, span * 0.6);
+  band.addColorStop(0, 'rgba(130,135,170,0.2)');
+  band.addColorStop(0.35, 'rgba(95,100,150,0.1)');
+  band.addColorStop(1, 'rgba(60,70,120,0)');
+  c.fillStyle = band; c.fillRect(-span, -span, span * 2, span * 2);
+  c.restore();
+  for (let i = 0, count = Math.round(width * height / 520); i < count; i++) {
+    const along = (random() - 0.5) * span * 1.1;
+    const u = Math.max(1e-6, random()), v = random();
+    const across = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * span * 0.045;
+    const warm = random();
+    c.globalAlpha = 0.08 + random() * 0.32 * Math.exp(-Math.abs(across) / (span * 0.05));
+    c.fillStyle = warm < 0.25 ? '#ffdcbe' : warm > 0.8 ? '#bed7ff' : '#ebeefa';
+    const s = 0.5 + random() * 0.8;
+    c.fillRect(along, across, s, s);
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+  c.save(); c.scale(1, 0.025);
+  const lane = c.createRadialGradient(0, 0, 0, 0, 0, span * 0.5);
+  lane.addColorStop(0, 'rgba(2,3,8,0.4)');
+  lane.addColorStop(1, 'rgba(2,3,8,0)');
+  c.fillStyle = lane; c.fillRect(-span, -span, span * 2, span * 2);
+  c.restore();
+  c.restore();
+  // distant stars, a few tinted warm or cool
+  for (let i = 0, stars = Math.round(width * height / 4500); i < stars; i++) {
+    const tint = random();
+    c.globalAlpha = 0.12 + random() * 0.4;
+    c.fillStyle = tint < 0.15 ? '#ffd2b0' : tint > 0.85 ? '#b8d4ff' : '#dfe8ff';
+    const s = random() < 0.9 ? 1 : 1.6;
+    c.fillRect(random() * width, random() * height, s, s);
+  }
+  c.globalAlpha = 1;
   return layer;
+}
+
+/* Bright foreground stars for one canvas size: position, size, tint and a twinkle phase and speed. */
+function graphBrightStars(width, height) {
+  const random = graphRandom(29), count = Math.max(3, Math.round(GRAPH_BRIGHT_STARS * width * height / 700000));
+  return Array.from({ length: count }, () => {
+    const tint = random();
+    return {
+      x: random() * width, y: random() * height, size: 1.2 + random() * 1.6, alpha: 0.55 + random() * 0.35,
+      color: tint < 0.2 ? '#ffd2b0' : tint > 0.75 ? '#b8d4ff' : '#eef2ff', phase: random() * Math.PI * 2, speed: 0.6 + random() * 1.4,
+    };
+  });
+}
+/* Each bright star: a soft glow and a small flare, twinkling (steady when time is null, for reduced motion). */
+function graphDrawBrightStars(ctx, stars, time) {
+  ctx.globalCompositeOperation = 'lighter';
+  stars.forEach(s => {
+    const tw = time === null ? 1 : 0.55 + 0.45 * Math.pow(Math.sin(time * s.speed + s.phase) * 0.5 + 0.5, 2);
+    const glow = s.size * 9, flare = s.size * 16 * (0.75 + 0.25 * tw);
+    ctx.globalAlpha = s.alpha * 0.5 * tw;
+    ctx.drawImage(graphSprite(s.color), s.x - glow / 2, s.y - glow / 2, glow, glow);
+    ctx.globalAlpha = s.alpha * tw;
+    ctx.drawImage(graphFlare(s.color), s.x - flare / 2, s.y - flare / 2, flare, flare);
+  });
+  ctx.globalAlpha = 1;
 }
 
 function graphZoom(factor) { if (graphScene) graphScene.zoomBy(factor); }
@@ -351,7 +476,7 @@ function createGraphScene(canvas, panel, data, options = {}) {
   const layout = createGraphLayout(nodes, edges, cfg);
 
   /* ── View: screen = world * scale + offset ── */
-  let width = 0, height = 0, dpr = 1, backdrop = null;
+  let width = 0, height = 0, dpr = 1, backdrop = null, brightStars = [];
   // `stretch` widens the picture sideways; only the embedded Home banner uses it (see fitTarget).
   const view = { x: 0, y: 0, scale: 1, stretch: 1 };
   let autoFit = true, fitted = false, flight = null, dirty = true, destroyed = false, raf = 0, lastDraw = 0;
@@ -400,6 +525,7 @@ function createGraphScene(canvas, panel, data, options = {}) {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
     backdrop = graphBackdrop(width, height, dpr);
+    brightStars = graphBrightStars(width, height);
     if (autoFit) Object.assign(view, fitTarget());
     dirty = true;
   }
@@ -451,17 +577,20 @@ function createGraphScene(canvas, panel, data, options = {}) {
     ctx.globalAlpha = 1;
     ctx.drawImage(backdrop, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    graphDrawBrightStars(ctx, brightStars, ambient ? time : null);
     const focus = focusSet(), active = selected || hovered;
     ctx.globalCompositeOperation = 'lighter';
-    drawEdges(focus, active);
+    drawEdges(focus, active, time);
     if (ambient) drawSignals(time, focus);
-    drawNodes(focus);
+    drawNodes(focus, time);
+    drawFlares(focus, active, time);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    if (selected && !selected.hidden) drawReticle(selected, time);
     if (cfg.showLabels) drawLabels(focus, active);
     else if (active) label(active, 12, '#ffffff', 1, true);
   }
-  function drawEdges(focus, active) {
+  function drawEdges(focus, active, time) {
     ctx.lineCap = 'round';
     const quiet = Math.max(0.07, Math.min(0.34, 6 / Math.sqrt(edges.length + 1)));
     const lineWidth = 0.7 * cfg.linkThickness;
@@ -478,8 +607,22 @@ function createGraphScene(canvas, panel, data, options = {}) {
       ctx.strokeStyle = color;
       // Direct links are rare and deliberate, so they stay visible over the hub web.
       const direct = color === GRAPH_LINK_COLOR;
-      if (any) { ctx.globalAlpha = direct ? (focus ? 0.15 : 0.42) : (focus ? 0.05 : quiet); ctx.lineWidth = lineWidth * (direct ? 1.3 : 1); ctx.stroke(path); }
-      if (anyLit) { ctx.globalAlpha = 0.9; ctx.lineWidth = lineWidth * 2.2; ctx.stroke(lit); }
+      if (any) {
+        const alpha = direct ? (focus ? 0.15 : 0.42) : (focus ? 0.05 : quiet);
+        // a soft glow under each line in its own colour, so the web reads as light
+        if (edges.length < GRAPH_EDGE_GLOW_LIMIT) { ctx.globalAlpha = alpha * (direct ? 0.4 : 0.28); ctx.lineWidth = lineWidth * (direct ? 5 : 3.5); ctx.stroke(path); }
+        ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth * (direct ? 1.3 : 1); ctx.stroke(path);
+      }
+      if (anyLit) {
+        // lit lines: a wide glow, the line, then light flowing along it
+        ctx.globalAlpha = 0.22; ctx.lineWidth = lineWidth * 7; ctx.stroke(lit);
+        ctx.globalAlpha = 0.95; ctx.lineWidth = lineWidth * 2.2; ctx.stroke(lit);
+        if (!reduced) {
+          ctx.setLineDash([1.5, 9]); ctx.lineDashOffset = -time * 34;
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = lineWidth * 2.6; ctx.stroke(lit);
+          ctx.setLineDash([]); ctx.strokeStyle = color;
+        }
+      }
     });
   }
 
@@ -498,13 +641,24 @@ function createGraphScene(canvas, panel, data, options = {}) {
       if (s.t > 1) { s.t = 0; s.edge = edges[Math.floor(Math.random() * edges.length)]; }
       const e = s.edge;
       if (e.a.hidden || e.b.hidden || (focus && !(focus.has(e.a) && focus.has(e.b)))) return;
-      const x = e.a.sx + (e.b.sx - e.a.sx) * s.t, y = e.a.sy + (e.b.sy - e.a.sy) * s.t;
-      const size = 7 * cfg.nodeSize;
-      ctx.globalAlpha = 0.9 * Math.sin(Math.PI * s.t);
-      ctx.drawImage(graphSprite(e.color), x - size / 2, y - size / 2, size, size);
+      // a comet: a bright head with a white-hot core and a fading tail behind it
+      const fade = Math.sin(Math.PI * s.t);
+      for (let k = GRAPH_COMET_TAIL; k >= 0; k--) {
+        const at = s.t - k * GRAPH_COMET_GAP;
+        if (at < 0) continue;
+        const x = e.a.sx + (e.b.sx - e.a.sx) * at, y = e.a.sy + (e.b.sy - e.a.sy) * at;
+        const size = (k === 0 ? 11 : 7 * (1 - k / (GRAPH_COMET_TAIL + 1))) * cfg.nodeSize;
+        ctx.globalAlpha = fade * (k === 0 ? 0.95 : 0.5 * (1 - k / (GRAPH_COMET_TAIL + 1)));
+        ctx.drawImage(graphSprite(e.color), x - size / 2, y - size / 2, size, size);
+      }
+      const hx = e.a.sx + (e.b.sx - e.a.sx) * s.t, hy = e.a.sy + (e.b.sy - e.a.sy) * s.t;
+      ctx.globalAlpha = fade; ctx.fillStyle = '#ffffff';
+      ctx.fillRect(hx - 0.9, hy - 0.9, 1.8, 1.8);
     });
   }
-  function drawNodes(focus) {
+  /* Every star breathes a little, each at its own pace (steady with reduced motion). */
+  const twinkle = (n, time) => (ambient ? 0.8 + 0.2 * Math.sin(time * (1.1 + (n.index % 7) * 0.17) + n.phase) : 1);
+  function drawNodes(focus, time) {
     const lite = large && view.scale < 1.5;
     nodes.forEach(n => {
       if (n.hidden) return;
@@ -518,13 +672,50 @@ function createGraphScene(canvas, panel, data, options = {}) {
         return;
       }
       const size = r * 5.2;
-      ctx.globalAlpha = dim;
+      ctx.globalAlpha = dim * twinkle(n, time);
       ctx.drawImage(graphSprite(n.color), x - size / 2, y - size / 2, size, size);
       if (n === selected) {
         ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(x, y, Math.max(7, r * 1.6), 0, Math.PI * 2); ctx.stroke();
       }
     });
+  }
+  /* Lens flares on the projects, the busiest tags and memories, and whatever is focused, turning slowly. */
+  const flared = [...hubsByDegree, ...featured].slice(0, GRAPH_FLARES);
+  function drawFlares(focus, active, time) {
+    if (large && view.scale < 1.5) return;
+    const flare = (n, big) => {
+      if (n.hidden) return;
+      const r = sizeOf(n);
+      if (n.sx < -r * 8 || n.sx > width + r * 8 || n.sy < -r * 8 || n.sy > height + r * 8) return;
+      const size = r * (big ? 15 : 10);
+      ctx.globalAlpha = (focus && !focus.has(n) ? 0.08 : big ? 0.95 : 0.6) * twinkle(n, time);
+      ctx.save(); ctx.translate(n.sx, n.sy);
+      if (!reduced) ctx.rotate(time * 0.06 + n.phase);
+      ctx.drawImage(graphFlare(n.color), -size / 2, -size / 2, size, size);
+      ctx.restore();
+    };
+    flared.forEach(n => { if (n !== active && n !== selected) flare(n, false); });
+    if (active) flare(active, true);
+    if (selected && selected !== active) flare(selected, true);
+  }
+  /* A targeting reticle round the selected star: two pairs of arcs turning opposite ways, and four ticks. */
+  function drawReticle(n, time) {
+    const ring = Math.max(13, sizeOf(n) * 2.9), spin = reduced ? 0 : time * 0.9;
+    ctx.strokeStyle = n.color; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.85;
+    [[0, 1], [Math.PI, 1], [Math.PI / 2, -1], [-Math.PI / 2, -1]].forEach(([from, dir]) => {
+      const a = from + spin * dir;
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, dir > 0 ? ring : ring + 5, a - 0.55, a + 0.55); ctx.stroke();
+    });
+    ctx.globalAlpha = 0.7;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + Math.PI / 4 - spin * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(n.sx + Math.cos(a) * (ring + 9), n.sy + Math.sin(a) * (ring + 9));
+      ctx.lineTo(n.sx + Math.cos(a) * (ring + 14), n.sy + Math.sin(a) * (ring + 14));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
   function drawLabels(focus, active) {
     ctx.textBaseline = 'middle';

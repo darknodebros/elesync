@@ -887,11 +887,15 @@ function pageConversationReader(change) { if (!conversationReader) return; const
 function searchConversationReader() { if (!conversationReader) return; const query = document.getElementById('conversation-search').value.trim().toLowerCase(); conversationReader.matches = query ? conversationReader.messages.filter(message => message.toLowerCase().includes(query)) : null; conversationReader.page = 0; renderConversationReader(); }
 function closeDetail() {
   const panel = document.getElementById('detail-panel');
+  // go() calls this on every page change; only move focus back when the inspector was really open,
+  // or each navigation drops keyboard focus on the Memories nav item.
+  const wasOpen = panel.classList.contains('open');
   panel.classList.remove('open'); panel.inert = true; panel.setAttribute('aria-hidden', 'true');
   document.getElementById('detail-backdrop').hidden = true;
   document.body.classList.remove('inspector-open');
   document.querySelectorAll('.memory-card').forEach(el => el.classList.remove('selected'));
   detailId = null; detailItem = null;
+  if (!wasOpen) return;
   const target = detailReturnFocus && detailReturnFocus.isConnected && detailReturnFocus !== document.body ? detailReturnFocus : document.getElementById('nav-browse');
   target.focus({preventScroll:true});
 }

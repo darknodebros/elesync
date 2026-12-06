@@ -125,13 +125,16 @@ class TestUsbInstall(unittest.TestCase):
     def test_launcher_without_elesync_exits_with_install_help(self):
         self._install()
         # -S skips site-packages, so `import elesync` fails the way it does
-        # on a computer that doesn't have EleSync installed yet.
+        # on a computer that doesn't have EleSync installed yet. PYTHONPATH is
+        # dropped too: -S does not ignore it, so a run with PYTHONPATH pointing
+        # at a checkout would find elesync and start onboarding instead.
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
         r = subprocess.run(
             [sys.executable, "-S", str(self.drive / "RUN_ME.py")],
             capture_output=True,
             text=True,
             encoding="utf-8",
-            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            env={**env, "PYTHONIOENCODING": "utf-8"},
             timeout=60,
         )
         self.assertEqual(r.returncode, 1, r.stderr)

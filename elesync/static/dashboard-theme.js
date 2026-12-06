@@ -5,7 +5,7 @@
    'elesync-theme', so that key cannot tell a real choice from the old default and is dropped. */
 const THEME_KEY = 'elesync-theme-choice';
 const LEGACY_THEME_KEY = 'elesync-theme';
-const THEME_COLORS = { classic: '#0c0c14', cosmic: '#05060b' };
+const THEME_COLORS = { classic: '#0c0c14', cosmic: '#100f0d' };
 // Images that cannot take a CSS filter (or turn red and green under a hue shift) have gold copies,
 // made by scripts/build_cosmic_icons.py: [selector, attribute, classic file, cosmic file].
 const THEME_IMAGES = [

@@ -13,6 +13,7 @@ import contextlib
 import errno
 import logging
 import os
+import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -62,7 +63,9 @@ def exclusive_file_lock(path: str | Path) -> Iterator[None]:
     """Hold an exclusive lock on ``path`` (created if missing) for the block."""
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        if os.name == "nt":
+        # sys.platform, not os.name: mypy only narrows platform checks written this way, so the
+        # fcntl branch is skipped when type-checking on Windows and the msvcrt one on POSIX.
+        if sys.platform == "win32":
             import msvcrt
 
             if os.fstat(fd).st_size == 0:

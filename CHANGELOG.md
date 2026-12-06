@@ -6,6 +6,18 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- New default look: warm graphite and brass, with a serif display face, flat surfaces, sentence-case
+  labels and clearer hover, focus, empty and loading states. The classic violet theme is still available.
+- The knowledge graph is now a galaxy: nebula clouds, a tilted star band with a dust lane, twinkling
+  flared stars, lens flares on the busiest projects and memories, glowing links with flowing light,
+  comet-tailed pulses and a targeting reticle on the selected memory. Reduced motion holds it still.
+- On phones, rows of filters, tabs and graph controls scroll sideways instead of wrapping.
+
+### Fixed
+- Closing the memory detail panel when it was already closed no longer moves keyboard focus.
+- Type checking `file_lock.py` on Windows no longer reports the POSIX `fcntl` branch.
+
 ## [1.24.83] - 2026-12-06
 
 Fixes for the 1.24.82 public beta candidate. Windows users of 1.24.82 should upgrade:
