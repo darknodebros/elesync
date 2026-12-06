@@ -10,7 +10,10 @@ permissions:
 
 jobs:
   build:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/1.24.82-candidate'
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.head.ref == 'release/1.24.82-candidate' ||
+       (github.event.pull_request.number == 26 && github.event.pull_request.head.ref == 'remediation/oauth-project-selection'))
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +28,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Verify candidate checkout
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -85,8 +93,11 @@ jobs:
           Copy-Item 'dist\installer\EleSync-Setup.exe' 'upload\EleSync-Setup.exe'
       - name: Record source, dependencies and checksums
         shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           git rev-parse HEAD > upload/COMMIT.txt
           python -m pip list --format=json > upload/python-dependencies.json
           (cd upload && sha256sum * > SHA256SUMS)
