@@ -78,7 +78,7 @@ class _ServerState:
         self.tls_enabled = False
         self.share_targets: dict[str, tuple[float, dict]] = {}
         self.whatsapp_previews: dict[str, tuple[float, dict]] = {}
-        self.oauth_transactions: dict[str, tuple[float, str, dict, set[str]]] = {}
+        self.oauth_transactions: dict[str, tuple[float, str, dict, dict[str, dict]]] = {}
         self.store_leases: dict[MemoryStore, int] = {}
         self.retired_stores: set[MemoryStore] = set()
         self.lock = threading.RLock()
@@ -583,7 +583,7 @@ def _api_backup_now() -> dict:
                 "This vault is encrypted, so its backup must be too: "
                 "use Vault → Copy & encrypt here."
             )
-        with store._lock:
+        with store.project_write_lock(), store._lock:
             payload = _export_payload(
                 store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
             )
@@ -1043,7 +1043,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store._lock:
+            with store.project_write_lock(), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1065,7 +1065,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store._lock:
+            with store.project_write_lock(), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1162,7 +1162,7 @@ def _vault_change_key(store) -> tuple:
     pairwise grouping."""
     import hashlib
 
-    with store._lock:
+    with store.project_write_lock(), store._lock:
         row = store.db.execute(
             "SELECT COUNT(*), "
             "SUM(CASE WHEN has_embedding THEN 1 ELSE 0 END), "
@@ -1264,7 +1264,7 @@ def _api_onboarding_progress() -> dict:
     imported = False
     if any(source.lower() in imported_sources for source in by_source):
         placeholders = ",".join("?" for _ in imported_sources)
-        with store._lock:
+        with store.project_write_lock(), store._lock:
             imported = (
                 store.db.execute(
                     "SELECT 1 FROM memories WHERE COALESCE(source_ref, '') != '' "
@@ -2685,7 +2685,13 @@ class _Handler(BaseHTTPRequestHandler):
                         now + 300,
                         _csrf_token_for(session_token),
                         fields,
-                        {p["id"] + ":" + grant["provider"] for p, grant in choices},
+                        {
+                            p["id"] + ":" + grant["provider"]: {
+                                k: bool(grant.get(k))
+                                for k in ("can_read", "can_write", "can_read_conversations")
+                            }
+                            for p, grant in choices
+                        },
                     )
                 options = "".join(
                     '<option value="'
@@ -3249,7 +3255,8 @@ class _Handler(BaseHTTPRequestHandler):
                 ):
                     raise ValueError("Authorization transaction expired or invalid")
                 fields = pending[2]
-                project, separator, provider = form.get("choice", "").partition(":")
+                choice = form.get("choice", "")
+                project, separator, provider = choice.partition(":")
                 if (
                     not separator
                     or form.get("choice", "") not in pending[3]
@@ -3258,6 +3265,8 @@ class _Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid project selection")
                 form = {**fields, "project_id": project, "provider": provider}
                 _client, permissions = _oauth_validate_request(form)
+                if permissions != pending[3][choice]:
+                    raise ValueError("Project permissions changed; restart authorization")
                 resource = oauth.configured_resource()
                 if not resource or form.get("resource", resource) != resource:
                     raise ValueError("OAuth resource is missing or does not match")
