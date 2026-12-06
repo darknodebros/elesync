@@ -1,6 +1,7 @@
 """Exercise isolated MCP mTLS, revocation and project boundaries over loopback."""
 
 import os
+import secrets
 import socket
 import ssl
 import subprocess
@@ -34,9 +35,19 @@ def main():
             service.set_access(a, "claude", True, True, False)
             service.set_access(b, "chatgpt", True, True, False)
 
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        # Since 1.24.82 every OAuth token is bound to this audience, and the
+        # server refuses OAuth entirely without it. The child server inherits it.
+        resource = f"https://127.0.0.1:{port}/mcp"
+        os.environ["ELESYNC_MCP_RESOURCE"] = resource
+        assert oauth.configured_resource() == resource
+
         def issue(project, provider, writable=True):
             client = oauth.register_client(vault, provider, ["https://example.test/callback"])
-            verifier = "synthetic-verifier-with-sufficient-length"
+            verifier = secrets.token_urlsafe(48)  # RFC 7636: 43 to 128 characters
             code = oauth.create_code(
                 vault,
                 client["client_id"],
@@ -45,18 +56,20 @@ def main():
                 project,
                 {"can_read": True, "can_write": writable},
                 provider=provider,
+                resource=resource,
             )
             return oauth.exchange_code(
-                vault, code, client["client_id"], "https://example.test/callback", verifier
+                vault,
+                code,
+                client["client_id"],
+                "https://example.test/callback",
+                verifier,
+                expected_resource=resource,
             )["access_token"]
 
         token_a = issue(a, "claude")
         token_b = issue(b, "chatgpt")
         token_readonly = issue(b, "chatgpt", writable=False)
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        sock.close()
         proc = subprocess.Popen(
             [
                 sys.executable,
@@ -86,7 +99,7 @@ def main():
                 raise RuntimeError("server did not start")
             ctx = ssl.create_default_context(cafile=paths["ca_cert"])
             ctx.load_cert_chain(str(root / "certs/client.crt"), str(root / "certs/client.key"))
-            url = f"https://127.0.0.1:{port}/mcp"
+            url = resource
             with httpx.Client(verify=ctx, trust_env=False, timeout=20) as client:
 
                 def request(token, method, params=None, session=None, num=1):

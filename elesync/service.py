@@ -786,6 +786,15 @@ class MemoryService(LinkServiceMixin):
                             )
                             else f"Already in your project (id={existing.id[:8]}) — nothing to add."
                         )
+                # Store a hash salted with the project and memory id instead of
+                # the plain content hash. The vault dedups on content_hash, so a
+                # plain hash would let a project-bound client learn, by being
+                # told "already exists", that the same text is stored outside
+                # its project. Duplicates inside the project are caught by the
+                # loop above, which compares real content hashes.
+                # Known edge: editing this memory later in the dashboard stores
+                # the plain hash again (web.py), so making its text identical to
+                # another memory is then refused as a duplicate like any other edit.
                 item.content_hash = hashlib.sha256(
                     f"elesync-project-v1:{project_id}:{item.id}:{wanted_hash}".encode()
                 ).hexdigest()

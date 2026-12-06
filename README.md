@@ -48,8 +48,11 @@ semantic search may download a model. Review the provider's privacy terms before
 EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
 optional at-rest encryption is available. Back up your vault, and use project boundaries,
 scopes and read-only grants to limit assistant access. A connected assistant can read the
-context you make available to it. Remote connections require HTTPS and authorization.
-See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
+context you make available to it. For remote connections, use HTTPS and set up
+authorization (a Bearer token, mTLS or OAuth): `ele serve --transport http` refuses to
+expose an unauthenticated server beyond this machine unless you pass `--insecure`. On
+`127.0.0.1` without a token it starts with no authentication, so any program on this
+computer can reach it. See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
 
 ## Install
 
@@ -260,7 +263,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.82** (1224 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.82** (1230 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

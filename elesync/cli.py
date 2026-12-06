@@ -289,14 +289,27 @@ def cmd_reindex(args) -> int:
         return 0
 
 
+# Local-only files that must never be synced between devices: the rebuildable
+# search index, and the lock files processes on this machine use to take turns.
+_VAULT_LOCAL_ONLY = (
+    ("index.db", "the search index is a local, rebuildable cache"),
+    (".project-write.lock", "lock file for saves on this machine"),
+    (".oauth.lock", "lock file for OAuth sign-ins on this machine"),
+)
+
+
 def _ensure_vault_gitignore(vault: Path) -> None:
-    """Make sure the binary index isn't synced — it's a local, rebuildable cache.
-    Appends `index.db` to the vault's .gitignore (creating it) if not already listed."""
+    """Keep local-only files (the index and lock files) out of a synced vault.
+
+    Appends whichever of them the vault's .gitignore does not list yet,
+    creating the file if needed."""
     gi = vault / ".gitignore"
     existing = gi.read_text(encoding="utf-8") if gi.exists() else ""
-    if "index.db" in existing:
+    listed = {line.strip() for line in existing.splitlines()}
+    missing = [(name, why) for name, why in _VAULT_LOCAL_ONLY if name not in listed]
+    if not missing:
         return
-    block = "# EleSync: the search index is a local, rebuildable cache — don't sync it\nindex.db\n"
+    block = "".join(f"# EleSync: {why} — don't sync it\n{name}\n" for name, why in missing)
     sep = "" if (not existing or existing.endswith("\n")) else "\n"
     with gi.open("a", encoding="utf-8") as f:
         f.write(sep + block)

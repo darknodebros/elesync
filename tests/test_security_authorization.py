@@ -208,7 +208,10 @@ class TestOAuthApprovalRoles(AuthEnabledWebServerTestCase):
     def test_admin_approval_still_requires_csrf_and_issues_project_token(self):
         from elesync import web
 
-        self.assertEqual(self._request(self.ADMIN_USER, "GET")[0], 200)
+        status, headers, _ = self._request(self.ADMIN_USER, "GET")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'none'")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertEqual(self._request(self.ADMIN_USER, "POST", valid_csrf=False)[0], 403)
         status, headers, _ = self._request(self.ADMIN_USER, "POST")
         self.assertEqual(status, 302)

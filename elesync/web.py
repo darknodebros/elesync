@@ -1608,62 +1608,61 @@ def _oauth_project_permissions(project_id: str, provider: str) -> dict:
     raise ValueError("This AI has not been granted access to this project.")
 
 
-def _oauth_authorize_html(
-    message: str = "",
-    fields: dict[str, str] | None = None,
-    client: dict | None = None,
-    providers: list[dict] | None = None,
-    csrf_token: str = "",
+_PERMISSION_LABELS = (
+    ("can_read", "read memories"),
+    ("can_write", "save memories"),
+    ("can_read_conversations", "read conversations"),
+)
+
+_CONSENT_STYLE = (
+    "body{font:16px system-ui;background:#080812;color:#fff;display:grid;place-items:center;"
+    "min-height:100vh;margin:0}"
+    ".box{max-width:560px;margin:16px;padding:28px;border:1px solid #39396a;border-radius:16px;"
+    "background:#131326}"
+    "label{display:block;margin-top:18px}"
+    "button,select{display:block;width:100%;box-sizing:border-box;margin-top:10px;"
+    "padding:12px 18px;border:0;border-radius:9px;font:inherit}"
+    "button{margin-top:18px;background:#c04dff;color:#fff;font-weight:700;cursor:pointer}"
+    ".warning{color:#ffcf70}dt{color:#aaa;margin-top:10px}dd{margin:3px 0;overflow-wrap:anywhere}"
+)
+
+
+def _permission_summary(grant: dict) -> str:
+    """Plain words for a grant's permissions, e.g. "read memories, save memories"."""
+    allowed = [label for key, label in _PERMISSION_LABELS if grant.get(key)]
+    return ", ".join(allowed) or "no access"
+
+
+def _oauth_consent_html(
+    client: dict, redirect_uri: str, transaction: str, csrf_token: str, choices: list
 ) -> str:
-    hidden = "".join(
-        f'<input type="hidden" name="{_html_escape(key)}" value="{_html_escape(value)}">'
-        for key, value in (fields or {}).items()
-        if key != "provider"
-    )
-    if csrf_token:
-        hidden += (
-            f'<input type="hidden" name="{CSRF_FORM_FIELD}" value="{_html_escape(csrf_token)}">'
-        )
-    provider_options = "".join(
-        f'<option value="{_html_escape(item["provider"])}">'
-        f"{_html_escape(item['provider'])} — "
-        f"{_html_escape(', '.join(name for name, allowed in (('read', item['can_read']), ('write', item['can_write']), ('conversations', item['can_read_conversations'])) if allowed))}"
-        "</option>"
-        for item in (providers or [])
-    )
-    callback = (fields or {}).get("redirect_uri", "")
-    parsed_callback = urlparse(callback)
-    callback_origin = (
-        f"{parsed_callback.scheme}://{parsed_callback.netloc}"
-        if parsed_callback.scheme and parsed_callback.netloc
-        else callback
-    )
-    identity = ""
-    if client:
-        identity = (
-            "<dl><dt>Unverified client name</dt>"
-            f"<dd>{_html_escape(str(client.get('name', 'MCP client')))}</dd>"
-            "<dt>Callback destination</dt>"
-            f"<dd><code>{_html_escape(callback_origin)}</code></dd></dl>"
-            '<p class="warning">Choose the provider grant yourself. Client names are not trusted identities.</p>'
-        )
-    action = (
-        '<form method="post" action="/oauth/authorize">'
-        + hidden
-        + '<label for="provider">Project grant</label><select id="provider" name="provider" required>'
-        + provider_options
-        + "</select>"
-        + "<button>Approve project access</button></form>"
-        if fields and provider_options
-        else '<a href="/login">Open EleSync sign in</a>'
+    """The page where the signed-in vault owner approves one project grant."""
+    parsed = urlparse(redirect_uri)
+    origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
+    options = "".join(
+        f'<option value="{_html_escape(project["id"] + ":" + grant["provider"])}">'
+        f"{_html_escape(project['name'])} · {_html_escape(grant['provider'])}"
+        f" ({_html_escape(_permission_summary(grant))})</option>"
+        for project, grant in choices
     )
     return (
-        '<!doctype html><html><head><meta charset="utf-8"><title>Authorize EleSync</title>'
-        "<style>body{font:16px system-ui;background:#080812;color:#fff;display:grid;place-items:center;min-height:100vh}"
-        ".box{max-width:560px;padding:28px;border:1px solid #39396a;border-radius:16px;background:#131326}button,select{display:block;width:100%;box-sizing:border-box;margin-top:14px;padding:12px 18px;border:0;border-radius:9px}button{background:#c04dff;color:#fff;font-weight:700}.warning{color:#ffcf70}dt{color:#aaa;margin-top:10px}dd{margin:3px 0;overflow-wrap:anywhere}</style>"
-        '</head><body><main class="box"><h1>Authorize AI access</h1>'
-        f"<p>{_html_escape(message or 'Sign in to EleSync first, then retry the authorization request.')}</p>{identity}{action}"
-        "</main></body></html>"
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f"<title>Authorize EleSync</title><style>{_CONSENT_STYLE}</style></head>"
+        '<body><main class="box"><h1>Authorize AI access</h1>'
+        "<p>An app is asking to use your EleSync vault.</p>"
+        "<dl><dt>Unverified client name</dt>"
+        f"<dd>{_html_escape(str(client.get('name') or 'MCP client'))}</dd>"
+        "<dt>Sends you back to</dt>"
+        f"<dd><code>{_html_escape(origin or redirect_uri)}</code></dd></dl>"
+        '<p class="warning">Client names are not trusted identities. Approve only if you '
+        "started this sign-in and recognise where it sends you back to.</p>"
+        '<form method="post" action="/oauth/authorize">'
+        f'<input type="hidden" name="transaction" value="{_html_escape(transaction)}">'
+        f'<input type="hidden" name="{CSRF_FORM_FIELD}" value="{_html_escape(csrf_token)}">'
+        '<label for="choice">Project and access to grant</label>'
+        f'<select id="choice" name="choice" required>{options}</select>'
+        "<button>Approve project access</button></form></main></body></html>"
     )
 
 
@@ -2216,7 +2215,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_html(self, html: str):
+    def _send_html(self, html: str, deny_framing: bool = False):
 
         body = html.encode("utf-8")
         gzipped = len(body) > 1024 and _accepts_gzip(self.headers.get("Accept-Encoding"))
@@ -2226,6 +2225,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(200)
 
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if deny_framing:
+            # Approval pages must never load inside another site's frame.
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            self.send_header("X-Frame-Options", "DENY")
         if gzipped:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Vary", "Accept-Encoding")
@@ -2708,38 +2711,8 @@ class _Handler(BaseHTTPRequestHandler):
                             for p, grant in choices
                         },
                     )
-                options = "".join(
-                    '<option value="'
-                    + _html_escape(p["id"] + ":" + grant["provider"])
-                    + '">'
-                    + _html_escape(
-                        p["name"]
-                        + " — "
-                        + grant["provider"]
-                        + " — "
-                        + ", ".join(
-                            k
-                            for k in ("can_read", "can_write", "can_read_conversations")
-                            if grant.get(k)
-                        )
-                    )
-                    + "</option>"
-                    for p, grant in choices
-                )
-                html = (
-                    "<!doctype html><html><head><title>Authorize EleSync</title></head><body><main><h1>Authorize EleSync</h1><p>Unverified client: "
-                    + _html_escape(str(client.get("name", "")))
-                    + "</p><p>Callback: "
-                    + _html_escape(fields["redirect_uri"])
-                    + '</p><form method="post" action="/oauth/authorize"><input type="hidden" name="transaction" value="'
-                    + _html_escape(tx)
-                    + '"><input type="hidden" name="csrf_token" value="'
-                    + _html_escape(csrf)
-                    + '"><label>Project and provider grant <select name="choice" required>'
-                    + options
-                    + "</select></label><button>Approve project access</button></form></main></body></html>"
-                )
-                self._send_html(html)
+                html = _oauth_consent_html(client, fields["redirect_uri"], tx, csrf, choices)
+                self._send_html(html, deny_framing=True)
             except ValueError as e:
                 self._send_error(400, str(e))
             return

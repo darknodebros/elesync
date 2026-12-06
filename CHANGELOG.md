@@ -20,6 +20,15 @@ All notable changes to EleSync are documented here. The format follows
   warns at startup when OAuth clients exist but the variable is unset.
 - A vault that fails to open no longer keeps `index.db` open, so Windows can move or
   delete the folder during recovery.
+- The OAuth approval page has its styling, `<meta charset>` and "client names are not
+  trusted" warning back, shows permissions in plain words ("read memories, save
+  memories") and refuses to load inside another site's frame.
+- `scripts/qualify_remote_mcp.py` uses a valid PKCE verifier and a configured OAuth
+  audience again, and `scripts/qualify_vault_encryption.py` runs on Windows.
+- `ele sync` also keeps the `.project-write.lock` and `.oauth.lock` files out of a vault
+  synced with git.
+- The README no longer says every remote connection requires authorization: on
+  `127.0.0.1` without a token, `ele serve --transport http` starts unauthenticated.
 
 ### Added
 - [Vault recovery guide](docs/vault-recovery.md) for an interrupted project save that
@@ -34,6 +43,8 @@ All notable changes to EleSync are documented here. The format follows
 - README and setup guide install from PyPI (`pipx install elesync`, `pip install elesync`)
   now that 1.24.81 is published there and in the MCP Registry.
 - CI runs the full test suite on Windows as well as Linux.
+- Release-candidate builds run for `release/*` branches and pull requests labelled
+  `rc-build`, instead of a hardcoded branch and pull request number.
 
 ## [1.24.82] - 2026-12-06
 
