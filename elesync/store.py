@@ -288,13 +288,6 @@ class MemoryStore(ProjectMixin, LinkMixin):
         row = self.db.execute("SELECT * FROM memories WHERE id = ?", (item.id,)).fetchone()
         if row and self._row_to_item(row).to_markdown() != item.to_markdown():
             raise RuntimeError("journalled index entry changed; vault requires recovery")
-        if memberships:
-            if not note.exists() or self._read_note(note) != item.to_markdown():
-                raise RuntimeError("attached journalled note changed; vault requires recovery")
-            self._write_projects_manifest_unsafe()
-            self._sync_project_write_files(item.id)
-            self._finish_project_write()
-            return
         if data["version"] == 1:
             if not isinstance(project, str):
                 raise ValueError("invalid legacy project-write journal")
@@ -307,6 +300,13 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 raise RuntimeError(
                     "legacy project-write journal has an ambiguous event; vault requires recovery"
                 )
+        if memberships:
+            if not note.exists() or self._read_note(note) != item.to_markdown():
+                raise RuntimeError("attached journalled note changed; vault requires recovery")
+            self._write_projects_manifest_unsafe()
+            self._sync_project_write_files(item.id)
+            self._finish_project_write()
+            return
         if note.exists():
             if self._read_note(note) != item.to_markdown():
                 raise RuntimeError("journalled note changed; vault requires recovery")
