@@ -295,6 +295,18 @@ class MemoryStore(ProjectMixin, LinkMixin):
             self._sync_project_write_files(item.id)
             self._finish_project_write()
             return
+        if data["version"] == 1:
+            if not isinstance(project, str):
+                raise ValueError("invalid legacy project-write journal")
+            ambiguous_event = self.db.execute(
+                "SELECT 1 FROM project_events WHERE project_id = ? AND subject_id = ? "
+                "AND event_type = 'memory_added' LIMIT 1",
+                (project, item.id),
+            ).fetchone()
+            if ambiguous_event:
+                raise RuntimeError(
+                    "legacy project-write journal has an ambiguous event; vault requires recovery"
+                )
         if note.exists():
             if self._read_note(note) != item.to_markdown():
                 raise RuntimeError("journalled note changed; vault requires recovery")

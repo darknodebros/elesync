@@ -637,6 +637,31 @@ class TestOAuthGrantReductions(unittest.TestCase):
             ]
             self.assertEqual([e["title"] for e in events], ["Earlier event"])
 
+    def test_legacy_journal_with_ambiguous_event_preserves_all_data(self):
+        from elesync.models import MemoryItem
+
+        item = MemoryItem(content="Legacy interrupted synthetic note", type="fact")
+        with self.store.project_write_lock():
+            self.store._begin_project_write(item, self.project["id"])
+            journal = self.store._project_journal_path()
+            payload = json.loads(journal.read_text())
+            payload["version"] = 1
+            payload.pop("prior_events")
+            self.store._atomic_file_write(journal, json.dumps(payload).encode())
+            self.store.upsert_status(item)
+            self.store._record_project_event_unsafe(
+                self.project["id"], "memory_added", "Ambiguous event", "", subject_id=item.id
+            )
+            self.store.db.commit()
+        with self.assertRaisesRegex(RuntimeError, "ambiguous event"):
+            MemoryStore(self.vault)
+        self.assertTrue(journal.exists())
+        self.assertTrue(self.store._note_path(item.id).exists())
+        row = self.store.db.execute(
+            "SELECT title FROM project_events WHERE subject_id = ?", (item.id,)
+        ).fetchone()
+        self.assertEqual(row["title"], "Ambiguous event")
+
     def test_manifest_replace_failure_keeps_previous_file(self):
         previous = self.store._projects_path().read_bytes()
         order = []
