@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import crypto, embeddings
 from . import scopes as scopes_mod
+from .file_lock import exclusive_file_lock
 from .models import MemoryItem, normalize_links
 from .queries import SearchQuery
 from .store_links import LinkMixin
@@ -54,6 +55,20 @@ PROJECTS_FORMAT_VERSION = 2
 FILTER_OVERFETCH_MULTIPLIER = 3
 MAX_FILTER_OVERFETCH = 500
 
+RECOVERY_GUIDE_URL = "https://github.com/darknodebros/EleSync/blob/master/docs/vault-recovery.md"
+RECOVERY_GUIDE_HINT = (
+    "Nothing was deleted. Stop every EleSync process and follow the recovery guide: "
+    + RECOVERY_GUIDE_URL
+)
+
+
+class VaultRecoveryRequired(RuntimeError, ValueError):
+    """An interrupted project save cannot be finished safely without the user.
+
+    Subclasses both RuntimeError and ValueError so existing handlers for
+    either keep catching it.
+    """
+
 
 class MemoryStore(ProjectMixin, LinkMixin):
     OBSIDIAN_CONFIG = {
@@ -66,8 +81,13 @@ class MemoryStore(ProjectMixin, LinkMixin):
     }
 
     @contextmanager
-    def project_write_lock(self):
-        """Serialize project save transactions between threads and processes."""
+    def project_write_lock(self, read_only: bool = False):
+        """Serialize vault access between threads and processes.
+
+        With ``read_only``, a vault whose interrupted project save needs manual
+        recovery is still served from its current index instead of failing;
+        writers keep getting VaultRecoveryRequired until it is recovered.
+        """
         with _project_write_lock:
             held = getattr(_vault_lock_state, "held", {})
             vault = str(self.vault_dir.resolve())
@@ -76,34 +96,14 @@ class MemoryStore(ProjectMixin, LinkMixin):
                     raise RuntimeError("nested operations on separate handles for the same vault")
                 yield
                 return
-            path = self.vault_dir / ".project-write.lock"
-            fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
-            try:
-                if os.name == "nt":
-                    import msvcrt
-
-                    if os.fstat(fd).st_size == 0:
-                        os.write(fd, b"0")
-                    os.lseek(fd, 0, os.SEEK_SET)
-                    msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(fd, fcntl.LOCK_EX)
+            with exclusive_file_lock(self.vault_dir / ".project-write.lock"):
                 try:
                     _vault_lock_state.held = {**held, vault: self}
                     if getattr(self, "_vault_ready", False):
-                        self._prepare_vault_access()
+                        self._prepare_vault_access(read_only)
                     yield
                 finally:
                     _vault_lock_state.held = held
-                    if os.name == "nt":
-                        os.lseek(fd, 0, os.SEEK_SET)
-                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-                    else:
-                        fcntl.flock(fd, fcntl.LOCK_UN)
-            finally:
-                os.close(fd)
 
     @staticmethod
     def _init_obsidian_config(vault_dir: Path) -> None:
@@ -162,6 +162,24 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._vault_ready = False
+        # Encrypted vaults: what the in-memory index last saw on disk.
+        self._disk_seen: dict | None = None
+        self._note_ids: dict[str, str] = {}
+        # Set while an interrupted project save needs the user (docs/vault-recovery.md):
+        # reads are served, every write raises this error.
+        self.recovery_required: VaultRecoveryRequired | None = None
+        try:
+            self._open_index()
+        except BaseException:
+            # A vault that fails to open (for example, one that needs manual
+            # recovery) must not keep index.db open: Windows would then refuse
+            # to move or delete the vault until the process exits.
+            self.db.close()
+            raise
+        self._vault_ready = True
+
+    def _open_index(self) -> None:
+        """Prepare the index, recover any interrupted project write, and load notes."""
         # WAL mode + busy timeout so concurrent CLI/MCP-server processes don't
         # hit SQLITE_BUSY when they both touch the index at the same time.
         # Skip for in-memory (encrypted locked-mode) — no file-level concurrency.
@@ -170,8 +188,20 @@ class MemoryStore(ProjectMixin, LinkMixin):
             self.db.execute("PRAGMA busy_timeout=5000")
         self._fts = self._init_schema()
         with self.project_write_lock():
-            self._load_or_create_projects_manifest()
-            self._recover_project_write()
+            try:
+                self._load_or_create_projects_manifest()
+                self._recover_project_write()
+            except VaultRecoveryRequired as exc:
+                # Open read-only rather than not at all, so the user can still
+                # search, browse and back up while following the recovery guide.
+                self._note_recovery_state(exc)
+                if self.encrypted:
+                    state = self._encrypted_disk_state()
+                    with self._lock:
+                        self._refresh_notes_unsafe(None, state["notes"])
+                    self._disk_seen = state
+                return
+            self._note_recovery_state(None)
             with self._lock:
                 if self._ensure_project_events_unsafe():
                     self._write_projects_manifest_unsafe()
@@ -183,29 +213,118 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 # incrementally — the searchable form only ever exists in memory and
                 # must be rebuilt from the ciphertext each time the vault is opened.
                 self.reindex()
-        self._vault_ready = True
 
     def _project_journal_path(self) -> Path:
         return self.vault_dir / (".project-write.enc" if self.encrypted else ".project-write.json")
 
-    def _prepare_vault_access(self) -> None:
-        """Recover pending writes and refresh the private encrypted index under the vault lock."""
+    def _prepare_vault_access(self, read_only: bool = False) -> None:
+        """Recover pending writes and refresh the private encrypted index under the vault lock.
+
+        The encrypted index lives only in this process's memory, so writes made
+        by another process must be picked up here. Only files whose size, mtime
+        or identity changed since the last refresh are decrypted and embedded
+        again; an unchanged vault costs one stat per note.
+        """
         with self._lock:
-            if self.encrypted:
-                raw = crypto.decrypt(self.key, self._projects_path().read_bytes())
-                for table in ("project_documents", "project_access", "project_events"):
-                    self.db.execute(f"DELETE FROM {table}")
-                self._restore_projects_unsafe(json.loads(raw), replace=True)
+            if not self.encrypted:
+                self._recover_for_access(read_only)
+                return
+            seen = self._disk_seen
+            self._disk_seen = None  # stays unset if this refresh fails part way
+            manifest = self._file_signature(self._projects_path())
+            if seen is None or manifest != seen["manifest"]:
+                self._reload_projects_unsafe()
+                if seen is not None:
+                    seen = {**seen, "manifest": manifest}
+            # A refused recovery changes nothing, so the index still matches `seen`.
+            self._disk_seen = seen
+            self._recover_for_access(read_only)
+            current = self._encrypted_disk_state()
+            self._disk_seen = None
+            self._refresh_notes_unsafe(None if seen is None else seen["notes"], current["notes"])
+            self._disk_seen = current
+
+    def _recover_for_access(self, read_only: bool) -> None:
+        """Run recovery; a reader carries on if it needs the user, a writer stops."""
+        try:
             self._recover_project_write()
-            if self.encrypted:
-                # Parse all notes before touching the in-memory cache. Unlike
-                # reindex, do not rewrite the durable project manifest here.
-                items = [MemoryItem.from_markdown(self._read_note(p)) for p in self._note_paths()]
-                self.db.execute("DELETE FROM memories")
-                self.db.commit()
-                for item in items:
-                    if not self._insert(item, write_note=False):
-                        raise RuntimeError("duplicate note encountered while refreshing vault")
+        except VaultRecoveryRequired as exc:
+            self._note_recovery_state(exc)
+            if not read_only:
+                raise
+            return
+        self._note_recovery_state(None)
+
+    def _note_recovery_state(self, error: VaultRecoveryRequired | None) -> None:
+        if error is not None and self.recovery_required is None:
+            _log.warning("vault needs recovery; reads continue, saves are blocked: %s", error)
+        elif error is None and self.recovery_required is not None:
+            _log.info("vault recovered; saves are allowed again")
+        self.recovery_required = error
+
+    def _reload_projects_unsafe(self) -> None:
+        raw = crypto.decrypt(self.key, self._projects_path().read_bytes())
+        for table in ("project_documents", "project_access", "project_events"):
+            self.db.execute(f"DELETE FROM {table}")
+        self._restore_projects_unsafe(json.loads(raw), replace=True)
+
+    @staticmethod
+    def _file_signature(path: Path) -> tuple[int, int, int] | None:
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            return None
+        return (info.st_mtime_ns, info.st_size, info.st_ino)
+
+    def _encrypted_disk_state(self) -> dict:
+        notes = {}
+        for path in self._note_paths():
+            signature = self._file_signature(path)
+            if signature is not None:
+                notes[path.name] = signature
+        return {"manifest": self._file_signature(self._projects_path()), "notes": notes}
+
+    def _refresh_notes_unsafe(self, previous: dict | None, current: dict) -> None:
+        """Bring the in-memory index in line with the encrypted notes on disk.
+
+        Like reindex, an unreadable note or a second note with an id already
+        indexed (a sync-conflict copy) is logged and skipped, never fatal.
+        """
+        if previous is None:
+            self.db.execute("DELETE FROM memories")
+            self._note_ids = {}
+            previous = {}
+        removed = [name for name in previous if name not in current]
+        changed = [name for name, sig in current.items() if previous.get(name) != sig]
+        if removed:
+            # A removed note may free an id that a skipped copy can now take.
+            changed += [n for n in current if n not in self._note_ids and n not in changed]
+        for name in removed + changed:
+            mem_id = self._note_ids.pop(name, None)
+            if mem_id and mem_id not in self._note_ids.values():
+                self.db.execute("DELETE FROM memories WHERE id = ?", (mem_id,))
+        self.db.commit()
+        for name in sorted(changed):
+            try:
+                item = MemoryItem.from_markdown(self._read_note(self.notes_dir / name))
+            except Exception as exc:
+                _log.warning("skipping unreadable note %s: %s: %s", name, type(exc).__name__, exc)
+                continue
+            if self._insert(item, write_note=False):
+                self._note_ids[name] = item.id
+            else:
+                _log.warning("skipping note %s: it duplicates an indexed memory", name)
+
+    def _remember_own_write(self, path: Path) -> None:
+        """Mark a file this handle just wrote as already reflected in its index."""
+        seen = self._disk_seen if self.encrypted else None
+        if seen is None:
+            return
+        if path.parent == self.notes_dir and path.name.endswith(".md.enc"):
+            seen["notes"][path.name] = self._file_signature(path)
+            self._note_ids[path.name] = path.name[: -len(".md.enc")]
+        elif path == self._projects_path():
+            seen["manifest"] = self._file_signature(path)
 
     @staticmethod
     def _sync_directory(path: Path) -> None:
@@ -246,10 +365,20 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path.unlink()
         self._sync_directory(self.vault_dir)
 
+    @staticmethod
+    def _sync_file(path: Path) -> None:
+        # Windows only flushes a file through a writable handle: fsync on a
+        # read-only descriptor fails with EBADF there. A writable handle works
+        # everywhere, and we just wrote these files, so we can open them so.
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
     def _sync_project_write_files(self, memory_id: str) -> None:
         for path in (self._note_path(memory_id), self._projects_path()):
-            with open(path, "rb") as stream:
-                os.fsync(stream.fileno())
+            self._sync_file(path)
         self._sync_directory(self.notes_dir)
         self._sync_directory(self.vault_dir)
 
@@ -264,6 +393,14 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path = self._project_journal_path()
         if not path.exists():
             return
+        try:
+            self._apply_project_write_journal(path)
+        except VaultRecoveryRequired:
+            raise
+        except (RuntimeError, ValueError) as exc:
+            raise VaultRecoveryRequired(f"{exc}. {RECOVERY_GUIDE_HINT}") from exc
+
+    def _apply_project_write_journal(self, path: Path) -> None:
         raw = path.read_bytes()
         if self.encrypted:
             raw = crypto.decrypt(self.key, raw)
@@ -379,6 +516,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 os.fsync(stream.fileno())
             os.replace(name, path)
             self._sync_directory(path.parent)
+            self._remember_own_write(path)
         finally:
             try:
                 os.unlink(name)
@@ -459,7 +597,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path = self._projects_path()
         if not path.exists():
             if self._project_journal_path().exists():
-                raise RuntimeError("cannot recover project write without a project manifest")
+                raise VaultRecoveryRequired(
+                    "cannot recover project write without a project manifest. "
+                    + RECOVERY_GUIDE_HINT
+                )
             self._write_projects_manifest_unsafe()
             return
         try:
@@ -474,7 +615,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 self._write_projects_manifest_unsafe()
         except Exception as exc:
             if self._project_journal_path().exists():
-                raise RuntimeError("cannot recover project write without a valid manifest") from exc
+                raise VaultRecoveryRequired(
+                    "cannot recover project write without a valid manifest. " + RECOVERY_GUIDE_HINT
+                ) from exc
             # Preserve a usable index and the unreadable file for recovery.
             _log.warning(
                 "could not load project manifest %s: %s: %s",
@@ -936,6 +1079,11 @@ class MemoryStore(ProjectMixin, LinkMixin):
         `import_many` for the opt-in rationale)."""
         self.db.execute("DELETE FROM memories")
         self.db.commit()
+        if self.encrypted:
+            # Taken before reading, so a note changed mid-rebuild is re-read later.
+            disk_state = self._encrypted_disk_state()
+            self._disk_seen = None
+            self._note_ids = {}
         count = 0
         notes = self._note_paths()
         total = len(notes)
@@ -952,6 +1100,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 )
                 continue
             if self._insert(item, write_note=False):
+                if self.encrypted:
+                    self._note_ids[note.name] = item.id
                 # Store mtime so a later incremental sync can skip unchanged files.
                 # Skip it in encrypted (locked) mode: the index is in-memory and
                 # discarded on close, so a persisted mtime can never be read back —
@@ -976,6 +1126,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
             "DELETE FROM project_memories WHERE memory_id NOT IN (SELECT id FROM memories)"
         )
         self.db.commit()
+        if self.encrypted:
+            self._disk_seen = disk_state
         self._write_projects_manifest_unsafe()
         return {"reindexed": count, "vault_dir": str(self.vault_dir)}
 
@@ -1615,22 +1767,62 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.close()
 
 
+# Public store methods that only read. They keep working while an interrupted
+# project save waits for manual recovery; every other public method is a write.
+# A method belongs here only if it, and everything it calls, never changes the
+# index, the notes or the project manifest.
+READ_ONLY_METHODS = frozenset(
+    {
+        "all",
+        "count",
+        "embeddings_dict",
+        "get",
+        "graph_memories",
+        "incoming_links",
+        "memory_projects",
+        "page",
+        "predecessors",
+        "prefix_lookup",
+        "project",
+        "project_access",
+        "project_brief",
+        "project_brief_markdown",
+        "project_context",
+        "project_document",
+        "project_documents",
+        "project_handoff_prompt",
+        "project_memberships",
+        "project_memories",
+        "project_snapshot",
+        "project_suggestions",
+        "project_timeline",
+        "projects",
+        "resolved_pairs",
+        "scope_counts",
+        "search",
+        "search_project",
+        "stats",
+        "unfiled_memories",
+    }
+)
+
+
 def _guard_vault_methods() -> None:
     """All public store operations observe recovery and share the vault lock."""
     import functools
     import inspect
 
-    def guard(method):
+    def guard(method, read_only: bool):
         @functools.wraps(method)
         def guarded(self, *args, **kwargs):
-            with self.project_write_lock():
+            with self.project_write_lock(read_only=read_only):
                 return method(self, *args, **kwargs)
 
         return guarded
 
     for name, method in inspect.getmembers(MemoryStore, inspect.isfunction):
         if not name.startswith("_") and name not in {"project_write_lock", "close"}:
-            setattr(MemoryStore, name, guard(method))
+            setattr(MemoryStore, name, guard(method, name in READ_ONLY_METHODS))
 
 
 _guard_vault_methods()

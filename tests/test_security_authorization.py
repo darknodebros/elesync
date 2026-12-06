@@ -22,6 +22,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from elesync import cli, mcp_server, oauth
 from elesync.project_service import ProjectService
 from elesync.store import MemoryStore
+from tests._env import home_only_env
 from tests.test_web_auth_integration import AuthEnabledWebServerTestCase
 
 
@@ -63,7 +64,7 @@ class TestStandaloneExposureGuard(unittest.TestCase):
             for exposure in (["--host", "0.0.0.0"], ["--allowed-host", "public.example"]):
                 with (
                     self.subTest(transport=transport, exposure=exposure),
-                    mock.patch.dict(os.environ, {}, clear=True),
+                    mock.patch.dict(os.environ, home_only_env(), clear=True),
                     mock.patch.object(cli, "_load_config", return_value={}),
                     mock.patch.object(mcp_server, "build_server") as build,
                     mock.patch("sys.argv", ["elesync", "--transport", transport, *exposure]),
@@ -78,7 +79,9 @@ class TestStandaloneExposureGuard(unittest.TestCase):
         with (
             mock.patch.dict(
                 os.environ,
-                {"ELESYNC_TRANSPORT": "http", "ELESYNC_ALLOWED_HOSTS": "public.example"},
+                home_only_env(
+                    {"ELESYNC_TRANSPORT": "http", "ELESYNC_ALLOWED_HOSTS": "public.example"}
+                ),
                 clear=True,
             ),
             mock.patch.object(cli, "_load_config", return_value={}),
@@ -104,7 +107,7 @@ class TestStandaloneExposureGuard(unittest.TestCase):
         for args, env in cases:
             with (
                 self.subTest(args=args),
-                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.dict(os.environ, home_only_env(env), clear=True),
                 mock.patch.object(cli, "_load_config", return_value={}),
                 mock.patch.object(mcp_server, "build_server") as build,
                 mock.patch("sys.argv", ["elesync", *args]),
@@ -653,8 +656,10 @@ class TestOAuthGrantReductions(unittest.TestCase):
                 self.project["id"], "memory_added", "Ambiguous event", "", subject_id=item.id
             )
             self.store.db.commit()
-        with self.assertRaisesRegex(RuntimeError, "ambiguous event"):
-            MemoryStore(self.vault)
+        with MemoryStore(self.vault) as reopened:
+            self.assertIsNotNone(reopened.get(item.id))  # reads continue
+            with self.assertRaisesRegex(RuntimeError, "ambiguous event"):
+                reopened.upsert(MemoryItem(content="Blocked synthetic save", type="fact"))
         self.assertTrue(journal.exists())
         self.assertTrue(self.store._note_path(item.id).exists())
         row = self.store.db.execute(
@@ -675,8 +680,10 @@ class TestOAuthGrantReductions(unittest.TestCase):
             self.store._atomic_file_write(journal, json.dumps(payload).encode())
             self.store.upsert_status(item)
             self.store.add_to_project(self.project["id"], item.id)
-        with self.assertRaisesRegex(RuntimeError, "ambiguous event"):
-            MemoryStore(self.vault)
+        with MemoryStore(self.vault) as reopened:
+            self.assertIsNotNone(reopened.get(item.id))  # reads continue
+            with self.assertRaisesRegex(RuntimeError, "ambiguous event"):
+                reopened.upsert(MemoryItem(content="Blocked synthetic save", type="fact"))
         self.assertTrue(journal.exists())
         self.assertTrue(self.store._note_path(item.id).exists())
         self.assertIsNotNone(
@@ -820,7 +827,9 @@ class TestOAuthGrantReductions(unittest.TestCase):
         from starlette.testclient import TestClient
 
         with mock.patch.dict(
-            os.environ, {"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}, clear=True
+            os.environ,
+            home_only_env({"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}),
+            clear=True,
         ):
             server = mcp_server.build_server(str(self.vault), auth_token="owner-test-token")
         self.addCleanup(server.elesync_store.close)

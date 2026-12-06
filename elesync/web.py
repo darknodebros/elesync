@@ -583,7 +583,7 @@ def _api_backup_now() -> dict:
                 "This vault is encrypted, so its backup must be too: "
                 "use Vault → Copy & encrypt here."
             )
-        with store.project_write_lock(), store._lock:
+        with store.project_write_lock(read_only=True), store._lock:
             payload = _export_payload(
                 store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
             )
@@ -1043,7 +1043,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store.project_write_lock(), store._lock:
+            with store.project_write_lock(read_only=True), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1065,7 +1065,7 @@ def _api_usb_install(body: dict) -> dict:
             source = store.vault_dir.resolve()
             if destination == source or source in destination.parents:
                 raise ValueError("Choose a destination outside the active vault.")
-            with store.project_write_lock(), store._lock:
+            with store.project_write_lock(read_only=True), store._lock:
                 payload = _export_payload(
                     store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
                 )
@@ -1162,7 +1162,7 @@ def _vault_change_key(store) -> tuple:
     pairwise grouping."""
     import hashlib
 
-    with store.project_write_lock(), store._lock:
+    with store.project_write_lock(read_only=True), store._lock:
         row = store.db.execute(
             "SELECT COUNT(*), "
             "SUM(CASE WHEN has_embedding THEN 1 ELSE 0 END), "
@@ -1264,7 +1264,7 @@ def _api_onboarding_progress() -> dict:
     imported = False
     if any(source.lower() in imported_sources for source in by_source):
         placeholders = ",".join("?" for _ in imported_sources)
-        with store.project_write_lock(), store._lock:
+        with store.project_write_lock(read_only=True), store._lock:
             imported = (
                 store.db.execute(
                     "SELECT 1 FROM memories WHERE COALESCE(source_ref, '') != '' "
@@ -1545,6 +1545,24 @@ def _forwarded_proto(handler) -> str | None:
         return None
     raw = handler.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower()
     return raw if raw in ("http", "https") else None
+
+
+OAUTH_RESOURCE_UNSET = (
+    "OAuth is not configured on this server: set ELESYNC_MCP_RESOURCE to the public "
+    "HTTPS MCP URL (https://HOST/mcp). See docs/oauth-private-migration.md."
+)
+
+
+def _require_oauth_resource(supplied: str | None) -> str:
+    """Return the configured OAuth audience; say which problem stops a request."""
+    from .oauth import configured_resource
+
+    resource = configured_resource()
+    if not resource:
+        raise ValueError(OAUTH_RESOURCE_UNSET)
+    if supplied is not None and supplied != resource:
+        raise ValueError("OAuth resource does not match this server")
+    return resource
 
 
 def _oauth_base(handler) -> str:
@@ -2631,7 +2649,7 @@ class _Handler(BaseHTTPRequestHandler):
 
             resource = configured_resource()
             if not resource:
-                self._send_error(503, "OAuth resource is not configured")
+                self._send_error(503, OAUTH_RESOURCE_UNSET)
                 return
             self._send_json(
                 {
@@ -2656,11 +2674,8 @@ class _Handler(BaseHTTPRequestHandler):
             fields = {key: values[0] for key, values in params.items() if values}
             try:
                 client = _oauth_validate_client_request(fields)
-                from . import oauth
 
-                resource = oauth.configured_resource()
-                if not resource or fields.get("resource", resource) != resource:
-                    raise ValueError("OAuth resource is missing or does not match")
+                resource = _require_oauth_resource(fields.get("resource"))
                 if not fields.get("code_challenge"):
                     raise ValueError("PKCE challenge is required")
                 fixed = fields.get("project_id", "")
@@ -3190,10 +3205,7 @@ class _Handler(BaseHTTPRequestHandler):
 
                 form = self._read_form_body()
                 grant_type = form.get("grant_type", ["authorization_code"])[0]
-                resource = oauth.configured_resource()
-                supplied_resource = form.get("resource", [resource])[0]
-                if not resource or supplied_resource != resource:
-                    raise ValueError("OAuth resource is missing or does not match")
+                resource = _require_oauth_resource(form.get("resource", [None])[0])
                 if grant_type == "refresh_token":
                     response = oauth.refresh_access_token(
                         _state.vault_dir,
@@ -3267,9 +3279,7 @@ class _Handler(BaseHTTPRequestHandler):
                 _client, permissions = _oauth_validate_request(form)
                 if permissions != pending[3][choice]:
                     raise ValueError("Project permissions changed; restart authorization")
-                resource = oauth.configured_resource()
-                if not resource or form.get("resource", resource) != resource:
-                    raise ValueError("OAuth resource is missing or does not match")
+                resource = _require_oauth_resource(form.get("resource"))
                 code = oauth.create_code(
                     _state.vault_dir,
                     form["client_id"],
