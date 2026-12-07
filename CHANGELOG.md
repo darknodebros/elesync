@@ -6,6 +6,13 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.85] - 2026-12-07
+
+Dependency and build-tooling updates.
+
+### Changed
+- Updated the bcrypt and httpx2 dependencies and the GitHub Actions used to build releases.
+
 ## [1.24.84] - 2026-12-06
 
 A new look and a galaxy knowledge graph.
