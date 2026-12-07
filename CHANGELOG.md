@@ -6,6 +6,13 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Windows installer: a new look that matches the app, with warm graphite, the gold elephant, serif
+  titles, sharp images at every display scaling, and plainer wording on each page. The memories
+  folder is now asked for after the program folder, and its button says Install. EleSync.exe and
+  the installer get the gold icon. Upgrades, silent installs, install paths and uninstall work as
+  before.
+
 ## [1.24.85] - 2026-12-07
 
 Dependency and build-tooling updates.
