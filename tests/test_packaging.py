@@ -324,7 +324,11 @@ class TestLandingPage(unittest.TestCase):
             "Download</a>"
         )
         self.assertEqual(self.verify_site.check_source(ok), [])
+        self.assertEqual(self.verify_site.check_source(ok + '<a href="#install">Install</a>'), [])
         for bad in (
+            ok + '<a href="#">top</a>',
+            ok + '<a href="//evil.example#x">x</a>',
+            ok + '<a href="javascript:alert(1)">x</a>',
             ok + "<script>alert(1)</script>",
             ok + '<img src="https://tracker.example/pixel.gif">',
             ok + '<link rel="stylesheet" href="https://github.com/darknodebros/elesync/x.css">',

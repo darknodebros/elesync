@@ -31,7 +31,13 @@ def check_source(html: str) -> list[str]:
     if re.search(r"<link\b", html, re.IGNORECASE):
         errors.append("index.html must not load stylesheets or other <link> resources")
     links = re.findall(r'\bhref\s*=\s*"([^"]*)"', html, re.IGNORECASE)
-    stray = [link for link in links if not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)]
+    # In-page anchors (#install) stay on this page, so they are not foreign links.
+    stray = [
+        link
+        for link in links
+        if not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)
+        and not re.fullmatch(r"#[A-Za-z][\w-]*", link)
+    ]
     if stray:
         errors.append(f"index.html may link only to {OFFICIAL_REPO}: {stray}")
     if DOWNLOAD_URL not in links:
