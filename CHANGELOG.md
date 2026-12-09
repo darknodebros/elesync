@@ -6,6 +6,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.88] - 2026-12-09
+
+A new demo video, and the `ele demo` command is gone.
+
 ### Removed
 - The `ele demo` command, its presenter keys and the `/api/demo` endpoints. It existed only
   to record the demo video and wrote scripted, made-up data into a vault.
