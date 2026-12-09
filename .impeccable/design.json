@@ -1,514 +1,586 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-03T02:06:42+00:00",
+  "generatedAt": "2026-12-09T21:29:43+00:00",
   "title": "Design System: EleSync",
   "extensions": {
     "colorMeta": {
-      "void": {
+      "gallery-room": {
         "role": "neutral",
-        "displayName": "Void",
-        "canonical": "#060817",
-        "oklch": "oklch(14.2% 0.033 274.4)",
+        "displayName": "Gallery Room",
+        "canonical": "#0b1314",
+        "oklch": "oklch(17.9% 0.012 205.7)",
         "tonalRamp": [
-          "oklch(15% 0.033 274.4)",
-          "oklch(25% 0.033 274.4)",
-          "oklch(35% 0.033 274.4)",
-          "oklch(47% 0.033 274.4)",
-          "oklch(59% 0.033 274.4)",
-          "oklch(71% 0.033 274.4)",
-          "oklch(83% 0.033 274.4)",
-          "oklch(95% 0.033 274.4)"
+          "oklch(15% 0.012 205.7)",
+          "oklch(25% 0.012 205.7)",
+          "oklch(35% 0.012 205.7)",
+          "oklch(47% 0.012 205.7)",
+          "oklch(59% 0.012 205.7)",
+          "oklch(71% 0.012 205.7)",
+          "oklch(83% 0.012 205.7)",
+          "oklch(95% 0.012 205.7)"
         ]
       },
-      "hull": {
+      "petrol-wall": {
         "role": "neutral",
-        "displayName": "Hull",
-        "canonical": "#0b0e22",
-        "oklch": "oklch(17.3% 0.041 274.8)",
+        "displayName": "Petrol Wall",
+        "canonical": "#0e2628",
+        "oklch": "oklch(25.0% 0.030 202.6)",
         "tonalRamp": [
-          "oklch(15% 0.041 274.8)",
-          "oklch(25% 0.041 274.8)",
-          "oklch(35% 0.041 274.8)",
-          "oklch(47% 0.041 274.8)",
-          "oklch(59% 0.041 274.8)",
-          "oklch(71% 0.041 274.8)",
-          "oklch(83% 0.041 274.8)",
-          "oklch(95% 0.041 274.8)"
+          "oklch(15% 0.030 202.6)",
+          "oklch(25% 0.030 202.6)",
+          "oklch(35% 0.030 202.6)",
+          "oklch(47% 0.030 202.6)",
+          "oklch(59% 0.030 202.6)",
+          "oklch(71% 0.030 202.6)",
+          "oklch(83% 0.030 202.6)",
+          "oklch(95% 0.030 202.6)"
         ]
       },
-      "hull-raised": {
+      "petrol-seam": {
         "role": "neutral",
-        "displayName": "Hull Raised",
-        "canonical": "#121633",
-        "oklch": "oklch(21.4% 0.057 274.7)",
+        "displayName": "Petrol Seam",
+        "canonical": "#1b3a3d",
+        "oklch": "oklch(32.6% 0.037 203.7)",
         "tonalRamp": [
-          "oklch(15% 0.057 274.7)",
-          "oklch(25% 0.057 274.7)",
-          "oklch(35% 0.057 274.7)",
-          "oklch(47% 0.057 274.7)",
-          "oklch(59% 0.057 274.7)",
-          "oklch(71% 0.057 274.7)",
-          "oklch(83% 0.057 274.7)",
-          "oklch(95% 0.057 274.7)"
+          "oklch(15% 0.037 203.7)",
+          "oklch(25% 0.037 203.7)",
+          "oklch(35% 0.037 203.7)",
+          "oklch(47% 0.037 203.7)",
+          "oklch(59% 0.037 203.7)",
+          "oklch(71% 0.037 203.7)",
+          "oklch(83% 0.037 203.7)",
+          "oklch(95% 0.037 203.7)"
         ]
       },
-      "hull-high": {
+      "case": {
         "role": "neutral",
-        "displayName": "Hull High",
-        "canonical": "#1b2046",
-        "oklch": "oklch(26.2% 0.071 274.8)",
+        "displayName": "Case",
+        "canonical": "#111b1d",
+        "oklch": "oklch(21.3% 0.015 211.3)",
         "tonalRamp": [
-          "oklch(15% 0.071 274.8)",
-          "oklch(25% 0.071 274.8)",
-          "oklch(35% 0.071 274.8)",
-          "oklch(47% 0.071 274.8)",
-          "oklch(59% 0.071 274.8)",
-          "oklch(71% 0.071 274.8)",
-          "oklch(83% 0.071 274.8)",
-          "oklch(95% 0.071 274.8)"
+          "oklch(15% 0.015 211.3)",
+          "oklch(25% 0.015 211.3)",
+          "oklch(35% 0.015 211.3)",
+          "oklch(47% 0.015 211.3)",
+          "oklch(59% 0.015 211.3)",
+          "oklch(71% 0.015 211.3)",
+          "oklch(83% 0.015 211.3)",
+          "oklch(95% 0.015 211.3)"
         ]
       },
-      "hull-violet": {
+      "case-raised": {
         "role": "neutral",
-        "displayName": "Hull Violet",
-        "canonical": "#191541",
-        "oklch": "oklch(23.1% 0.080 282.2)",
+        "displayName": "Case Raised",
+        "canonical": "#172326",
+        "oklch": "oklch(24.6% 0.018 214.9)",
         "tonalRamp": [
-          "oklch(15% 0.080 282.2)",
-          "oklch(25% 0.080 282.2)",
-          "oklch(35% 0.080 282.2)",
-          "oklch(47% 0.080 282.2)",
-          "oklch(59% 0.080 282.2)",
-          "oklch(71% 0.080 282.2)",
-          "oklch(83% 0.080 282.2)",
-          "oklch(95% 0.080 282.2)"
+          "oklch(15% 0.018 214.9)",
+          "oklch(25% 0.018 214.9)",
+          "oklch(35% 0.018 214.9)",
+          "oklch(47% 0.018 214.9)",
+          "oklch(59% 0.018 214.9)",
+          "oklch(71% 0.018 214.9)",
+          "oklch(83% 0.018 214.9)",
+          "oklch(95% 0.018 214.9)"
         ]
       },
-      "seam": {
+      "case-high": {
         "role": "neutral",
-        "displayName": "Seam",
-        "canonical": "#252b52",
-        "oklch": "oklch(30.5% 0.070 274.9)",
+        "displayName": "Case High",
+        "canonical": "#1f2e31",
+        "oklch": "oklch(28.9% 0.021 211.3)",
         "tonalRamp": [
-          "oklch(15% 0.070 274.9)",
-          "oklch(25% 0.070 274.9)",
-          "oklch(35% 0.070 274.9)",
-          "oklch(47% 0.070 274.9)",
-          "oklch(59% 0.070 274.9)",
-          "oklch(71% 0.070 274.9)",
-          "oklch(83% 0.070 274.9)",
-          "oklch(95% 0.070 274.9)"
+          "oklch(15% 0.021 211.3)",
+          "oklch(25% 0.021 211.3)",
+          "oklch(35% 0.021 211.3)",
+          "oklch(47% 0.021 211.3)",
+          "oklch(59% 0.021 211.3)",
+          "oklch(71% 0.021 211.3)",
+          "oklch(83% 0.021 211.3)",
+          "oklch(95% 0.021 211.3)"
         ]
       },
-      "seam-strong": {
+      "hairline": {
         "role": "neutral",
-        "displayName": "Seam Strong",
-        "canonical": "#394077",
-        "oklch": "oklch(39.4% 0.093 275.8)",
+        "displayName": "Hairline",
+        "canonical": "#22333a",
+        "oklch": "oklch(30.9% 0.026 225.4)",
         "tonalRamp": [
-          "oklch(15% 0.093 275.8)",
-          "oklch(25% 0.093 275.8)",
-          "oklch(35% 0.093 275.8)",
-          "oklch(47% 0.093 275.8)",
-          "oklch(59% 0.093 275.8)",
-          "oklch(71% 0.093 275.8)",
-          "oklch(83% 0.093 275.8)",
-          "oklch(95% 0.093 275.8)"
+          "oklch(15% 0.026 225.4)",
+          "oklch(25% 0.026 225.4)",
+          "oklch(35% 0.026 225.4)",
+          "oklch(47% 0.026 225.4)",
+          "oklch(59% 0.026 225.4)",
+          "oklch(71% 0.026 225.4)",
+          "oklch(83% 0.026 225.4)",
+          "oklch(95% 0.026 225.4)"
         ]
       },
-      "signal-violet": {
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#34494e",
+        "oklch": "oklch(39.0% 0.027 214.0)",
+        "tonalRamp": [
+          "oklch(15% 0.027 214.0)",
+          "oklch(25% 0.027 214.0)",
+          "oklch(35% 0.027 214.0)",
+          "oklch(47% 0.027 214.0)",
+          "oklch(59% 0.027 214.0)",
+          "oklch(71% 0.027 214.0)",
+          "oklch(83% 0.027 214.0)",
+          "oklch(95% 0.027 214.0)"
+        ]
+      },
+      "bone-label": {
+        "role": "neutral",
+        "displayName": "Bone Label",
+        "canonical": "#ece6d8",
+        "oklch": "oklch(92.6% 0.020 87.5)",
+        "tonalRamp": [
+          "oklch(15% 0.020 87.5)",
+          "oklch(25% 0.020 87.5)",
+          "oklch(35% 0.020 87.5)",
+          "oklch(47% 0.020 87.5)",
+          "oklch(59% 0.020 87.5)",
+          "oklch(71% 0.020 87.5)",
+          "oklch(83% 0.020 87.5)",
+          "oklch(95% 0.020 87.5)"
+        ]
+      },
+      "label-ink": {
+        "role": "neutral",
+        "displayName": "Label Ink",
+        "canonical": "#1b1a17",
+        "oklch": "oklch(21.8% 0.006 91.6)",
+        "tonalRamp": [
+          "oklch(15% 0.006 91.6)",
+          "oklch(25% 0.006 91.6)",
+          "oklch(35% 0.006 91.6)",
+          "oklch(47% 0.006 91.6)",
+          "oklch(59% 0.006 91.6)",
+          "oklch(71% 0.006 91.6)",
+          "oklch(83% 0.006 91.6)",
+          "oklch(95% 0.006 91.6)"
+        ]
+      },
+      "label-mid": {
+        "role": "neutral",
+        "displayName": "Label Mid",
+        "canonical": "#5b5850",
+        "oklch": "oklch(46.1% 0.013 89.8)",
+        "tonalRamp": [
+          "oklch(15% 0.013 89.8)",
+          "oklch(25% 0.013 89.8)",
+          "oklch(35% 0.013 89.8)",
+          "oklch(47% 0.013 89.8)",
+          "oklch(59% 0.013 89.8)",
+          "oklch(71% 0.013 89.8)",
+          "oklch(83% 0.013 89.8)",
+          "oklch(95% 0.013 89.8)"
+        ]
+      },
+      "label-rule": {
+        "role": "neutral",
+        "displayName": "Label Rule",
+        "canonical": "#cfc7b5",
+        "oklch": "oklch(83.1% 0.026 86.9)",
+        "tonalRamp": [
+          "oklch(15% 0.026 86.9)",
+          "oklch(25% 0.026 86.9)",
+          "oklch(35% 0.026 86.9)",
+          "oklch(47% 0.026 86.9)",
+          "oklch(59% 0.026 86.9)",
+          "oklch(71% 0.026 86.9)",
+          "oklch(83% 0.026 86.9)",
+          "oklch(95% 0.026 86.9)"
+        ]
+      },
+      "accession-vermilion": {
         "role": "primary",
-        "displayName": "Signal Violet",
-        "canonical": "#a07cf0",
-        "oklch": "oklch(67.1% 0.168 295.9)",
+        "displayName": "Accession Vermilion",
+        "canonical": "#e2643f",
+        "oklch": "oklch(65.3% 0.166 37.0)",
         "tonalRamp": [
-          "oklch(15% 0.168 295.9)",
-          "oklch(25% 0.168 295.9)",
-          "oklch(35% 0.168 295.9)",
-          "oklch(47% 0.168 295.9)",
-          "oklch(59% 0.168 295.9)",
-          "oklch(71% 0.168 295.9)",
-          "oklch(83% 0.168 295.9)",
-          "oklch(95% 0.168 295.9)"
+          "oklch(15% 0.166 37.0)",
+          "oklch(25% 0.166 37.0)",
+          "oklch(35% 0.166 37.0)",
+          "oklch(47% 0.166 37.0)",
+          "oklch(59% 0.166 37.0)",
+          "oklch(71% 0.166 37.0)",
+          "oklch(83% 0.166 37.0)",
+          "oklch(95% 0.166 37.0)"
         ]
       },
-      "signal-violet-deep": {
+      "vermilion-deep": {
         "role": "primary",
-        "displayName": "Signal Violet Deep",
-        "canonical": "#6d48d8",
-        "oklch": "oklch(52.6% 0.208 289.0)",
+        "displayName": "Vermilion Deep",
+        "canonical": "#c24f2d",
+        "oklch": "oklch(57.3% 0.155 36.9)",
         "tonalRamp": [
-          "oklch(15% 0.200 289.0)",
-          "oklch(25% 0.200 289.0)",
-          "oklch(35% 0.200 289.0)",
-          "oklch(47% 0.200 289.0)",
-          "oklch(59% 0.200 289.0)",
-          "oklch(71% 0.200 289.0)",
-          "oklch(83% 0.200 289.0)",
-          "oklch(95% 0.200 289.0)"
+          "oklch(15% 0.155 36.9)",
+          "oklch(25% 0.155 36.9)",
+          "oklch(35% 0.155 36.9)",
+          "oklch(47% 0.155 36.9)",
+          "oklch(59% 0.155 36.9)",
+          "oklch(71% 0.155 36.9)",
+          "oklch(83% 0.155 36.9)",
+          "oklch(95% 0.155 36.9)"
         ]
       },
-      "signal-violet-soft": {
+      "vermilion-soft": {
         "role": "primary",
-        "displayName": "Signal Violet Soft",
-        "canonical": "#c9b8ff",
-        "oklch": "oklch(82.2% 0.100 295.1)",
+        "displayName": "Vermilion Soft",
+        "canonical": "#f08b6b",
+        "oklch": "oklch(73.8% 0.131 38.3)",
         "tonalRamp": [
-          "oklch(15% 0.100 295.1)",
-          "oklch(25% 0.100 295.1)",
-          "oklch(35% 0.100 295.1)",
-          "oklch(47% 0.100 295.1)",
-          "oklch(59% 0.100 295.1)",
-          "oklch(71% 0.100 295.1)",
-          "oklch(83% 0.100 295.1)",
-          "oklch(95% 0.100 295.1)"
+          "oklch(15% 0.131 38.3)",
+          "oklch(25% 0.131 38.3)",
+          "oklch(35% 0.131 38.3)",
+          "oklch(47% 0.131 38.3)",
+          "oklch(59% 0.131 38.3)",
+          "oklch(71% 0.131 38.3)",
+          "oklch(83% 0.131 38.3)",
+          "oklch(95% 0.131 38.3)"
         ]
       },
-      "telemetry-cyan": {
+      "verdigris": {
         "role": "secondary",
-        "displayName": "Telemetry Cyan",
-        "canonical": "#5cd3ea",
-        "oklch": "oklch(80.8% 0.110 212.4)",
+        "displayName": "Verdigris",
+        "canonical": "#8fb9b0",
+        "oklch": "oklch(75.3% 0.047 180.4)",
         "tonalRamp": [
-          "oklch(15% 0.110 212.4)",
-          "oklch(25% 0.110 212.4)",
-          "oklch(35% 0.110 212.4)",
-          "oklch(47% 0.110 212.4)",
-          "oklch(59% 0.110 212.4)",
-          "oklch(71% 0.110 212.4)",
-          "oklch(83% 0.110 212.4)",
-          "oklch(95% 0.110 212.4)"
+          "oklch(15% 0.047 180.4)",
+          "oklch(25% 0.047 180.4)",
+          "oklch(35% 0.047 180.4)",
+          "oklch(47% 0.047 180.4)",
+          "oklch(59% 0.047 180.4)",
+          "oklch(71% 0.047 180.4)",
+          "oklch(83% 0.047 180.4)",
+          "oklch(95% 0.047 180.4)"
         ]
       },
-      "readout": {
+      "reading-text": {
         "role": "neutral",
-        "displayName": "Readout",
-        "canonical": "#eeeefa",
-        "oklch": "oklch(95.3% 0.016 286.1)",
+        "displayName": "Reading Text",
+        "canonical": "#ece6d8",
+        "oklch": "oklch(92.6% 0.020 87.5)",
         "tonalRamp": [
-          "oklch(15% 0.016 286.1)",
-          "oklch(25% 0.016 286.1)",
-          "oklch(35% 0.016 286.1)",
-          "oklch(47% 0.016 286.1)",
-          "oklch(59% 0.016 286.1)",
-          "oklch(71% 0.016 286.1)",
-          "oklch(83% 0.016 286.1)",
-          "oklch(95% 0.016 286.1)"
+          "oklch(15% 0.020 87.5)",
+          "oklch(25% 0.020 87.5)",
+          "oklch(35% 0.020 87.5)",
+          "oklch(47% 0.020 87.5)",
+          "oklch(59% 0.020 87.5)",
+          "oklch(71% 0.020 87.5)",
+          "oklch(83% 0.020 87.5)",
+          "oklch(95% 0.020 87.5)"
         ]
       },
-      "readout-dim": {
+      "reading-dim": {
         "role": "neutral",
-        "displayName": "Readout Dim",
-        "canonical": "#a9aed0",
-        "oklch": "oklch(75.8% 0.049 278.6)",
+        "displayName": "Reading Dim",
+        "canonical": "#b7bcb4",
+        "oklch": "oklch(78.9% 0.012 133.4)",
         "tonalRamp": [
-          "oklch(15% 0.049 278.6)",
-          "oklch(25% 0.049 278.6)",
-          "oklch(35% 0.049 278.6)",
-          "oklch(47% 0.049 278.6)",
-          "oklch(59% 0.049 278.6)",
-          "oklch(71% 0.049 278.6)",
-          "oklch(83% 0.049 278.6)",
-          "oklch(95% 0.049 278.6)"
+          "oklch(15% 0.012 133.4)",
+          "oklch(25% 0.012 133.4)",
+          "oklch(35% 0.012 133.4)",
+          "oklch(47% 0.012 133.4)",
+          "oklch(59% 0.012 133.4)",
+          "oklch(71% 0.012 133.4)",
+          "oklch(83% 0.012 133.4)",
+          "oklch(95% 0.012 133.4)"
         ]
       },
-      "readout-faint": {
+      "reading-faint": {
         "role": "neutral",
-        "displayName": "Readout Faint",
-        "canonical": "#8a90b8",
-        "oklch": "oklch(66.3% 0.060 278.0)",
+        "displayName": "Reading Faint",
+        "canonical": "#8d9895",
+        "oklch": "oklch(67.0% 0.013 177.8)",
         "tonalRamp": [
-          "oklch(15% 0.060 278.0)",
-          "oklch(25% 0.060 278.0)",
-          "oklch(35% 0.060 278.0)",
-          "oklch(47% 0.060 278.0)",
-          "oklch(59% 0.060 278.0)",
-          "oklch(71% 0.060 278.0)",
-          "oklch(83% 0.060 278.0)",
-          "oklch(95% 0.060 278.0)"
+          "oklch(15% 0.013 177.8)",
+          "oklch(25% 0.013 177.8)",
+          "oklch(35% 0.013 177.8)",
+          "oklch(47% 0.013 177.8)",
+          "oklch(59% 0.013 177.8)",
+          "oklch(71% 0.013 177.8)",
+          "oklch(83% 0.013 177.8)",
+          "oklch(95% 0.013 177.8)"
+        ]
+      },
+      "rail-text": {
+        "role": "neutral",
+        "displayName": "Rail Text",
+        "canonical": "#b9c6c2",
+        "oklch": "oklch(81.5% 0.015 175.6)",
+        "tonalRamp": [
+          "oklch(15% 0.015 175.6)",
+          "oklch(25% 0.015 175.6)",
+          "oklch(35% 0.015 175.6)",
+          "oklch(47% 0.015 175.6)",
+          "oklch(59% 0.015 175.6)",
+          "oklch(71% 0.015 175.6)",
+          "oklch(83% 0.015 175.6)",
+          "oklch(95% 0.015 175.6)"
+        ]
+      },
+      "rail-faint": {
+        "role": "neutral",
+        "displayName": "Rail Faint",
+        "canonical": "#9fb0ac",
+        "oklch": "oklch(74.3% 0.020 180.1)",
+        "tonalRamp": [
+          "oklch(15% 0.020 180.1)",
+          "oklch(25% 0.020 180.1)",
+          "oklch(35% 0.020 180.1)",
+          "oklch(47% 0.020 180.1)",
+          "oklch(59% 0.020 180.1)",
+          "oklch(71% 0.020 180.1)",
+          "oklch(83% 0.020 180.1)",
+          "oklch(95% 0.020 180.1)"
         ]
       },
       "status-go": {
         "role": "tertiary",
         "displayName": "Status Go",
-        "canonical": "#45d69a",
-        "oklch": "oklch(78.4% 0.151 161.6)",
+        "canonical": "#86c39d",
+        "oklch": "oklch(76.5% 0.083 156.5)",
         "tonalRamp": [
-          "oklch(15% 0.151 161.6)",
-          "oklch(25% 0.151 161.6)",
-          "oklch(35% 0.151 161.6)",
-          "oklch(47% 0.151 161.6)",
-          "oklch(59% 0.151 161.6)",
-          "oklch(71% 0.151 161.6)",
-          "oklch(83% 0.151 161.6)",
-          "oklch(95% 0.151 161.6)"
+          "oklch(15% 0.083 156.5)",
+          "oklch(25% 0.083 156.5)",
+          "oklch(35% 0.083 156.5)",
+          "oklch(47% 0.083 156.5)",
+          "oklch(59% 0.083 156.5)",
+          "oklch(71% 0.083 156.5)",
+          "oklch(83% 0.083 156.5)",
+          "oklch(95% 0.083 156.5)"
         ]
       },
       "status-hold": {
         "role": "tertiary",
         "displayName": "Status Hold",
-        "canonical": "#ecc15a",
-        "oklch": "oklch(82.9% 0.130 86.5)",
+        "canonical": "#e2b65c",
+        "oklch": "oklch(79.8% 0.120 83.4)",
         "tonalRamp": [
-          "oklch(15% 0.130 86.5)",
-          "oklch(25% 0.130 86.5)",
-          "oklch(35% 0.130 86.5)",
-          "oklch(47% 0.130 86.5)",
-          "oklch(59% 0.130 86.5)",
-          "oklch(71% 0.130 86.5)",
-          "oklch(83% 0.130 86.5)",
-          "oklch(95% 0.130 86.5)"
+          "oklch(15% 0.120 83.4)",
+          "oklch(25% 0.120 83.4)",
+          "oklch(35% 0.120 83.4)",
+          "oklch(47% 0.120 83.4)",
+          "oklch(59% 0.120 83.4)",
+          "oklch(71% 0.120 83.4)",
+          "oklch(83% 0.120 83.4)",
+          "oklch(95% 0.120 83.4)"
         ]
       },
       "status-fault": {
         "role": "tertiary",
         "displayName": "Status Fault",
-        "canonical": "#ec6f86",
-        "oklch": "oklch(69.6% 0.155 10.5)",
+        "canonical": "#f07d7d",
+        "oklch": "oklch(71.9% 0.142 21.2)",
         "tonalRamp": [
-          "oklch(15% 0.155 10.5)",
-          "oklch(25% 0.155 10.5)",
-          "oklch(35% 0.155 10.5)",
-          "oklch(47% 0.155 10.5)",
-          "oklch(59% 0.155 10.5)",
-          "oklch(71% 0.155 10.5)",
-          "oklch(83% 0.155 10.5)",
-          "oklch(95% 0.155 10.5)"
+          "oklch(15% 0.142 21.2)",
+          "oklch(25% 0.142 21.2)",
+          "oklch(35% 0.142 21.2)",
+          "oklch(47% 0.142 21.2)",
+          "oklch(59% 0.142 21.2)",
+          "oklch(71% 0.142 21.2)",
+          "oklch(83% 0.142 21.2)",
+          "oklch(95% 0.142 21.2)"
         ]
       }
     },
     "typographyMeta": {
-      "display": {
-        "displayName": "Display",
-        "purpose": "Command-center greeting only."
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "One per screen; Home says what EleSync knows."
       },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Page intros and active-project title."
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Page intros."
       },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Card and section headings."
+      "label-title": {
+        "displayName": "Label Title",
+        "purpose": "Name on the lead vitrine label and inspector header."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Panel headings, memory titles, label names."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Working copy, controls, nav."
+        "purpose": "Copy, about 64ch."
       },
-      "label": {
-        "displayName": "Eyebrow",
-        "purpose": "Cyan mono uppercase section eyebrows."
+      "small": {
+        "displayName": "Small",
+        "purpose": "Meta, hints, tags."
       },
-      "numeral": {
-        "displayName": "Numeral",
-        "purpose": "Counts and metrics, read like gauges."
+      "count": {
+        "displayName": "Count",
+        "purpose": "Tabular counts only."
       }
     },
     "shadows": [
       {
-        "name": "glow",
-        "value": "0 0 0 1px rgba(160,124,240,0.35)",
-        "purpose": "Violet ring for hover/selection."
+        "name": "label-hang",
+        "value": "0 1px 0 rgb(0 0 0 / .35)",
+        "purpose": "Object labels hanging in a case."
       },
       {
-        "name": "glow-cyan",
-        "value": "0 0 0 1px rgba(92,211,234,0.3)",
-        "purpose": "Cyan ring for hover on live/navigational items."
+        "name": "label-lift",
+        "value": "0 1px 0 rgb(0 0 0 / .35), 0 8px 18px rgb(0 0 0 / .3)",
+        "purpose": "Recently saved label on hover."
       },
       {
         "name": "overlay",
-        "value": "0 8px 32px rgba(0,0,0,0.5)",
-        "purpose": "Dialogs only."
-      },
-      {
-        "name": "ambient",
-        "value": "0 2px 16px rgba(3,4,18,0.45)",
-        "purpose": "Toasts; legacy resting card shadow being retired."
+        "value": "0 1px 0 rgb(0 0 0 / .3), 0 12px 32px rgb(2 8 9 / .5)",
+        "purpose": "Dialogs, command menu, toasts, sign-in card."
       }
     ],
     "motion": [
       {
-        "name": "transition",
-        "value": "0.15s ease",
-        "purpose": "Default state transition (--transition)."
+        "name": "ease-out",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "All state transitions (180ms) and the label hang (520ms)."
       },
       {
-        "name": "press",
-        "value": "120ms ease-out",
-        "purpose": "Button lift/press transform."
-      },
-      {
-        "name": "toast-in",
-        "value": "0.3s ease",
-        "purpose": "Toast fade-and-rise entrance."
-      },
-      {
-        "name": "elephant-float",
-        "value": "4.8s ease-in-out infinite",
-        "purpose": "Active-project hero elephant only; off under prefers-reduced-motion."
+        "name": "label-hang",
+        "value": "translateY(-8px) to 0, 520ms, 40ms stagger",
+        "purpose": "Home labels hang in reading order on arrival; transform only."
       }
     ],
     "breakpoints": [
-      {
-        "name": "phone-sm",
-        "value": "480px"
-      },
       {
         "name": "phone",
         "value": "700px"
       },
       {
-        "name": "tablet",
-        "value": "900px"
-      },
-      {
-        "name": "console-compact",
+        "name": "stack-gallery",
         "value": "1050px"
       },
       {
-        "name": "console-max",
+        "name": "two-column",
         "value": "1180px"
       }
     ]
   },
   "components": [
     {
-      "name": "Default Button",
-      "kind": "button",
-      "refersTo": "button",
-      "description": "Hairline neutral action; violet on hover.",
-      "html": "<button class=\"ds-btn\">Export vault</button>",
-      "css": ".ds-btn{font:500 13px Geist,system-ui,sans-serif;padding:8px 16px;border-radius:6px;border:1px solid var(--border,#252b52);background:var(--surface,#0b0e22);color:var(--text,#eeeefa);cursor:pointer;transition:border-color .15s ease,color .15s ease,box-shadow .15s ease}.ds-btn:hover{border-color:var(--accent,#a07cf0);color:var(--accent,#a07cf0);box-shadow:0 0 0 1px rgba(160,124,240,.35)}.ds-btn:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}"
-    },
-    {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one lit action per view.",
+      "description": "The one action on a screen.",
       "html": "<button class=\"ds-btn-primary\">New project</button>",
-      "css": ".ds-btn-primary{font:500 13px Geist,system-ui,sans-serif;padding:8px 16px;border-radius:6px;border:1px solid transparent;background:linear-gradient(135deg,var(--accent,#a07cf0),var(--accent-strong,#6d48d8));color:var(--text,#eeeefa);cursor:pointer;box-shadow:0 0 14px rgba(160,124,240,.3);transition:box-shadow .15s ease,transform 120ms ease-out}.ds-btn-primary:hover{box-shadow:0 0 24px rgba(160,124,240,.5);transform:translateY(-1px)}.ds-btn-primary:active{transform:none}.ds-btn-primary:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}"
+      "css": ".ds-btn-primary{background:#e2643f;color:#1b1a17;border:1px solid #e2643f;border-radius:4px;padding:8px 16px;font:600 13px Geist,system-ui,sans-serif;cursor:pointer;transition:background .18s}.ds-btn-primary:hover{background:#f08b6b;border-color:#f08b6b}.ds-btn-primary:focus-visible{outline:2px solid #e2643f;outline-offset:2px}.ds-btn-primary:active{transform:translateY(1px)}"
     },
     {
-      "name": "Danger Button",
+      "name": "Default Button",
       "kind": "button",
-      "refersTo": "button-danger",
-      "description": "Destructive action; fault-red outline.",
-      "html": "<button class=\"ds-btn-danger\">Forget memory</button>",
-      "css": ".ds-btn-danger{font:500 13px Geist,system-ui,sans-serif;padding:8px 16px;border-radius:6px;border:1px solid var(--danger,#ec6f86);background:var(--surface,#0b0e22);color:var(--danger,#ec6f86);cursor:pointer;transition:background-color .15s ease}.ds-btn-danger:hover{background:rgba(236,111,134,.1)}.ds-btn-danger:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}"
+      "refersTo": "button",
+      "description": "Secondary actions.",
+      "html": "<button class=\"ds-btn\">Import</button>",
+      "css": ".ds-btn{background:#172326;color:#ece6d8;border:1px solid #34494e;border-radius:4px;padding:8px 16px;font:500 13px Geist,system-ui,sans-serif;cursor:pointer}.ds-btn:hover{background:#1f2e31;border-color:#8d9895}.ds-btn:focus-visible{outline:2px solid #e2643f;outline-offset:2px}"
     },
     {
-      "name": "Field",
+      "name": "Object Label",
+      "kind": "custom",
+      "refersTo": "object-label",
+      "description": "Signature: what it is, who lent it, when.",
+      "html": "<div class=\"ds-label\"><span class=\"ds-label-k\">Recently saved</span><strong>The bakery logo uses a wheat-ear mark</strong><small>Claude · 21m ago</small><em>New</em></div>",
+      "css": ".ds-label{position:relative;display:grid;gap:2px;max-width:340px;padding:9px 52px 10px 12px;background:#ece6d8;color:#1b1a17;border-radius:2px;box-shadow:0 1px 0 rgb(0 0 0/.35);font-family:Geist,system-ui,sans-serif}.ds-label-k,.ds-label small{color:#5b5850;font-size:12px}.ds-label strong{font-size:13px;font-weight:600}.ds-label em{position:absolute;top:9px;right:10px;padding:1px 6px;border-radius:2px;background:#c24f2d;color:#fff8f0;font:600 11px/1.5 Geist,sans-serif;font-style:normal}"
+    },
+    {
+      "name": "Vitrine",
+      "kind": "card",
+      "refersTo": "case",
+      "description": "A project case: label at the foot, count as its figure, a proportional collection bar.",
+      "html": "<div class=\"ds-vit\"><b>12<small>items</small></b><div class=\"ds-vit-l\"><strong>Kyoto trip</strong><small>October travel plans</small></div><i style=\"--s:.6\"></i></div>",
+      "css": ".ds-vit{display:grid;grid-template-columns:1fr auto;gap:8px;width:260px;min-height:112px;align-content:end;padding:12px;border:1px solid #22333a;border-radius:6px;background:linear-gradient(180deg,rgb(236 230 216/.055),transparent 46%),#111b1d;font-family:Geist,system-ui,sans-serif}.ds-vit b{grid-column:2;grid-row:1;color:#ece6d8;font:600 20px/1 \"Geist Mono\",monospace;text-align:right}.ds-vit b small{display:block;color:#8d9895;font:400 12px Geist,sans-serif}.ds-vit-l{grid-column:1/-1;justify-self:start;padding:7px 9px 8px;background:#ece6d8;color:#1b1a17;border-radius:2px;display:grid}.ds-vit-l strong{font-size:13px}.ds-vit-l small{color:#5b5850;font-size:12px}.ds-vit i{grid-column:1/-1;height:2px;background:linear-gradient(#8fb9b0,#8fb9b0) no-repeat #22333a;background-size:calc(var(--s)*100%) 100%}"
+    },
+    {
+      "name": "Kind Tag",
+      "kind": "chip",
+      "refersTo": "kind-tag",
+      "description": "The kind of a memory.",
+      "html": "<span class=\"ds-kind\">Preference</span> <span class=\"ds-tag\">Gemini</span>",
+      "css": ".ds-kind{display:inline-block;padding:2px 7px;border-radius:2px;background:#ece6d8;color:#1b1a17;font:600 12px Geist,sans-serif}.ds-tag{display:inline-block;padding:2px 7px;border:1px solid #34494e;border-radius:2px;color:#b7bcb4;font:500 12px Geist,sans-serif}"
+    },
+    {
+      "name": "Search Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Raised-hull text field; violet border on focus.",
-      "html": "<label class=\"ds-field\"><span>Project name</span><input placeholder=\"e.g. Thesis research\"></label>",
-      "css": ".ds-field{display:grid;gap:6px;font-family:Geist,system-ui,sans-serif}.ds-field span{font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text2,#a9aed0)}.ds-field input{background:var(--surface2,#121633);border:1px solid var(--border,#252b52);border-radius:6px;padding:9px 12px;color:var(--text,#eeeefa);font:13px Geist,system-ui,sans-serif;outline:none;transition:border-color .15s ease}.ds-field input::placeholder{color:var(--text3,#8a90b8)}.ds-field input:focus{border-color:var(--accent,#a07cf0)}.ds-field input:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}"
+      "description": "Text fields and selects.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search your memory space…\">",
+      "css": ".ds-input{width:280px;padding:9px 12px;background:#0b1314;color:#ece6d8;border:1px solid #34494e;border-radius:4px;font:13px Geist,sans-serif}.ds-input::placeholder{color:#8d9895}.ds-input:focus{outline:none;border-color:#e2643f}"
     },
     {
-      "name": "Sidebar Nav",
+      "name": "Rail Nav",
       "kind": "nav",
       "refersTo": "nav-item",
-      "description": "Desktop sidebar items; violet-tinted active state.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\"><svg viewBox=\"0 0 256 256\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M104 40H56a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16Zm96 0h-48a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16Zm-96 96H56a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16v-48a16 16 0 0 0-16-16Zm96 0h-48a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16v-48a16 16 0 0 0-16-16Z\"/></svg>Home</a><a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 256 256\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M216 72h-84.7l-27.3-27.3A15.9 15.9 0 0 0 92.7 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V88a16 16 0 0 0-16-16Z\"/></svg>Projects</a></nav>",
-      "css": ".ds-nav{display:grid;gap:2px;width:188px;padding:8px 6px;background:var(--surface,#0b0e22);font-family:Geist,system-ui,sans-serif}.ds-nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:6px;color:var(--text2,#a9aed0);font-size:13px;font-weight:500;text-decoration:none;transition:background-color .15s ease,color .15s ease}.ds-nav-item:hover{background:var(--surface2,#121633);color:var(--text,#eeeefa)}.ds-nav-item.is-active{background:rgba(160,124,240,.13);color:var(--accent,#a07cf0)}.ds-nav-item:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}"
-    },
-    {
-      "name": "Status Chip",
-      "kind": "chip",
-      "refersTo": "status-chip",
-      "description": "Lamp-coloured mission status.",
-      "html": "<span class=\"ds-chip ds-chip-go\">Active</span> <span class=\"ds-chip ds-chip-hold\">Paused</span> <span class=\"ds-chip\">Archived</span>",
-      "css": ".ds-chip{display:inline-block;padding:2px 7px;border-radius:10px;font:600 12px Geist,system-ui,sans-serif;letter-spacing:.3px;text-transform:uppercase;background:var(--surface3,#1b2046);color:var(--text3,#8a90b8)}.ds-chip-go{color:var(--success,#45d69a);background:rgba(69,214,154,.1)}.ds-chip-hold{color:var(--warn,#ecc15a);background:rgba(236,193,90,.1)}"
-    },
-    {
-      "name": "Card",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "Flat hull panel; violet ring on hover.",
-      "html": "<article class=\"ds-card\"><p class=\"ds-eyebrow\">YOUR KNOWLEDGE</p><h3>Saved memories</h3><strong>1,284</strong></article>",
-      "css": ".ds-card{background:var(--surface,#0b0e22);border:1px solid var(--border,#252b52);border-radius:10px;padding:18px;color:var(--text,#eeeefa);font-family:Geist,system-ui,sans-serif;transition:border-color .2s ease,box-shadow .2s ease}.ds-card:hover{border-color:var(--accent,#a07cf0);box-shadow:0 0 0 1px rgba(160,124,240,.35)}.ds-eyebrow{margin:0 0 6px;color:var(--accent2,#5cd3ea);font:700 12px 'Geist Mono',ui-monospace,monospace;letter-spacing:1.45px}.ds-card h3{margin:0 0 10px;font-size:14px;font-weight:600}.ds-card strong{font:700 28px 'Geist Mono',ui-monospace,monospace;color:var(--accent,#a07cf0)}"
-    },
-    {
-      "name": "Project Row",
-      "kind": "custom",
-      "refersTo": "project-row",
-      "description": "Clickable project with gradient initial mark and mono count.",
-      "html": "<button class=\"ds-project\"><span class=\"ds-project-mark\">T</span><span class=\"ds-project-copy\"><strong>Thesis research</strong><small>Claude · ChatGPT</small></span><span class=\"ds-project-count\">212<small>memories</small></span></button>",
-      "css": ".ds-project{display:flex;align-items:center;gap:10px;width:320px;padding:10px;border:1px solid var(--border,#252b52);border-radius:6px;background:var(--surface2,#121633);color:var(--text,#eeeefa);text-align:left;cursor:pointer;font-family:Geist,system-ui,sans-serif;transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}.ds-project:hover{border-color:var(--accent2,#5cd3ea);box-shadow:0 0 0 1px rgba(92,211,234,.3);transform:translateX(2px)}.ds-project:focus-visible{outline:2px solid var(--accent2,#5cd3ea);outline-offset:3px}.ds-project-mark{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--accent,#a07cf0),var(--accent2,#5cd3ea));font-weight:700}.ds-project-copy{flex:1;display:grid;gap:3px;min-width:0}.ds-project-copy small{color:var(--text3,#8a90b8);font-size:12px}.ds-project-count{color:var(--accent2,#5cd3ea);font:700 14px 'Geist Mono',ui-monospace,monospace;text-align:right}.ds-project-count small{display:block;font:12px Geist,system-ui,sans-serif;color:var(--text3,#8a90b8)}"
+      "description": "Petrol rail; current item marked in vermilion.",
+      "html": "<nav class=\"ds-rail\"><a>Home</a><a class=\"on\">Memories</a><a>Projects</a></nav>",
+      "css": ".ds-rail{display:grid;gap:2px;width:180px;padding:8px;background:#0e2628;border-right:1px solid #1b3a3d;font:500 13px Geist,sans-serif}.ds-rail a{padding:9px 12px;border-radius:4px;color:#b9c6c2;cursor:pointer}.ds-rail a:hover{background:rgb(236 230 216/.06);color:#ece6d8}.ds-rail a.on{background:rgb(236 230 216/.08);color:#ece6d8;box-shadow:inset 2px 0 0 #e2643f}"
     }
   ],
   "narrative": {
-    "northStar": "The Mission Console",
-    "overview": "EleSync is the console the user runs their AI crew from. Every assistant (ChatGPT, Claude, Gemini, Grok and the rest) is a station reporting in, every project is a mission with its own boundary, and the dashboard is where the operator sees, at a glance, what is live, what is waiting, and what crossed a line. The room is dark on purpose. Deep indigo hulls recede so that the only things that light up are things worth reading: a status, an active project, a focused control, the elephant.\n\nThe console is **precise and quiet**. Density is real (12–14px working type, compact rows, mono numerals for counts), but nothing shouts. Borders are hairlines, corners are small, and surfaces sit flat as tonal layers. Light is a signal, not a decoration: violet means \"this is yours / this is selected\", cyan means \"this is live / this is telemetry\", and the green, amber and red status colours mean exactly what they say. The one place the console is allowed to perform is the active-project hero, where the elephant floats in its cyan-violet glow. It is the station's insignia, not wallpaper.\n\nThe UI is dark-only and treats the phone as a full console, not a port: the same mission state, compressed into a bottom tab bar and single-column panels, with real safe-area handling.",
+    "northStar": "The Gallery After Hours",
+    "overview": "EleSync keeps the things your assistants have learned about you, so the dashboard treats that memory as a collection you curate. The room is a museum gallery after closing: petrol-painted walls, cases lit faintly from their top edge, and on everything that matters, a small bone-white object label saying what it is, who lent it and when. Projects are the vitrines. Memories are the objects. Assistants are the lenders.\n\nThe room stays quiet so the labels can speak. There is one vermilion mark for the action, the selection and the thing that needs you. Everything else is tonal petrol and bone, ruled at one device pixel. The world lends type, palette, density and one signature move (the object label). Navigation, controls and layout stay the standard ones a dashboard user already knows.\n\nRejected on purpose: cute or cartoonish touches, and the generic SaaS dashboard (white or grey cards, a blue button, hero metrics).",
     "keyCharacteristics": [
-      "Dark-only indigo hull (`void` → `hull` → `hull-raised` → `hull-high`) with hairline `seam` borders.",
-      "One accent (`signal-violet`) for ownership and selection; `telemetry-cyan` reserved for live state, info, focus rings and data.",
-      "Geist for reading, Geist Mono for eyebrow labels and counts. Both are self-hosted and work offline.",
-      "Flat tonal layering at rest; glow appears only as a response to state.",
-      "Small radii (6 / 10 / 16px), compact padding, mission-status chips in uppercase.",
-      "Phosphor line icons (SVG sprite, `currentColor`) everywhere. No emoji glyphs.",
-      "Phone layout: fixed bottom tab bar at ≤700px with `env(safe-area-inset-*)` padding."
+      "Petrol rail and near-black petrol room; cases one tonal step up, lit from the top edge.",
+      "The bone object label as the recurring signature: project names, recently saved memories, kinds of memory, the inspector header, the sign-in title.",
+      "One vermilion accent with jobs: the primary action, the current tab, \"New since your last visit\", \"under review\".",
+      "Geist for everything, Geist Mono with tabular figures only for counts.",
+      "Square-ish corners (2px labels, 4px controls, 6px cases). Nothing is a pill."
     ],
     "rules": [
       {
-        "name": "The Two Lights Rule",
-        "body": "Violet means *yours / selected*; cyan means *live / telemetry / focus*. Never swap them, and never introduce a third accent hue for decoration.",
+        "name": "The One Mark Rule",
+        "body": "Vermilion appears only where something is the action, the current place, or needs you. If two vermilion things compete on one screen, one of them is wrong.",
         "section": "colors"
       },
       {
-        "name": "The Lamp Rule",
-        "body": "Green, amber and red are status lamps and only ever report state. A green button that isn't confirming success is a lie.",
+        "name": "The Three Inks Rule",
+        "body": "A label uses Label Ink, Label Mid and, at most, the vermilion mark. No other colours on bone.",
         "section": "colors"
       },
       {
-        "name": "The Token-Only Rule",
-        "body": "Colour comes from the `:root` custom properties. For a tint, use the channel tokens (`--accent-rgb`, `--accent2-rgb`, `--success-rgb`, `--warn-rgb`, `--danger-rgb`, `--bg-rgb`, `--surface-rgb`) as `rgb(var(--accent-rgb) / .16)`, never a literal `rgba()`. The old neon literals (`rgba(192,77,255,…)`, `rgba(40,231,255,…)`) are retired.",
-        "section": "colors"
-      },
-      {
-        "name": "The 12px Floor Rule",
-        "body": "No visible text below 12px, including badges, metadata and tab-bar labels.",
+        "name": "The No Eyebrow Rule",
+        "body": "No tracked capitals and no kicker above a heading. Strings the code sends in capitals (\"ACTIVE PROJECT\") are set in sentence case by the theme.",
         "section": "typography"
       },
       {
-        "name": "The Instrument Rule",
-        "body": "Numbers that the user compares (counts, totals, metrics) are set in Geist Mono so they read like gauges, not prose.",
+        "name": "The Mono For Numbers Rule",
+        "body": "Geist Mono is for counts and dates only, never for sentences or labels.",
         "section": "typography"
       },
       {
-        "name": "The Phone Is a Console Rule",
-        "body": "Every surface must be fully operable at 393px wide inside the bottom-tab layout, with safe-area insets respected. A desktop-only control is a bug.",
+        "name": "The Collection First Rule",
+        "body": "On Home, projects and what they hold come before activity, setup or stats.",
         "section": "layout"
       },
       {
-        "name": "The Glow-Is-State Rule",
-        "body": "A glow, ring or lift must answer \"what changed?\" (hovered, focused, selected, live). If nothing changed, the surface is flat.",
-        "section": "elevation"
+        "name": "The Sideways Row Rule",
+        "body": "On phones, rows of chips, filters, tabs and toolbar buttons scroll sideways; they never wrap or squeeze. This applies in both themes.",
+        "section": "layout"
       },
       {
-        "name": "The One Bloom Rule",
-        "body": "Only the active-project hero gets gradient light and the animated elephant. Every other card is a flat hull.",
+        "name": "The No Glow Rule",
+        "body": "No glass, no backdrop blur, no coloured halos, no starfield. The graph hangs on a plain wall.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** pull every colour, radius and font from the `:root` custom properties in `elesync/static/dashboard.css`, and mirror any token change into `login.css`, which redeclares the palette.",
-      "**Do** keep violet for selection and ownership and cyan for live state, info and focus (The Two Lights Rule).",
-      "**Do** keep surfaces flat at rest and add glow only for hover, focus, selection or live state (The Glow-Is-State Rule).",
-      "**Do** set compared numbers in Geist Mono and eyebrows in Geist Mono 12px uppercase cyan.",
-      "**Do** gate hover effects behind `(hover:hover) and (pointer:fine)` and honour `prefers-reduced-motion`.",
-      "**Do** use Phosphor icons from the inline SVG sprite (`<svg class=\"ph\"><use href=\"#ph-NAME\"/></svg>`), inheriting `currentColor`.",
-      "**Do** use the z-index scale tokens (`--z-raised` … `--z-toast`), never bare numbers.",
-      "**Do** design every surface for the ≤700px bottom-tab layout with safe-area insets and 44px touch targets."
+      "**Do** put a bone object label on anything the user curates: projects, saved memories, the inspector.",
+      "**Do** keep vermilion to the action, the current place and \"needs you\".",
+      "**Do** use Geist Mono with tabular figures for every count.",
+      "**Do** keep rules at one device pixel and corners at 2, 4 or 6px.",
+      "**Do** keep assistant colours as small marks."
     ],
     "donts": [
-      "**Don't** add a light theme or light surfaces; EleSync is dark-only.",
-      "**Don't** use emoji or Unicode glyphs as icons.",
-      "**Don't** write literal `rgba()` tints of palette colours; use `rgb(var(--accent-rgb) / α)` and the other channel tokens.",
-      "**Don't** give ordinary cards gradient fills, resting shadows or the elephant. The bloom belongs to the active-project hero only (The One Bloom Rule).",
-      "**Don't** use status green, amber or red for anything but status.",
-      "**Don't** set visible text below 12px.",
-      "**Don't** fill buttons or surfaces with an assistant's brand colour; brand colours are rules, dots and tags only.",
-      "**Don't** use the elephant artwork in any form other than the supplied official asset (`elesync-main-logo.webp` / `assets/elesync-official-logo.png`). The one approved exception is the Cosmic theme's gold copy (`elesync-main-logo-cosmic.webp/.png`, `elesync-favicon-cosmic.png`), generated from the official asset by `scripts/build_cosmic_icons.py`. Regenerate it with that script, never edit it by hand, and never recolour the elephant with a CSS hue filter."
+      "**Don't** add glass, glow, gradients beyond the case top light, or a starfield.",
+      "**Don't** use tracked capitals, eyebrow labels or a serif.",
+      "**Don't** use pills or coloured side borders on cards.",
+      "**Don't** add cute illustration or mascot behaviour to the elephant; it stands still in its case.",
+      "**Don't** turn Home into a hero-metric dashboard; the collection leads."
     ]
   }
 }

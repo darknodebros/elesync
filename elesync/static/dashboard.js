@@ -293,18 +293,47 @@ async function loadBackupStatus() {
   } catch (_) { el.textContent = ''; }
 }
 
+const RECENT_SEEN_KEY = 'elesync-recent-opened';
+const LAST_VISIT_KEY = 'elesync-last-visit';
+const previousVisit = (() => {
+  try {
+    const before = Number(localStorage.getItem(LAST_VISIT_KEY)) || 0;
+    localStorage.setItem(LAST_VISIT_KEY, String(Date.now()));
+    return before;
+  } catch (_) { return 0; }
+})();
+function openedRecentIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(RECENT_SEEN_KEY) || '[]')); } catch (_) { return new Set(); }
+}
+function markRecentOpened(id) {
+  try {
+    const ids = [...openedRecentIds(), id].slice(-200);
+    localStorage.setItem(RECENT_SEEN_KEY, JSON.stringify(ids));
+  } catch (_) { /* private mode: the mark simply clears on reload */ }
+}
+function isNewAcquisition(item, opened) {
+  const created = Date.parse(item.created_at || '');
+  return Boolean(previousVisit) && created > previousVisit && !opened.has(item.id);
+}
+
 async function renderRecentMemories(el) {
   const empty = '<div class="empty-state compact"><div class="empty-icon">' + icon('pulse') + '</div><div class="empty-text">No AI activity yet.</div><div class="empty-sub">Saves and recalls by connected assistants appear here.</div></div>';
   try {
     const data = await api('/api/memories?limit=4&summary=1');
     const items = (data.items || []).filter(it => it && it.id);
     if (!items.length) { el.innerHTML = empty; return; }
+    const opened = openedRecentIds();
     el.innerHTML = '<div class="recent-label">Recently saved</div>' + items.map(it => {
       const title = it.type === 'conversation' ? conversationTitle(it.content, it.source) : memoryTitle(it.content, it.source);
       const ago = timeAgo(it.created_at);
-      return `<button type="button" class="recent-row" data-recent-memory="${_gEsc(it.id)}"><span class="recent-title">${_gEsc(title)}</span><span class="recent-meta">${_gEsc(sourceLabel(it.source))}${ago ? ' · ' + _gEsc(ago) + ' ago' : ''}</span></button>`;
+      const fresh = isNewAcquisition(it, opened);
+      return `<button type="button" class="recent-row${fresh ? ' is-new' : ''}" data-recent-memory="${_gEsc(it.id)}"${fresh ? ' aria-description="New since your last visit"' : ''}><span class="recent-title">${_gEsc(title)}</span><span class="recent-meta">${_gEsc(sourceLabel(it.source))}${ago ? ' · ' + _gEsc(ago) + ' ago' : ''}</span></button>`;
     }).join('') + '<div class="empty-sub recent-note">Assistant saves and recalls will appear here once one is connected.</div>';
-    el.querySelectorAll('[data-recent-memory]').forEach(row => row.addEventListener('click', () => openDetail(row.dataset.recentMemory)));
+    el.querySelectorAll('[data-recent-memory]').forEach(row => row.addEventListener('click', () => {
+      markRecentOpened(row.dataset.recentMemory);
+      row.classList.remove('is-new');
+      openDetail(row.dataset.recentMemory);
+    }));
   } catch (_) {
     el.innerHTML = empty;
   }
@@ -317,7 +346,10 @@ function renderWorkspaceIdentity() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const label = name ? `${greeting}, ${name}` : greeting;
-  if (heading) heading.textContent = label;
+  // The page title says what Home is about; the greeting rides in the line under it.
+  const greetingLine = document.getElementById('workspace-greeting');
+  if (greetingLine) greetingLine.textContent = label + '.';
+  else if (heading) heading.textContent = label;
   if (companionHeading) companionHeading.textContent = label;
 }
 
@@ -347,7 +379,8 @@ function renderActiveProject(projects) {
   const description = _gEsc(project.description || 'Shared context for this project.');
   const status = _gEsc(project.status || 'active');
   if (card) {
-    card.innerHTML = `<div class="active-project-content"><div class="active-project-title"><span class="workspace-project-mark">${icon('folder-simple')}</span><div><span class="dashboard-label">ACTIVE PROJECT</span><h2>${name}</h2></div><span class="project-status status-${status}">● ${status}</span></div><p>${description}</p><p class="active-project-meta">${project.memory_count || 0} ${project.memory_count === 1 ? 'item' : 'items'} in this project</p><div class="active-project-actions"><button class="btn btn-primary" data-project-write="${id}">${icon('plus')}New memory</button><button class="btn" data-project-import="${id}">${icon('upload-simple')}Import</button><button class="btn" data-project-connect="${id}">${icon('plugs-connected')}Connect an AI</button></div></div>`;
+    const share = projectShare(project, projects);
+    card.innerHTML = `<div class="active-project-content"><div class="active-project-title"><span class="workspace-project-mark">${icon('folder-simple')}</span><div><span class="dashboard-label">ACTIVE PROJECT</span><h2>${name}</h2></div><span class="project-status status-${status}">● ${status}</span></div><p>${description}</p><p class="active-project-meta">${project.memory_count || 0} ${project.memory_count === 1 ? 'item' : 'items'} in this project</p><span class="vitrine-bar" style="--share:${share}" aria-hidden="true"></span><div class="active-project-actions"><button class="btn btn-primary" data-project-write="${id}">${icon('plus')}New memory</button><button class="btn" data-project-import="${id}">${icon('upload-simple')}Import</button><button class="btn" data-project-connect="${id}">${icon('plugs-connected')}Connect an AI</button></div></div>`;
     card.querySelector('[data-project-write]').addEventListener('click', () => { localStorage.setItem('elesync-active-project', project.id); go('add'); });
     card.querySelector('[data-project-import]').addEventListener('click', () => { localStorage.setItem('elesync-active-project', project.id); go('import'); });
     card.querySelector('[data-project-connect]').addEventListener('click', () => { localStorage.setItem('elesync-active-project', project.id); go('connect'); });
@@ -399,6 +432,12 @@ async function loadOverviewCollaborators(projectId) {
   }
 }
 
+/* A project's size relative to the largest one, 0..1: the vitrine bars are drawn to this exact proportion. */
+function projectShare(project, projects) {
+  const max = Math.max(1, ...projects.map(p => p.memory_count || 0));
+  return ((project.memory_count || 0) / max).toFixed(3);
+}
+
 function renderWorkspaceProjects(projects) {
   const el = document.getElementById('workspace-projects');
   const heading = document.getElementById('workspace-projects-heading');
@@ -410,7 +449,7 @@ function renderWorkspaceProjects(projects) {
   if (heading) heading.style.display = others.length ? '' : 'none';
   el.style.display = others.length ? '' : 'none';
   if (!others.length) { el.innerHTML = ''; return; }
-  el.innerHTML = others.slice(0, 4).map(p => `<button class="workspace-project" data-workspace-project="${_gEsc(p.id)}"><span class="workspace-project-mark">${_gEsc((p.name || 'P').slice(0, 1).toUpperCase())}</span><span class="workspace-project-copy"><strong>${_gEsc(p.name)} <span class="project-status status-${_gEsc(p.status || 'active')}">${_gEsc(p.status || 'active')}</span></strong><small>${_gEsc(p.description || 'Shared AI knowledge base')}</small></span><span class="workspace-project-count">${p.memory_count || 0}<small>items</small></span></button>`).join('');
+  el.innerHTML = others.slice(0, 4).map(p => `<button class="workspace-project" data-workspace-project="${_gEsc(p.id)}"><span class="workspace-project-mark">${_gEsc((p.name || 'P').slice(0, 1).toUpperCase())}</span><span class="workspace-project-copy"><strong>${_gEsc(p.name)} <span class="project-status status-${_gEsc(p.status || 'active')}">${_gEsc(p.status || 'active')}</span></strong><small>${_gEsc(p.description || 'Shared AI knowledge base')}</small></span><span class="workspace-project-count">${p.memory_count || 0}<small>items</small></span><span class="vitrine-bar" style="--share:${projectShare(p, projects)}" aria-hidden="true"></span></button>`).join('');
   el.querySelectorAll('[data-workspace-project]').forEach(node => node.addEventListener('click', () => { localStorage.setItem('elesync-active-project', node.dataset.workspaceProject); go('projects'); openProject(node.dataset.workspaceProject); }));
 }
 

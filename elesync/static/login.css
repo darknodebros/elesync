@@ -48,20 +48,25 @@
     color: var(--danger); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; margin-top: 14px;
   }
 
-  /* Default theme (dashboard-theme.js sets it from the dashboard choice): the warm graphite palette,
-     flat card, serif heading and brass button of dashboard-theme-cosmic.css. */
+  /* Default theme (dashboard-theme.js sets it from the dashboard choice): the Gallery look of
+     dashboard-theme-cosmic.css. A petrol room, a case lit from its top edge, the name on a bone label,
+     and the vermilion primary action. */
   html[data-theme="cosmic"] {
-    --bg: #100f0d; --surface: #161512; --surface2: #1c1a17; --border: #2c2a25;
-    --accent: #c8a35e; --accent-strong: #a9853f; --accent2: #c8a35e;
-    --text: #ede7db; --text2: #b5ad9e; --danger: #d97b70;
+    --bg: #0b1314; --surface: #111b1d; --surface2: #0b1314; --border: #34494e;
+    --accent: #e2643f; --accent-strong: #e2643f; --accent2: #e2643f;
+    --text: #ece6d8; --text2: #b7bcb4; --danger: #f07d7d;
+    --radius: 6px; --radius-sm: 4px;
   }
-  html[data-theme="cosmic"] body { background-image: none; }
-  html[data-theme="cosmic"] .card { background: var(--surface); border-color: var(--border); box-shadow: none; }
+  html[data-theme="cosmic"] body { background-image: none; caret-color: var(--accent); }
+  html[data-theme="cosmic"] .card {
+    background: linear-gradient(180deg, rgb(236 230 216 / .055), rgb(236 230 216 / 0) 46%), var(--surface);
+    border-color: #22333a; box-shadow: 0 12px 32px rgb(2 8 9 / .5);
+  }
   html[data-theme="cosmic"] .card h1 {
-    font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-    font-weight: 400; letter-spacing: -.012em; text-transform: none;
+    display: inline-block; margin-bottom: 10px; padding: 7px 11px 8px; border-radius: 2px;
+    background: #ece6d8; color: #1b1a17; font-weight: 650; letter-spacing: -.02em; text-transform: none;
   }
-  html[data-theme="cosmic"] button { background: var(--accent); color: #17130b; box-shadow: none; font-weight: 600; }
+  html[data-theme="cosmic"] button { background: var(--accent); color: #1b1a17; box-shadow: none; font-weight: 600; }
   @media (hover: hover) and (pointer: fine) {
-    html[data-theme="cosmic"] button:not(:disabled):hover { background: #e3cb98; }
+    html[data-theme="cosmic"] button:not(:disabled):hover { background: #f08b6b; }
   }

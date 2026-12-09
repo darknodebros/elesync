@@ -1,11 +1,12 @@
-/* Theme switch: "cosmic" (space black, gold, glass; the default) or "classic" (violet).
+/* Theme switch: "cosmic" (the Gallery look: petrol walls, bone labels, vermilion; the default) or "classic" (violet).
+   The key stays "cosmic" so choices stored by earlier versions keep working.
    The page HTML starts as <html data-theme="cosmic">; this script, loaded first in the head, removes it before
    first paint when the user has picked Classic, so neither theme flashes. The sign-in page loads this too.
    Only an explicit pick is stored. Up to 1.24.70 every page load stored the current theme under
    'elesync-theme', so that key cannot tell a real choice from the old default and is dropped. */
 const THEME_KEY = 'elesync-theme-choice';
 const LEGACY_THEME_KEY = 'elesync-theme';
-const THEME_COLORS = { classic: '#0c0c14', cosmic: '#100f0d' };
+const THEME_COLORS = { classic: '#0c0c14', cosmic: '#0b1314' };
 // Images that cannot take a CSS filter (or turn red and green under a hue shift) have gold copies,
 // made by scripts/build_cosmic_icons.py: [selector, attribute, classic file, cosmic file].
 const THEME_IMAGES = [
@@ -30,7 +31,7 @@ function syncThemeChrome() {
   if (meta) meta.setAttribute('content', THEME_COLORS[currentTheme()]);
   applyThemeImages();
   const button = document.getElementById('theme-switch');
-  if (button) button.textContent = currentTheme() === 'cosmic' ? 'Classic theme' : 'Cosmic theme';
+  if (button) button.textContent = currentTheme() === 'cosmic' ? 'Classic theme' : 'Gallery theme';
   // The graphs paint their own backdrop, so they redraw in the new colours.
   if (typeof graphScene !== 'undefined' && graphScene) graphScene.restyle();
   if (typeof homeGraphScene !== 'undefined' && homeGraphScene) homeGraphScene.restyle();
