@@ -6,7 +6,14 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.86] - 2026-12-09
+
+A new Windows installer and a full website.
+
 ### Changed
+- The elesync.dev website is now a full guide in the app's look: what EleSync does, how it works,
+  every feature, the three ways to connect assistants, install steps for each platform, a
+  first-ten-minutes walkthrough, privacy details and an FAQ.
 - Windows installer: a new look that matches the app, with warm graphite, the gold elephant, serif
   titles, sharp images at every display scaling, and plainer wording on each page. The memories
   folder is now asked for after the program folder, and its button says Install. EleSync.exe and
