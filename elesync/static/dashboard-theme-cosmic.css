@@ -4,34 +4,34 @@
    places that hard-code glow, glass, pills or colour, and add the gallery's own pieces.
 
    The world: a museum gallery after hours. Your memory is a collection you curate.
-   - Walls are petrol paint. The rail is the darkest wall; rooms are near-black petrol; cases (panels) are
+   - Walls are oxblood paint. The rail is the deepest wall; rooms are near-black oxblood; cases (panels) are
      one tonal step up, lit faintly from their top edge. No glass, no glow, no starfield.
-   - The signature is the object label: a small bone card set in dark ink that says what a thing is,
+   - The signature is the object label: a small paper-white card set in dark ink that says what a thing is,
      who lent it and when. Projects, recently saved memories, kinds of memory and the inspector header carry one.
-   - One vermilion mark: the primary action, the current selection, "new since your last visit" and
-     "under review". Verdigris is the quiet second voice for live or informational state.
-   - Rules are one device pixel. Labels use three inks only: ink, mid, vermilion.
+   - One brass mark: the primary action, the current selection, "new since your last visit" and
+     "under review". Steel blue is the quiet second voice for live or informational state.
+   - Rules are one device pixel. Labels use three inks only: ink, mid, brass.
    - Type: Geist throughout; Geist Mono with tabular figures only for counts and dates. Sentence case,
      no tracked capitals, no serif.
    - Corners: 2px on labels and tags, 4px on controls, 6px on cases. Nothing is a pill. */
 html[data-theme="cosmic"] {
-  --bg: #0b1314; --surface: #111b1d; --surface2: #172326; --surface3: #1f2e31; --surface-accent: #13282a;
-  --rail: #0e2628; --rail-line: #1b3a3d;
-  --border: #22333a; --border2: #34494e;
-  --accent: #e2643f; --accent-strong: #c24f2d; --accent-soft: #f08b6b; --accent-bg: rgb(var(--accent-rgb) / .12);
-  --accent2: #8fb9b0;
-  --text: #ece6d8; --text2: #b7bcb4; --text3: #8d9895;
-  --success: #86c39d; --warn: #e2b65c; --danger: #f07d7d;
-  --bg-rgb: 11 19 20; --surface-rgb: 17 27 29;
-  --accent-rgb: 226 100 63; --accent2-rgb: 143 185 176;
-  --success-rgb: 134 195 157; --warn-rgb: 226 182 92; --danger-rgb: 240 125 125;
-  /* The object label: bone card, dark ink. */
-  --label: #ece6d8; --label-ink: #1b1a17; --label-mid: #5b5850; --label-line: #cfc7b5;
-  --on-accent: #1b1a17;
+  --bg: #140b0d; --surface: #1c1114; --surface2: #24161a; --surface3: #2e1c21; --surface-accent: #2a1218;
+  --rail: #2a0f15; --rail-line: #43202a;
+  --border: #3a252b; --border2: #4e343b;
+  --accent: #d6aa58; --accent-strong: #b88c3c; --accent-soft: #e8c582; --accent-bg: rgb(var(--accent-rgb) / .12);
+  --accent2: #a9bbd8;
+  --text: #f4f1ee; --text2: #cbc0c2; --text3: #a39497;
+  --success: #86c39d; --warn: #f0a35a; --danger: #ff8f8f;
+  --bg-rgb: 20 11 13; --surface-rgb: 28 17 20;
+  --accent-rgb: 214 170 88; --accent2-rgb: 169 187 216;
+  --success-rgb: 134 195 157; --warn-rgb: 240 163 90; --danger-rgb: 255 143 143;
+  /* The object label: paper-white card, dark ink. */
+  --label: #f4f1ee; --label-ink: #18141a; --label-mid: #5e5559; --label-line: #d9d2d3;
+  --on-accent: #18141a;
   --claude: #d79a74; --manual: #d8cba8; --perplexity: #a99bd0;
   --radius: 6px; --radius-sm: 4px; --radius-lg: 8px; --radius-tag: 2px;
-  --shadow: 0 1px 0 rgb(0 0 0 / .3), 0 12px 32px rgb(2 8 9 / .5);
-  --case-light: linear-gradient(180deg, rgb(236 230 216 / .055), rgb(236 230 216 / 0) 46%);
+  --shadow: 0 1px 0 rgb(0 0 0 / .3), 0 12px 32px rgb(8 2 4 / .5);
+  --case-light: linear-gradient(180deg, rgb(255 244 246 / .055), rgb(255 244 246 / 0) 46%);
   --glow: none; --glow-cyan: none;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --transition: 180ms var(--ease-out);
@@ -62,7 +62,7 @@ html[data-theme="cosmic"] .mem-date,
 html[data-theme="cosmic"] .recent-meta,
 html[data-theme="cosmic"] kbd { font-variant-numeric: tabular-nums; }
 
-/* ── The rail: the darkest petrol wall, with the gilded elephant hung at the top ── */
+/* ── The rail: the deepest oxblood wall, with the gilded elephant hung at the top ── */
 html[data-theme="cosmic"] .sidebar,
 html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .cc-sidebar {
   background: var(--rail); border-right: 1px solid var(--rail-line); -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -78,31 +78,31 @@ html[data-theme="cosmic"] .sidebar-brand-copy strong { font: 600 15px/1.2 var(--
 html[data-theme="cosmic"] .sidebar-brand-copy span { color: var(--accent2); font: 400 12px var(--font); letter-spacing: 0; text-transform: none; }
 html[data-theme="cosmic"] .nav-item,
 html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .nav-item {
-  color: #b9c6c2; border: 0; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
+  color: #dccdd0; border: 0; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
   transition: background-color var(--transition), color var(--transition);
 }
 html[data-theme="cosmic"] .nav-item .icon { color: inherit; filter: none; opacity: .85; }
-html[data-theme="cosmic"] .nav-item:hover { background: rgb(236 230 216 / .06); color: var(--text); }
+html[data-theme="cosmic"] .nav-item:hover { background: rgb(255 244 246 / .06); color: var(--text); }
 html[data-theme="cosmic"] .nav-item.active,
 html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .nav-item.active {
-  background: rgb(236 230 216 / .08); color: var(--text); border: 0; box-shadow: inset 2px 0 0 var(--accent);
+  background: rgb(255 244 246 / .08); color: var(--text); border: 0; box-shadow: inset 2px 0 0 var(--accent);
 }
 html[data-theme="cosmic"] .nav-item.active .icon { color: var(--accent); opacity: 1; }
 html[data-theme="cosmic"] .nav-item .badge { background: var(--accent); color: var(--on-accent); border-radius: var(--radius-tag); }
 html[data-theme="cosmic"] .sidebar-footer,
 html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .sidebar-footer {
-  border: 0; border-top: 1px solid var(--rail-line); border-radius: 0; background: transparent; margin: 0; padding: 12px 14px 14px; color: #9fb0ac;
+  border: 0; border-top: 1px solid var(--rail-line); border-radius: 0; background: transparent; margin: 0; padding: 12px 14px 14px; color: #bba8ac;
 }
-html[data-theme="cosmic"] #vault-path { font: 400 12px/1.4 var(--mono); color: #9fb0ac; overflow-wrap: anywhere; }
+html[data-theme="cosmic"] #vault-path { font: 400 12px/1.4 var(--mono); color: #bba8ac; overflow-wrap: anywhere; }
 html[data-theme="cosmic"] .sidebar-footer .vault-switch,
 html[data-theme="cosmic"] .sidebar-footer .theme-switch,
 html[data-theme="cosmic"] .sidebar-footer .pwa-install {
   margin: 6px 6px 0 0; padding: 3px 8px; border: 1px solid var(--rail-line); border-radius: var(--radius-sm);
-  background: transparent; color: #c9d3cf; font: 500 12px var(--font); box-shadow: none;
+  background: transparent; color: #e6dadd; font: 500 12px var(--font); box-shadow: none;
 }
 html[data-theme="cosmic"] .sidebar-footer .vault-switch:hover,
 html[data-theme="cosmic"] .sidebar-footer .theme-switch:hover,
-html[data-theme="cosmic"] .sidebar-footer .pwa-install:hover { border-color: var(--accent); color: var(--text); background: rgb(236 230 216 / .05); }
+html[data-theme="cosmic"] .sidebar-footer .pwa-install:hover { border-color: var(--accent); color: var(--text); background: rgb(255 244 246 / .05); }
 html[data-theme="cosmic"] .mobile-more-sheet:not([hidden]) { background: var(--rail); border-color: var(--rail-line); box-shadow: var(--shadow); border-radius: var(--radius); }
 
 /* ── Top bar: a quiet location line ── */
@@ -163,7 +163,7 @@ html[data-theme="cosmic"] .empty-sub,
 html[data-theme="cosmic"] .setup-hint,
 html[data-theme="cosmic"] .dialog-sub { color: var(--text2); }
 
-/* ── Cases: flat petrol panels, one hairline, lit faintly from the top edge ── */
+/* ── Cases: flat oxblood panels, one hairline, lit faintly from the top edge ── */
 html[data-theme="cosmic"] .dashboard-card,
 html[data-theme="cosmic"] .card,
 html[data-theme="cosmic"] .cc-command-grid .dashboard-card,
@@ -303,7 +303,7 @@ html[data-theme="cosmic"] .workspace-stat-card em { color: var(--accent-soft); f
 @media (hover: hover) and (pointer: fine) { html[data-theme="cosmic"] .workspace-stat-card:hover { background: var(--surface2); border-color: transparent; } }
 html[data-theme="cosmic"] .cc-knowledge-metrics small { color: var(--text3); }
 
-/* Recently saved: a row of object labels. New since your last visit wears the vermilion mark until opened. */
+/* Recently saved: a row of object labels. New since your last visit wears the brass mark until opened. */
 html[data-theme="cosmic"] .recent-label { margin: 4px 0 8px; }
 html[data-theme="cosmic"] .recent-row {
   position: relative; display: grid; gap: 2px; margin: 0 0 6px; padding: 9px 12px 10px;
@@ -315,10 +315,10 @@ html[data-theme="cosmic"] .recent-row .recent-meta { color: var(--label-mid); fo
 html[data-theme="cosmic"] .recent-row.is-new { padding-right: 52px; }
 html[data-theme="cosmic"] .recent-row.is-new::after {
   content: "New"; position: absolute; top: 9px; right: 10px; padding: 1px 6px; border-radius: var(--radius-tag);
-  background: var(--accent-strong); color: #fff8f0; font: 600 11px/1.5 var(--font);
+  background: var(--accent-strong); color: #18141a; font: 600 11px/1.5 var(--font);
 }
 @media (hover: hover) and (pointer: fine) {
-  html[data-theme="cosmic"] .recent-row:hover { background: #f4efe3; border-color: transparent; transform: translateY(-1px); box-shadow: 0 1px 0 rgb(0 0 0 / .35), 0 8px 18px rgb(0 0 0 / .3); }
+  html[data-theme="cosmic"] .recent-row:hover { background: #ffffff; border-color: transparent; transform: translateY(-1px); box-shadow: 0 1px 0 rgb(0 0 0 / .35), 0 8px 18px rgb(0 0 0 / .3); }
 }
 html[data-theme="cosmic"] .recent-row:active { transform: translateY(0); }
 html[data-theme="cosmic"] .recent-note { color: var(--text3); }
@@ -399,7 +399,7 @@ html[data-theme="cosmic"] .form-error { background: rgb(var(--danger-rgb) / .1);
 html[data-theme="cosmic"] code,
 html[data-theme="cosmic"] .inline-code { background: var(--surface3); border-radius: var(--radius-tag); color: var(--text); }
 
-/* ── Memories: cases with a bone kind label ── */
+/* ── Memories: cases with a white kind label ── */
 html[data-theme="cosmic"] .page-intro { align-items: flex-end; gap: 24px; margin-bottom: 18px; }
 html[data-theme="cosmic"] .memory-tabs { border-bottom: 1px solid var(--border); gap: 4px; }
 html[data-theme="cosmic"] .memory-tab { color: var(--text2); border-bottom: 2px solid transparent; border-radius: 0; background: transparent; font-weight: 500; }
@@ -475,7 +475,7 @@ html[data-theme="cosmic"] .dot-project { background: var(--accent); box-shadow: 
 html[data-theme="cosmic"] .dot-tag { box-shadow: none; }
 
 /* ── Inspector: the memory's own object label heads the panel ── */
-html[data-theme="cosmic"] #detail-backdrop { background: rgb(4 9 10 / .66); }
+html[data-theme="cosmic"] #detail-backdrop { background: rgb(10 4 6 / .66); }
 html[data-theme="cosmic"] .detail-panel { background: var(--surface); border-left: 1px solid var(--border2); box-shadow: -24px 0 60px rgb(0 0 0 / .45); }
 html[data-theme="cosmic"] .detail-header { margin: 22px 26px 4px; padding: 16px 18px 15px; background: var(--label); color: var(--label-ink); border-radius: var(--radius-tag); box-shadow: 0 1px 0 rgb(0 0 0 / .35); }
 html[data-theme="cosmic"] .detail-header h2 { color: var(--label-ink); font: 650 22px/1.25 var(--font); letter-spacing: -.02em; }
@@ -493,7 +493,7 @@ html[data-theme="cosmic"] .conversation-message header { color: var(--accent2); 
 html[data-theme="cosmic"] .conversation-message.is-user { border-left: 1px solid var(--border2); }
 
 /* ── Dialogs, command menu, toasts: solid cases over a dim room ── */
-html[data-theme="cosmic"] .dialog-overlay { background: rgb(4 9 10 / .72); }
+html[data-theme="cosmic"] .dialog-overlay { background: rgb(10 4 6 / .72); }
 html[data-theme="cosmic"] .dialog-overlay.open { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html[data-theme="cosmic"] .dialog,
 html[data-theme="cosmic"] .cmdk { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
@@ -599,7 +599,7 @@ html[data-theme="cosmic"] .skeleton {
   html[data-theme="cosmic"] .cc-stats { grid-template-columns: repeat(3, 1fr); }
   html[data-theme="cosmic"] .cc-stats .workspace-stat-card + .workspace-stat-card { border-top: 0; border-left: 1px solid var(--border); }
   html[data-theme="cosmic"] .cc-stats .workspace-stat-card { padding: 10px; }
-  /* Bottom tab bar: the petrol rail laid along the bottom; the current tab carries a short vermilion bar. */
+  /* Bottom tab bar: the oxblood rail laid along the bottom; the current tab carries a short brass bar. */
   html[data-theme="cosmic"] body:has(#page-overview.cc-overview) .cc-sidebar,
   html[data-theme="cosmic"] .sidebar { background: var(--rail); border-right: 0; border-top: 1px solid var(--rail-line); }
   html[data-theme="cosmic"] .nav-item.active,
@@ -621,7 +621,7 @@ html[data-theme="cosmic"] .skeleton {
 html[data-theme="cosmic"] .memory-card .memory-meta-source { display: none; }
 html[data-theme="cosmic"] .memory-card .memory-meta { color: var(--text3); }
 
-/* Project library: each project is a case; its name hangs on a bone label, the counts read beside it. */
+/* Project library: each project is a case; its name hangs on a white label, the counts read beside it. */
 html[data-theme="cosmic"] .project-list-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label head" "label desc"; align-items: center; gap: 4px 16px;
   margin-bottom: 10px; padding: 14px 16px; background: var(--case-light), var(--surface); border: 1px solid var(--border); border-radius: var(--radius);

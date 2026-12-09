@@ -2,30 +2,30 @@
 name: EleSync
 description: The Gallery, a dark museum-after-hours dashboard where your memory is a collection you curate.
 colors:
-  gallery-room: "#0b1314"
-  petrol-wall: "#0e2628"
-  petrol-seam: "#1b3a3d"
-  case: "#111b1d"
-  case-raised: "#172326"
-  case-high: "#1f2e31"
-  hairline: "#22333a"
-  hairline-strong: "#34494e"
-  bone-label: "#ece6d8"
-  label-ink: "#1b1a17"
-  label-mid: "#5b5850"
-  label-rule: "#cfc7b5"
-  accession-vermilion: "#e2643f"
-  vermilion-deep: "#c24f2d"
-  vermilion-soft: "#f08b6b"
-  verdigris: "#8fb9b0"
-  reading-text: "#ece6d8"
-  reading-dim: "#b7bcb4"
-  reading-faint: "#8d9895"
-  rail-text: "#b9c6c2"
-  rail-faint: "#9fb0ac"
+  gallery-room: "#140b0d"
+  oxblood-wall: "#2a0f15"
+  oxblood-seam: "#43202a"
+  case: "#1c1114"
+  case-raised: "#24161a"
+  case-high: "#2e1c21"
+  hairline: "#3a252b"
+  hairline-strong: "#4e343b"
+  paper-white-label: "#f4f1ee"
+  label-ink: "#18141a"
+  label-mid: "#5e5559"
+  label-rule: "#d9d2d3"
+  accession-brass: "#d6aa58"
+  brass-deep: "#b88c3c"
+  brass-soft: "#e8c582"
+  steel-blue: "#a9bbd8"
+  reading-text: "#f4f1ee"
+  reading-dim: "#cbc0c2"
+  reading-faint: "#a39497"
+  rail-text: "#dccdd0"
+  rail-faint: "#bba8ac"
   status-go: "#86c39d"
-  status-hold: "#e2b65c"
-  status-fault: "#f07d7d"
+  status-hold: "#f0a35a"
+  status-fault: "#ff8f8f"
 typography:
   page-title:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
@@ -88,12 +88,12 @@ components:
   button-hover:
     backgroundColor: "{colors.case-high}"
   button-primary:
-    backgroundColor: "{colors.accession-vermilion}"
+    backgroundColor: "{colors.accession-brass}"
     textColor: "{colors.label-ink}"
     rounded: "{rounded.control}"
     padding: "8px 16px"
   button-primary-hover:
-    backgroundColor: "{colors.vermilion-soft}"
+    backgroundColor: "{colors.brass-soft}"
   button-danger:
     backgroundColor: "{colors.gallery-room}"
     textColor: "{colors.status-fault}"
@@ -104,13 +104,13 @@ components:
     rounded: "{rounded.case}"
     padding: "16px"
   object-label:
-    backgroundColor: "{colors.bone-label}"
+    backgroundColor: "{colors.paper-white-label}"
     textColor: "{colors.label-ink}"
     rounded: "{rounded.label}"
     padding: "9px 12px"
     typography: "{typography.card-title}"
   kind-tag:
-    backgroundColor: "{colors.bone-label}"
+    backgroundColor: "{colors.paper-white-label}"
     textColor: "{colors.label-ink}"
     rounded: "{rounded.label}"
     padding: "2px 7px"
@@ -127,7 +127,7 @@ components:
   nav-item-active:
     textColor: "{colors.reading-text}"
   tab-bar-mobile:
-    backgroundColor: "{colors.petrol-wall}"
+    backgroundColor: "{colors.oxblood-wall}"
     height: "65px"
 ---
 
@@ -139,16 +139,16 @@ The default look is **The Gallery** (`<html data-theme="cosmic">`, defined in `e
 
 **Creative North Star: "The Gallery After Hours"**
 
-EleSync keeps the things your assistants have learned about you, so the dashboard treats that memory as a collection you curate. The room is a museum gallery after closing: petrol-painted walls, cases lit faintly from their top edge, and on everything that matters, a small bone-white object label saying what it is, who lent it and when. Projects are the vitrines. Memories are the objects. Assistants are the lenders.
+EleSync keeps the things your assistants have learned about you, so the dashboard treats that memory as a collection you curate. The room is a museum gallery after closing: oxblood-painted walls, cases lit faintly from their top edge, and on everything that matters, a small paper-white object label saying what it is, who lent it and when. Projects are the vitrines. Memories are the objects. Assistants are the lenders.
 
-The room stays quiet so the labels can speak. There is one vermilion mark for the action, the selection and the thing that needs you. Everything else is tonal petrol and bone, ruled at one device pixel. The world lends type, palette, density and one signature move (the object label). Navigation, controls and layout stay the standard ones a dashboard user already knows.
+The room stays quiet so the labels can speak. There is one brass mark for the action, the selection and the thing that needs you. Everything else is tonal oxblood and paper-white, ruled at one device pixel. The world lends type, palette, density and one signature move (the object label). Navigation, controls and layout stay the standard ones a dashboard user already knows.
 
 Rejected on purpose: cute or cartoonish touches, and the generic SaaS dashboard (white or grey cards, a blue button, hero metrics).
 
 **Key Characteristics:**
-- Petrol rail and near-black petrol room; cases one tonal step up, lit from the top edge.
-- The bone object label as the recurring signature: project names, recently saved memories, kinds of memory, the inspector header, the sign-in title.
-- One vermilion accent with jobs: the primary action, the current tab, "New since your last visit", "under review".
+- Oxblood rail and near-black oxblood room; cases one tonal step up, lit from the top edge.
+- The paper-white object label as the recurring signature: project names, recently saved memories, kinds of memory, the inspector header, the sign-in title.
+- One brass accent with jobs: the primary action, the current tab, "New since your last visit", "under review".
 - Geist for everything, Geist Mono with tabular figures only for counts.
 - Square-ish corners (2px labels, 4px controls, 6px cases). Nothing is a pill.
 
@@ -157,29 +157,29 @@ Rejected on purpose: cute or cartoonish touches, and the generic SaaS dashboard 
 The strategy is restrained but committed at the shell: the rail is a coloured wall, not a grey sidebar.
 
 ### Primary
-- **Accession Vermilion** (#e2643f): the primary button (dark ink on vermilion), the active nav marker, focus rings, selection outlines, text links (as Vermilion Soft #f08b6b), and the "New" mark on recently saved labels (as Vermilion Deep #c24f2d with near-white text).
+- **Accession Brass** (#d6aa58): the primary button (dark ink on brass), the active nav marker, focus rings, selection outlines, text links (as Brass Soft #e8c582), and the "New" mark on recently saved labels (as Brass Deep #b88c3c with dark ink).
 
 ### Secondary
-- **Verdigris** (#8fb9b0): the quiet second voice for live or informational state: connected assistants, the collection bars, the drop-zone icon, the "AI Workspace" subtitle and conversation speaker names.
+- **Steel blue** (#a9bbd8): the quiet second voice for live or informational state: connected assistants, the collection bars, the drop-zone icon, the "AI Workspace" subtitle and conversation speaker names.
 
 ### Tertiary (status)
-- **Go** (#86c39d), **Hold** (#e2b65c), **Fault** (#f07d7d): status only. Fault is kept pink-red so it never reads as the vermilion accent.
+- **Go** (#86c39d), **Hold** (#f0a35a), **Fault** (#ff8f8f): status only. Fault is kept pink-red so it never reads as the oxblood walls or the brass accent.
 
 ### Neutral
-- **Gallery Room** (#0b1314): page ground, inputs, the graph wall.
-- **Petrol Wall** (#0e2628) with **Petrol Seam** (#1b3a3d): the rail and the phone tab bar.
-- **Case** (#111b1d), **Case Raised** (#172326), **Case High** (#1f2e31): panels, rows inside panels, hover.
-- **Hairline** (#22333a) and **Hairline Strong** (#34494e): every border and rule.
-- **Reading Text** (#ece6d8), **Reading Dim** (#b7bcb4), **Reading Faint** (#8d9895): text on dark. Faint still passes AA on Case.
-- **Bone Label** (#ece6d8) with **Label Ink** (#1b1a17), **Label Mid** (#5b5850), **Label Rule** (#cfc7b5): the object label's card and its three inks.
+- **Gallery Room** (#140b0d): page ground, inputs, the graph wall.
+- **Oxblood Wall** (#2a0f15) with **Oxblood Seam** (#43202a): the rail and the phone tab bar.
+- **Case** (#1c1114), **Case Raised** (#24161a), **Case High** (#2e1c21): panels, rows inside panels, hover.
+- **Hairline** (#3a252b) and **Hairline Strong** (#4e343b): every border and rule.
+- **Reading Text** (#f4f1ee), **Reading Dim** (#cbc0c2), **Reading Faint** (#a39497): text on dark. Faint still passes AA on Case.
+- **Paper-white Label** (#f4f1ee) with **Label Ink** (#18141a), **Label Mid** (#5e5559), **Label Rule** (#d9d2d3): the object label's card and its three inks.
 
 ### Brand-source colours
 Each assistant keeps its own small colour mark (ChatGPT, Claude, Gemini and the rest), shown as a 7px square or a lettered tile, never as a coloured border.
 
 ### Named Rules
-**The One Mark Rule.** Vermilion appears only where something is the action, the current place, or needs you. If two vermilion things compete on one screen, one of them is wrong.
+**The One Mark Rule.** Brass appears only where something is the action, the current place, or needs you. If two brass things compete on one screen, one of them is wrong.
 
-**The Three Inks Rule.** A label uses Label Ink, Label Mid and, at most, the vermilion mark. No other colours on bone.
+**The Three Inks Rule.** A label uses Label Ink, Label Mid and, at most, the brass mark. No other colours on paper-white.
 
 ## Typography
 
@@ -212,7 +212,7 @@ Spacing steps are 4, 8, 12, 16, 22 and 32px. There is more space above a section
 
 ## Elevation & Depth
 
-Depth is tonal, not shadowed. Cases are one step lighter than the room and carry a faint top light (a 5.5% bone wash fading out by 46% of the height). Only things that physically hang get a shadow.
+Depth is tonal, not shadowed. Cases are one step lighter than the room and carry a faint top light (a 5.5% paper-white wash fading out by 46% of the height). Only things that physically hang get a shadow.
 
 ### Shadow Vocabulary
 - **Label hang** (`0 1px 0 rgb(0 0 0 / .35)`, plus `0 6px 14px rgb(0 0 0 / .28)` on the lead label): object labels.
@@ -229,28 +229,28 @@ Labels and tags use a 2px radius, controls 4px, cases 6px and dialogs 8px. Statu
 ## Components
 
 ### Buttons
-- **Primary:** vermilion fill, Label Ink text, 600 weight; hover goes to Vermilion Soft.
+- **Primary:** brass fill, Label Ink text, 600 weight; hover goes to Brass Soft.
 - **Default:** Case Raised fill with a Hairline Strong border; hover moves one step up to Case High.
 - **Danger:** transparent with a fault-coloured border, set apart from its neighbours by 18px.
-- Press nudges down 1px. Disabled controls drop to 45% opacity. Focus is a 2px vermilion ring offset by 2px.
+- Press nudges down 1px. Disabled controls drop to 45% opacity. Focus is a 2px brass ring offset by 2px.
 
 ### Object Label (signature)
-A bone card with dark ink: a small Label Mid line (what kind), a Label Ink title (what it is), and a Label Mid provenance line (who lent it, when). It is used on the lead project vitrine, the other project vitrines, recently saved memories, the project library, the inspector header and the sign-in title. A label saved since your last visit carries a vermilion "New" tag until it is opened.
+A paper-white card with dark ink: a small Label Mid line (what kind), a Label Ink title (what it is), and a Label Mid provenance line (who lent it, when). It is used on the lead project vitrine, the other project vitrines, recently saved memories, the project library, the inspector header and the sign-in title. A label saved since your last visit carries a brass "New" tag until it is opened.
 
 ### Vitrine (project case)
-A case with its label hung at the foot and the memory count as the case's figure, top right, in Geist Mono. A 2px collection bar under the label is drawn to the exact share of the largest project's memory count (verdigris on hairline). The lead vitrine holds the gilded elephant at rest, top right.
+A case with its label hung at the foot and the memory count as the case's figure, top right, in Geist Mono. A 2px collection bar under the label is drawn to the exact share of the largest project's memory count (steel-blue on hairline). The lead vitrine holds the gilded elephant at rest, top right.
 
 ### Kind Tag
-The memory's kind (Fact, Note, Preference, Conversation) as a small bone tag; source and topic tags are outlined hairline tags.
+The memory's kind (Fact, Note, Preference, Conversation) as a small paper-white tag; source and topic tags are outlined hairline tags.
 
 ### Cards / Containers
 Cases: Case fill with the top light, a 1px Hairline border and a 6px radius. Rows inside a case use Case Raised with a 4px radius.
 
 ### Inputs / Fields
-Room-coloured fill, Hairline Strong border, 4px radius; the border turns vermilion on focus. Placeholders use Reading Faint.
+Room-coloured fill, Hairline Strong border, 4px radius; the border turns brass on focus. Placeholders use Reading Faint.
 
 ### Navigation
-The petrol rail holds the elephant lockup (the gilded logo, blended onto the wall), then the nav. The current item gets a faint bone wash, Reading Text and a 2px vermilion inset on its left edge, with its icon in vermilion. On phones the rail lies along the bottom and the current tab carries a 22px vermilion bar.
+The oxblood rail holds the elephant lockup (the gilded logo, blended onto the wall), then the nav. The current item gets a faint paper-white wash, Reading Text and a 2px brass inset on its left edge, with its icon in brass. On phones the rail lies along the bottom and the current tab carries a 22px brass bar.
 
 ### Motion
 One authored moment: when Home opens, its labels hang in reading order with a short 8px drop over 520ms (expo-out), staggered 40ms. Transform only, so the labels are visible even if the animation never runs. Reduced motion turns it, and every transition, off.
@@ -258,8 +258,8 @@ One authored moment: when Home opens, its labels hang in reading order with a sh
 ## Do's and Don'ts
 
 ### Do:
-- **Do** put a bone object label on anything the user curates: projects, saved memories, the inspector.
-- **Do** keep vermilion to the action, the current place and "needs you".
+- **Do** put a paper-white object label on anything the user curates: projects, saved memories, the inspector.
+- **Do** keep brass to the action, the current place and "needs you".
 - **Do** use Geist Mono with tabular figures for every count.
 - **Do** keep rules at one device pixel and corners at 2, 4 or 6px.
 - **Do** keep assistant colours as small marks.

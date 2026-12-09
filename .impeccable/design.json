@@ -1,343 +1,343 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-09T21:29:43+00:00",
+  "generatedAt": "2026-12-09T22:11:51+00:00",
   "title": "Design System: EleSync",
   "extensions": {
     "colorMeta": {
       "gallery-room": {
         "role": "neutral",
         "displayName": "Gallery Room",
-        "canonical": "#0b1314",
-        "oklch": "oklch(17.9% 0.012 205.7)",
+        "canonical": "#140b0d",
+        "oklch": "oklch(16.3% 0.016 4.4)",
         "tonalRamp": [
-          "oklch(15% 0.012 205.7)",
-          "oklch(25% 0.012 205.7)",
-          "oklch(35% 0.012 205.7)",
-          "oklch(47% 0.012 205.7)",
-          "oklch(59% 0.012 205.7)",
-          "oklch(71% 0.012 205.7)",
-          "oklch(83% 0.012 205.7)",
-          "oklch(95% 0.012 205.7)"
+          "oklch(15% 0.016 4.4)",
+          "oklch(25% 0.016 4.4)",
+          "oklch(35% 0.016 4.4)",
+          "oklch(47% 0.016 4.4)",
+          "oklch(59% 0.016 4.4)",
+          "oklch(71% 0.016 4.4)",
+          "oklch(83% 0.016 4.4)",
+          "oklch(95% 0.016 4.4)"
         ]
       },
-      "petrol-wall": {
+      "oxblood-wall": {
         "role": "neutral",
-        "displayName": "Petrol Wall",
-        "canonical": "#0e2628",
-        "oklch": "oklch(25.0% 0.030 202.6)",
+        "displayName": "Oxblood Wall",
+        "canonical": "#2a0f15",
+        "oklch": "oklch(21.3% 0.045 7.7)",
         "tonalRamp": [
-          "oklch(15% 0.030 202.6)",
-          "oklch(25% 0.030 202.6)",
-          "oklch(35% 0.030 202.6)",
-          "oklch(47% 0.030 202.6)",
-          "oklch(59% 0.030 202.6)",
-          "oklch(71% 0.030 202.6)",
-          "oklch(83% 0.030 202.6)",
-          "oklch(95% 0.030 202.6)"
+          "oklch(15% 0.045 7.7)",
+          "oklch(25% 0.045 7.7)",
+          "oklch(35% 0.045 7.7)",
+          "oklch(47% 0.045 7.7)",
+          "oklch(59% 0.045 7.7)",
+          "oklch(71% 0.045 7.7)",
+          "oklch(83% 0.045 7.7)",
+          "oklch(95% 0.045 7.7)"
         ]
       },
-      "petrol-seam": {
+      "oxblood-seam": {
         "role": "neutral",
-        "displayName": "Petrol Seam",
-        "canonical": "#1b3a3d",
-        "oklch": "oklch(32.6% 0.037 203.7)",
+        "displayName": "Oxblood Seam",
+        "canonical": "#43202a",
+        "oklch": "oklch(29.5% 0.055 2.8)",
         "tonalRamp": [
-          "oklch(15% 0.037 203.7)",
-          "oklch(25% 0.037 203.7)",
-          "oklch(35% 0.037 203.7)",
-          "oklch(47% 0.037 203.7)",
-          "oklch(59% 0.037 203.7)",
-          "oklch(71% 0.037 203.7)",
-          "oklch(83% 0.037 203.7)",
-          "oklch(95% 0.037 203.7)"
+          "oklch(15% 0.055 2.8)",
+          "oklch(25% 0.055 2.8)",
+          "oklch(35% 0.055 2.8)",
+          "oklch(47% 0.055 2.8)",
+          "oklch(59% 0.055 2.8)",
+          "oklch(71% 0.055 2.8)",
+          "oklch(83% 0.055 2.8)",
+          "oklch(95% 0.055 2.8)"
         ]
       },
       "case": {
         "role": "neutral",
         "displayName": "Case",
-        "canonical": "#111b1d",
-        "oklch": "oklch(21.3% 0.015 211.3)",
+        "canonical": "#1c1114",
+        "oklch": "oklch(19.4% 0.019 1.1)",
         "tonalRamp": [
-          "oklch(15% 0.015 211.3)",
-          "oklch(25% 0.015 211.3)",
-          "oklch(35% 0.015 211.3)",
-          "oklch(47% 0.015 211.3)",
-          "oklch(59% 0.015 211.3)",
-          "oklch(71% 0.015 211.3)",
-          "oklch(83% 0.015 211.3)",
-          "oklch(95% 0.015 211.3)"
+          "oklch(15% 0.019 1.1)",
+          "oklch(25% 0.019 1.1)",
+          "oklch(35% 0.019 1.1)",
+          "oklch(47% 0.019 1.1)",
+          "oklch(59% 0.019 1.1)",
+          "oklch(71% 0.019 1.1)",
+          "oklch(83% 0.019 1.1)",
+          "oklch(95% 0.019 1.1)"
         ]
       },
       "case-raised": {
         "role": "neutral",
         "displayName": "Case Raised",
-        "canonical": "#172326",
-        "oklch": "oklch(24.6% 0.018 214.9)",
+        "canonical": "#24161a",
+        "oklch": "oklch(22.0% 0.024 0.5)",
         "tonalRamp": [
-          "oklch(15% 0.018 214.9)",
-          "oklch(25% 0.018 214.9)",
-          "oklch(35% 0.018 214.9)",
-          "oklch(47% 0.018 214.9)",
-          "oklch(59% 0.018 214.9)",
-          "oklch(71% 0.018 214.9)",
-          "oklch(83% 0.018 214.9)",
-          "oklch(95% 0.018 214.9)"
+          "oklch(15% 0.024 0.5)",
+          "oklch(25% 0.024 0.5)",
+          "oklch(35% 0.024 0.5)",
+          "oklch(47% 0.024 0.5)",
+          "oklch(59% 0.024 0.5)",
+          "oklch(71% 0.024 0.5)",
+          "oklch(83% 0.024 0.5)",
+          "oklch(95% 0.024 0.5)"
         ]
       },
       "case-high": {
         "role": "neutral",
         "displayName": "Case High",
-        "canonical": "#1f2e31",
-        "oklch": "oklch(28.9% 0.021 211.3)",
+        "canonical": "#2e1c21",
+        "oklch": "oklch(25.2% 0.030 1.3)",
         "tonalRamp": [
-          "oklch(15% 0.021 211.3)",
-          "oklch(25% 0.021 211.3)",
-          "oklch(35% 0.021 211.3)",
-          "oklch(47% 0.021 211.3)",
-          "oklch(59% 0.021 211.3)",
-          "oklch(71% 0.021 211.3)",
-          "oklch(83% 0.021 211.3)",
-          "oklch(95% 0.021 211.3)"
+          "oklch(15% 0.030 1.3)",
+          "oklch(25% 0.030 1.3)",
+          "oklch(35% 0.030 1.3)",
+          "oklch(47% 0.030 1.3)",
+          "oklch(59% 0.030 1.3)",
+          "oklch(71% 0.030 1.3)",
+          "oklch(83% 0.030 1.3)",
+          "oklch(95% 0.030 1.3)"
         ]
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "#22333a",
-        "oklch": "oklch(30.9% 0.026 225.4)",
+        "canonical": "#3a252b",
+        "oklch": "oklch(29.3% 0.033 0.7)",
         "tonalRamp": [
-          "oklch(15% 0.026 225.4)",
-          "oklch(25% 0.026 225.4)",
-          "oklch(35% 0.026 225.4)",
-          "oklch(47% 0.026 225.4)",
-          "oklch(59% 0.026 225.4)",
-          "oklch(71% 0.026 225.4)",
-          "oklch(83% 0.026 225.4)",
-          "oklch(95% 0.026 225.4)"
+          "oklch(15% 0.033 0.7)",
+          "oklch(25% 0.033 0.7)",
+          "oklch(35% 0.033 0.7)",
+          "oklch(47% 0.033 0.7)",
+          "oklch(59% 0.033 0.7)",
+          "oklch(71% 0.033 0.7)",
+          "oklch(83% 0.033 0.7)",
+          "oklch(95% 0.033 0.7)"
         ]
       },
       "hairline-strong": {
         "role": "neutral",
         "displayName": "Hairline Strong",
-        "canonical": "#34494e",
-        "oklch": "oklch(39.0% 0.027 214.0)",
+        "canonical": "#4e343b",
+        "oklch": "oklch(35.8% 0.039 1.6)",
         "tonalRamp": [
-          "oklch(15% 0.027 214.0)",
-          "oklch(25% 0.027 214.0)",
-          "oklch(35% 0.027 214.0)",
-          "oklch(47% 0.027 214.0)",
-          "oklch(59% 0.027 214.0)",
-          "oklch(71% 0.027 214.0)",
-          "oklch(83% 0.027 214.0)",
-          "oklch(95% 0.027 214.0)"
+          "oklch(15% 0.039 1.6)",
+          "oklch(25% 0.039 1.6)",
+          "oklch(35% 0.039 1.6)",
+          "oklch(47% 0.039 1.6)",
+          "oklch(59% 0.039 1.6)",
+          "oklch(71% 0.039 1.6)",
+          "oklch(83% 0.039 1.6)",
+          "oklch(95% 0.039 1.6)"
         ]
       },
-      "bone-label": {
+      "paper-white-label": {
         "role": "neutral",
-        "displayName": "Bone Label",
-        "canonical": "#ece6d8",
-        "oklch": "oklch(92.6% 0.020 87.5)",
+        "displayName": "Paper-white Label",
+        "canonical": "#f4f1ee",
+        "oklch": "oklch(96.0% 0.005 67.8)",
         "tonalRamp": [
-          "oklch(15% 0.020 87.5)",
-          "oklch(25% 0.020 87.5)",
-          "oklch(35% 0.020 87.5)",
-          "oklch(47% 0.020 87.5)",
-          "oklch(59% 0.020 87.5)",
-          "oklch(71% 0.020 87.5)",
-          "oklch(83% 0.020 87.5)",
-          "oklch(95% 0.020 87.5)"
+          "oklch(15% 0.005 67.8)",
+          "oklch(25% 0.005 67.8)",
+          "oklch(35% 0.005 67.8)",
+          "oklch(47% 0.005 67.8)",
+          "oklch(59% 0.005 67.8)",
+          "oklch(71% 0.005 67.8)",
+          "oklch(83% 0.005 67.8)",
+          "oklch(95% 0.005 67.8)"
         ]
       },
       "label-ink": {
         "role": "neutral",
         "displayName": "Label Ink",
-        "canonical": "#1b1a17",
-        "oklch": "oklch(21.8% 0.006 91.6)",
+        "canonical": "#18141a",
+        "oklch": "oklch(19.9% 0.013 314.5)",
         "tonalRamp": [
-          "oklch(15% 0.006 91.6)",
-          "oklch(25% 0.006 91.6)",
-          "oklch(35% 0.006 91.6)",
-          "oklch(47% 0.006 91.6)",
-          "oklch(59% 0.006 91.6)",
-          "oklch(71% 0.006 91.6)",
-          "oklch(83% 0.006 91.6)",
-          "oklch(95% 0.006 91.6)"
+          "oklch(15% 0.013 314.5)",
+          "oklch(25% 0.013 314.5)",
+          "oklch(35% 0.013 314.5)",
+          "oklch(47% 0.013 314.5)",
+          "oklch(59% 0.013 314.5)",
+          "oklch(71% 0.013 314.5)",
+          "oklch(83% 0.013 314.5)",
+          "oklch(95% 0.013 314.5)"
         ]
       },
       "label-mid": {
         "role": "neutral",
         "displayName": "Label Mid",
-        "canonical": "#5b5850",
-        "oklch": "oklch(46.1% 0.013 89.8)",
+        "canonical": "#5e5559",
+        "oklch": "oklch(46.0% 0.013 348.9)",
         "tonalRamp": [
-          "oklch(15% 0.013 89.8)",
-          "oklch(25% 0.013 89.8)",
-          "oklch(35% 0.013 89.8)",
-          "oklch(47% 0.013 89.8)",
-          "oklch(59% 0.013 89.8)",
-          "oklch(71% 0.013 89.8)",
-          "oklch(83% 0.013 89.8)",
-          "oklch(95% 0.013 89.8)"
+          "oklch(15% 0.013 348.9)",
+          "oklch(25% 0.013 348.9)",
+          "oklch(35% 0.013 348.9)",
+          "oklch(47% 0.013 348.9)",
+          "oklch(59% 0.013 348.9)",
+          "oklch(71% 0.013 348.9)",
+          "oklch(83% 0.013 348.9)",
+          "oklch(95% 0.013 348.9)"
         ]
       },
       "label-rule": {
         "role": "neutral",
         "displayName": "Label Rule",
-        "canonical": "#cfc7b5",
-        "oklch": "oklch(83.1% 0.026 86.9)",
+        "canonical": "#d9d2d3",
+        "oklch": "oklch(87.0% 0.008 7.3)",
         "tonalRamp": [
-          "oklch(15% 0.026 86.9)",
-          "oklch(25% 0.026 86.9)",
-          "oklch(35% 0.026 86.9)",
-          "oklch(47% 0.026 86.9)",
-          "oklch(59% 0.026 86.9)",
-          "oklch(71% 0.026 86.9)",
-          "oklch(83% 0.026 86.9)",
-          "oklch(95% 0.026 86.9)"
+          "oklch(15% 0.008 7.3)",
+          "oklch(25% 0.008 7.3)",
+          "oklch(35% 0.008 7.3)",
+          "oklch(47% 0.008 7.3)",
+          "oklch(59% 0.008 7.3)",
+          "oklch(71% 0.008 7.3)",
+          "oklch(83% 0.008 7.3)",
+          "oklch(95% 0.008 7.3)"
         ]
       },
-      "accession-vermilion": {
+      "accession-brass": {
         "role": "primary",
-        "displayName": "Accession Vermilion",
-        "canonical": "#e2643f",
-        "oklch": "oklch(65.3% 0.166 37.0)",
+        "displayName": "Accession Brass",
+        "canonical": "#d6aa58",
+        "oklch": "oklch(76.2% 0.113 81.3)",
         "tonalRamp": [
-          "oklch(15% 0.166 37.0)",
-          "oklch(25% 0.166 37.0)",
-          "oklch(35% 0.166 37.0)",
-          "oklch(47% 0.166 37.0)",
-          "oklch(59% 0.166 37.0)",
-          "oklch(71% 0.166 37.0)",
-          "oklch(83% 0.166 37.0)",
-          "oklch(95% 0.166 37.0)"
+          "oklch(15% 0.113 81.3)",
+          "oklch(25% 0.113 81.3)",
+          "oklch(35% 0.113 81.3)",
+          "oklch(47% 0.113 81.3)",
+          "oklch(59% 0.113 81.3)",
+          "oklch(71% 0.113 81.3)",
+          "oklch(83% 0.113 81.3)",
+          "oklch(95% 0.113 81.3)"
         ]
       },
-      "vermilion-deep": {
+      "brass-deep": {
         "role": "primary",
-        "displayName": "Vermilion Deep",
-        "canonical": "#c24f2d",
-        "oklch": "oklch(57.3% 0.155 36.9)",
+        "displayName": "Brass Deep",
+        "canonical": "#b88c3c",
+        "oklch": "oklch(66.7% 0.110 79.7)",
         "tonalRamp": [
-          "oklch(15% 0.155 36.9)",
-          "oklch(25% 0.155 36.9)",
-          "oklch(35% 0.155 36.9)",
-          "oklch(47% 0.155 36.9)",
-          "oklch(59% 0.155 36.9)",
-          "oklch(71% 0.155 36.9)",
-          "oklch(83% 0.155 36.9)",
-          "oklch(95% 0.155 36.9)"
+          "oklch(15% 0.110 79.7)",
+          "oklch(25% 0.110 79.7)",
+          "oklch(35% 0.110 79.7)",
+          "oklch(47% 0.110 79.7)",
+          "oklch(59% 0.110 79.7)",
+          "oklch(71% 0.110 79.7)",
+          "oklch(83% 0.110 79.7)",
+          "oklch(95% 0.110 79.7)"
         ]
       },
-      "vermilion-soft": {
+      "brass-soft": {
         "role": "primary",
-        "displayName": "Vermilion Soft",
-        "canonical": "#f08b6b",
-        "oklch": "oklch(73.8% 0.131 38.3)",
+        "displayName": "Brass Soft",
+        "canonical": "#e8c582",
+        "oklch": "oklch(83.9% 0.094 83.0)",
         "tonalRamp": [
-          "oklch(15% 0.131 38.3)",
-          "oklch(25% 0.131 38.3)",
-          "oklch(35% 0.131 38.3)",
-          "oklch(47% 0.131 38.3)",
-          "oklch(59% 0.131 38.3)",
-          "oklch(71% 0.131 38.3)",
-          "oklch(83% 0.131 38.3)",
-          "oklch(95% 0.131 38.3)"
+          "oklch(15% 0.094 83.0)",
+          "oklch(25% 0.094 83.0)",
+          "oklch(35% 0.094 83.0)",
+          "oklch(47% 0.094 83.0)",
+          "oklch(59% 0.094 83.0)",
+          "oklch(71% 0.094 83.0)",
+          "oklch(83% 0.094 83.0)",
+          "oklch(95% 0.094 83.0)"
         ]
       },
-      "verdigris": {
+      "steel-blue": {
         "role": "secondary",
-        "displayName": "Verdigris",
-        "canonical": "#8fb9b0",
-        "oklch": "oklch(75.3% 0.047 180.4)",
+        "displayName": "Steel blue",
+        "canonical": "#a9bbd8",
+        "oklch": "oklch(78.8% 0.046 259.9)",
         "tonalRamp": [
-          "oklch(15% 0.047 180.4)",
-          "oklch(25% 0.047 180.4)",
-          "oklch(35% 0.047 180.4)",
-          "oklch(47% 0.047 180.4)",
-          "oklch(59% 0.047 180.4)",
-          "oklch(71% 0.047 180.4)",
-          "oklch(83% 0.047 180.4)",
-          "oklch(95% 0.047 180.4)"
+          "oklch(15% 0.046 259.9)",
+          "oklch(25% 0.046 259.9)",
+          "oklch(35% 0.046 259.9)",
+          "oklch(47% 0.046 259.9)",
+          "oklch(59% 0.046 259.9)",
+          "oklch(71% 0.046 259.9)",
+          "oklch(83% 0.046 259.9)",
+          "oklch(95% 0.046 259.9)"
         ]
       },
       "reading-text": {
         "role": "neutral",
         "displayName": "Reading Text",
-        "canonical": "#ece6d8",
-        "oklch": "oklch(92.6% 0.020 87.5)",
+        "canonical": "#f4f1ee",
+        "oklch": "oklch(96.0% 0.005 67.8)",
         "tonalRamp": [
-          "oklch(15% 0.020 87.5)",
-          "oklch(25% 0.020 87.5)",
-          "oklch(35% 0.020 87.5)",
-          "oklch(47% 0.020 87.5)",
-          "oklch(59% 0.020 87.5)",
-          "oklch(71% 0.020 87.5)",
-          "oklch(83% 0.020 87.5)",
-          "oklch(95% 0.020 87.5)"
+          "oklch(15% 0.005 67.8)",
+          "oklch(25% 0.005 67.8)",
+          "oklch(35% 0.005 67.8)",
+          "oklch(47% 0.005 67.8)",
+          "oklch(59% 0.005 67.8)",
+          "oklch(71% 0.005 67.8)",
+          "oklch(83% 0.005 67.8)",
+          "oklch(95% 0.005 67.8)"
         ]
       },
       "reading-dim": {
         "role": "neutral",
         "displayName": "Reading Dim",
-        "canonical": "#b7bcb4",
-        "oklch": "oklch(78.9% 0.012 133.4)",
+        "canonical": "#cbc0c2",
+        "oklch": "oklch(81.7% 0.013 4.8)",
         "tonalRamp": [
-          "oklch(15% 0.012 133.4)",
-          "oklch(25% 0.012 133.4)",
-          "oklch(35% 0.012 133.4)",
-          "oklch(47% 0.012 133.4)",
-          "oklch(59% 0.012 133.4)",
-          "oklch(71% 0.012 133.4)",
-          "oklch(83% 0.012 133.4)",
-          "oklch(95% 0.012 133.4)"
+          "oklch(15% 0.013 4.8)",
+          "oklch(25% 0.013 4.8)",
+          "oklch(35% 0.013 4.8)",
+          "oklch(47% 0.013 4.8)",
+          "oklch(59% 0.013 4.8)",
+          "oklch(71% 0.013 4.8)",
+          "oklch(83% 0.013 4.8)",
+          "oklch(95% 0.013 4.8)"
         ]
       },
       "reading-faint": {
         "role": "neutral",
         "displayName": "Reading Faint",
-        "canonical": "#8d9895",
-        "oklch": "oklch(67.0% 0.013 177.8)",
+        "canonical": "#a39497",
+        "oklch": "oklch(68.1% 0.018 3.9)",
         "tonalRamp": [
-          "oklch(15% 0.013 177.8)",
-          "oklch(25% 0.013 177.8)",
-          "oklch(35% 0.013 177.8)",
-          "oklch(47% 0.013 177.8)",
-          "oklch(59% 0.013 177.8)",
-          "oklch(71% 0.013 177.8)",
-          "oklch(83% 0.013 177.8)",
-          "oklch(95% 0.013 177.8)"
+          "oklch(15% 0.018 3.9)",
+          "oklch(25% 0.018 3.9)",
+          "oklch(35% 0.018 3.9)",
+          "oklch(47% 0.018 3.9)",
+          "oklch(59% 0.018 3.9)",
+          "oklch(71% 0.018 3.9)",
+          "oklch(83% 0.018 3.9)",
+          "oklch(95% 0.018 3.9)"
         ]
       },
       "rail-text": {
         "role": "neutral",
         "displayName": "Rail Text",
-        "canonical": "#b9c6c2",
-        "oklch": "oklch(81.5% 0.015 175.6)",
+        "canonical": "#dccdd0",
+        "oklch": "oklch(86.1% 0.017 3.7)",
         "tonalRamp": [
-          "oklch(15% 0.015 175.6)",
-          "oklch(25% 0.015 175.6)",
-          "oklch(35% 0.015 175.6)",
-          "oklch(47% 0.015 175.6)",
-          "oklch(59% 0.015 175.6)",
-          "oklch(71% 0.015 175.6)",
-          "oklch(83% 0.015 175.6)",
-          "oklch(95% 0.015 175.6)"
+          "oklch(15% 0.017 3.7)",
+          "oklch(25% 0.017 3.7)",
+          "oklch(35% 0.017 3.7)",
+          "oklch(47% 0.017 3.7)",
+          "oklch(59% 0.017 3.7)",
+          "oklch(71% 0.017 3.7)",
+          "oklch(83% 0.017 3.7)",
+          "oklch(95% 0.017 3.7)"
         ]
       },
       "rail-faint": {
         "role": "neutral",
         "displayName": "Rail Faint",
-        "canonical": "#9fb0ac",
-        "oklch": "oklch(74.3% 0.020 180.1)",
+        "canonical": "#bba8ac",
+        "oklch": "oklch(74.9% 0.023 3.3)",
         "tonalRamp": [
-          "oklch(15% 0.020 180.1)",
-          "oklch(25% 0.020 180.1)",
-          "oklch(35% 0.020 180.1)",
-          "oklch(47% 0.020 180.1)",
-          "oklch(59% 0.020 180.1)",
-          "oklch(71% 0.020 180.1)",
-          "oklch(83% 0.020 180.1)",
-          "oklch(95% 0.020 180.1)"
+          "oklch(15% 0.023 3.3)",
+          "oklch(25% 0.023 3.3)",
+          "oklch(35% 0.023 3.3)",
+          "oklch(47% 0.023 3.3)",
+          "oklch(59% 0.023 3.3)",
+          "oklch(71% 0.023 3.3)",
+          "oklch(83% 0.023 3.3)",
+          "oklch(95% 0.023 3.3)"
         ]
       },
       "status-go": {
@@ -359,33 +359,33 @@
       "status-hold": {
         "role": "tertiary",
         "displayName": "Status Hold",
-        "canonical": "#e2b65c",
-        "oklch": "oklch(79.8% 0.120 83.4)",
+        "canonical": "#f0a35a",
+        "oklch": "oklch(77.7% 0.128 62.5)",
         "tonalRamp": [
-          "oklch(15% 0.120 83.4)",
-          "oklch(25% 0.120 83.4)",
-          "oklch(35% 0.120 83.4)",
-          "oklch(47% 0.120 83.4)",
-          "oklch(59% 0.120 83.4)",
-          "oklch(71% 0.120 83.4)",
-          "oklch(83% 0.120 83.4)",
-          "oklch(95% 0.120 83.4)"
+          "oklch(15% 0.128 62.5)",
+          "oklch(25% 0.128 62.5)",
+          "oklch(35% 0.128 62.5)",
+          "oklch(47% 0.128 62.5)",
+          "oklch(59% 0.128 62.5)",
+          "oklch(71% 0.128 62.5)",
+          "oklch(83% 0.128 62.5)",
+          "oklch(95% 0.128 62.5)"
         ]
       },
       "status-fault": {
         "role": "tertiary",
         "displayName": "Status Fault",
-        "canonical": "#f07d7d",
-        "oklch": "oklch(71.9% 0.142 21.2)",
+        "canonical": "#ff8f8f",
+        "oklch": "oklch(77.0% 0.136 20.7)",
         "tonalRamp": [
-          "oklch(15% 0.142 21.2)",
-          "oklch(25% 0.142 21.2)",
-          "oklch(35% 0.142 21.2)",
-          "oklch(47% 0.142 21.2)",
-          "oklch(59% 0.142 21.2)",
-          "oklch(71% 0.142 21.2)",
-          "oklch(83% 0.142 21.2)",
-          "oklch(95% 0.142 21.2)"
+          "oklch(15% 0.136 20.7)",
+          "oklch(25% 0.136 20.7)",
+          "oklch(35% 0.136 20.7)",
+          "oklch(47% 0.136 20.7)",
+          "oklch(59% 0.136 20.7)",
+          "oklch(71% 0.136 20.7)",
+          "oklch(83% 0.136 20.7)",
+          "oklch(95% 0.136 20.7)"
         ]
       }
     },
@@ -470,7 +470,7 @@
       "refersTo": "button-primary",
       "description": "The one action on a screen.",
       "html": "<button class=\"ds-btn-primary\">New project</button>",
-      "css": ".ds-btn-primary{background:#e2643f;color:#1b1a17;border:1px solid #e2643f;border-radius:4px;padding:8px 16px;font:600 13px Geist,system-ui,sans-serif;cursor:pointer;transition:background .18s}.ds-btn-primary:hover{background:#f08b6b;border-color:#f08b6b}.ds-btn-primary:focus-visible{outline:2px solid #e2643f;outline-offset:2px}.ds-btn-primary:active{transform:translateY(1px)}"
+      "css": ".ds-btn-primary{background:#d6aa58;color:#18141a;border:1px solid #d6aa58;border-radius:4px;padding:8px 16px;font:600 13px Geist,system-ui,sans-serif;cursor:pointer;transition:background .18s}.ds-btn-primary:hover{background:#e8c582;border-color:#e8c582}.ds-btn-primary:focus-visible{outline:2px solid #d6aa58;outline-offset:2px}.ds-btn-primary:active{transform:translateY(1px)}"
     },
     {
       "name": "Default Button",
@@ -478,7 +478,7 @@
       "refersTo": "button",
       "description": "Secondary actions.",
       "html": "<button class=\"ds-btn\">Import</button>",
-      "css": ".ds-btn{background:#172326;color:#ece6d8;border:1px solid #34494e;border-radius:4px;padding:8px 16px;font:500 13px Geist,system-ui,sans-serif;cursor:pointer}.ds-btn:hover{background:#1f2e31;border-color:#8d9895}.ds-btn:focus-visible{outline:2px solid #e2643f;outline-offset:2px}"
+      "css": ".ds-btn{background:#24161a;color:#f4f1ee;border:1px solid #4e343b;border-radius:4px;padding:8px 16px;font:500 13px Geist,system-ui,sans-serif;cursor:pointer}.ds-btn:hover{background:#2e1c21;border-color:#a39497}.ds-btn:focus-visible{outline:2px solid #d6aa58;outline-offset:2px}"
     },
     {
       "name": "Object Label",
@@ -486,7 +486,7 @@
       "refersTo": "object-label",
       "description": "Signature: what it is, who lent it, when.",
       "html": "<div class=\"ds-label\"><span class=\"ds-label-k\">Recently saved</span><strong>The bakery logo uses a wheat-ear mark</strong><small>Claude · 21m ago</small><em>New</em></div>",
-      "css": ".ds-label{position:relative;display:grid;gap:2px;max-width:340px;padding:9px 52px 10px 12px;background:#ece6d8;color:#1b1a17;border-radius:2px;box-shadow:0 1px 0 rgb(0 0 0/.35);font-family:Geist,system-ui,sans-serif}.ds-label-k,.ds-label small{color:#5b5850;font-size:12px}.ds-label strong{font-size:13px;font-weight:600}.ds-label em{position:absolute;top:9px;right:10px;padding:1px 6px;border-radius:2px;background:#c24f2d;color:#fff8f0;font:600 11px/1.5 Geist,sans-serif;font-style:normal}"
+      "css": ".ds-label{position:relative;display:grid;gap:2px;max-width:340px;padding:9px 52px 10px 12px;background:#f4f1ee;color:#18141a;border-radius:2px;box-shadow:0 1px 0 rgb(0 0 0/.35);font-family:Geist,system-ui,sans-serif}.ds-label-k,.ds-label small{color:#5e5559;font-size:12px}.ds-label strong{font-size:13px;font-weight:600}.ds-label em{position:absolute;top:9px;right:10px;padding:1px 6px;border-radius:2px;background:#b88c3c;color:#fff8f0;font:600 11px/1.5 Geist,sans-serif;font-style:normal}"
     },
     {
       "name": "Vitrine",
@@ -494,7 +494,7 @@
       "refersTo": "case",
       "description": "A project case: label at the foot, count as its figure, a proportional collection bar.",
       "html": "<div class=\"ds-vit\"><b>12<small>items</small></b><div class=\"ds-vit-l\"><strong>Kyoto trip</strong><small>October travel plans</small></div><i style=\"--s:.6\"></i></div>",
-      "css": ".ds-vit{display:grid;grid-template-columns:1fr auto;gap:8px;width:260px;min-height:112px;align-content:end;padding:12px;border:1px solid #22333a;border-radius:6px;background:linear-gradient(180deg,rgb(236 230 216/.055),transparent 46%),#111b1d;font-family:Geist,system-ui,sans-serif}.ds-vit b{grid-column:2;grid-row:1;color:#ece6d8;font:600 20px/1 \"Geist Mono\",monospace;text-align:right}.ds-vit b small{display:block;color:#8d9895;font:400 12px Geist,sans-serif}.ds-vit-l{grid-column:1/-1;justify-self:start;padding:7px 9px 8px;background:#ece6d8;color:#1b1a17;border-radius:2px;display:grid}.ds-vit-l strong{font-size:13px}.ds-vit-l small{color:#5b5850;font-size:12px}.ds-vit i{grid-column:1/-1;height:2px;background:linear-gradient(#8fb9b0,#8fb9b0) no-repeat #22333a;background-size:calc(var(--s)*100%) 100%}"
+      "css": ".ds-vit{display:grid;grid-template-columns:1fr auto;gap:8px;width:260px;min-height:112px;align-content:end;padding:12px;border:1px solid #3a252b;border-radius:6px;background:linear-gradient(180deg,rgb(236 230 216/.055),transparent 46%),#1c1114;font-family:Geist,system-ui,sans-serif}.ds-vit b{grid-column:2;grid-row:1;color:#f4f1ee;font:600 20px/1 \"Geist Mono\",monospace;text-align:right}.ds-vit b small{display:block;color:#a39497;font:400 12px Geist,sans-serif}.ds-vit-l{grid-column:1/-1;justify-self:start;padding:7px 9px 8px;background:#f4f1ee;color:#18141a;border-radius:2px;display:grid}.ds-vit-l strong{font-size:13px}.ds-vit-l small{color:#5e5559;font-size:12px}.ds-vit i{grid-column:1/-1;height:2px;background:linear-gradient(#a9bbd8,#a9bbd8) no-repeat #3a252b;background-size:calc(var(--s)*100%) 100%}"
     },
     {
       "name": "Kind Tag",
@@ -502,7 +502,7 @@
       "refersTo": "kind-tag",
       "description": "The kind of a memory.",
       "html": "<span class=\"ds-kind\">Preference</span> <span class=\"ds-tag\">Gemini</span>",
-      "css": ".ds-kind{display:inline-block;padding:2px 7px;border-radius:2px;background:#ece6d8;color:#1b1a17;font:600 12px Geist,sans-serif}.ds-tag{display:inline-block;padding:2px 7px;border:1px solid #34494e;border-radius:2px;color:#b7bcb4;font:500 12px Geist,sans-serif}"
+      "css": ".ds-kind{display:inline-block;padding:2px 7px;border-radius:2px;background:#f4f1ee;color:#18141a;font:600 12px Geist,sans-serif}.ds-tag{display:inline-block;padding:2px 7px;border:1px solid #4e343b;border-radius:2px;color:#cbc0c2;font:500 12px Geist,sans-serif}"
     },
     {
       "name": "Search Field",
@@ -510,36 +510,36 @@
       "refersTo": "input",
       "description": "Text fields and selects.",
       "html": "<input class=\"ds-input\" placeholder=\"Search your memory space…\">",
-      "css": ".ds-input{width:280px;padding:9px 12px;background:#0b1314;color:#ece6d8;border:1px solid #34494e;border-radius:4px;font:13px Geist,sans-serif}.ds-input::placeholder{color:#8d9895}.ds-input:focus{outline:none;border-color:#e2643f}"
+      "css": ".ds-input{width:280px;padding:9px 12px;background:#140b0d;color:#f4f1ee;border:1px solid #4e343b;border-radius:4px;font:13px Geist,sans-serif}.ds-input::placeholder{color:#a39497}.ds-input:focus{outline:none;border-color:#d6aa58}"
     },
     {
       "name": "Rail Nav",
       "kind": "nav",
       "refersTo": "nav-item",
-      "description": "Petrol rail; current item marked in vermilion.",
+      "description": "Oxblood rail; current item marked in brass.",
       "html": "<nav class=\"ds-rail\"><a>Home</a><a class=\"on\">Memories</a><a>Projects</a></nav>",
-      "css": ".ds-rail{display:grid;gap:2px;width:180px;padding:8px;background:#0e2628;border-right:1px solid #1b3a3d;font:500 13px Geist,sans-serif}.ds-rail a{padding:9px 12px;border-radius:4px;color:#b9c6c2;cursor:pointer}.ds-rail a:hover{background:rgb(236 230 216/.06);color:#ece6d8}.ds-rail a.on{background:rgb(236 230 216/.08);color:#ece6d8;box-shadow:inset 2px 0 0 #e2643f}"
+      "css": ".ds-rail{display:grid;gap:2px;width:180px;padding:8px;background:#2a0f15;border-right:1px solid #43202a;font:500 13px Geist,sans-serif}.ds-rail a{padding:9px 12px;border-radius:4px;color:#dccdd0;cursor:pointer}.ds-rail a:hover{background:rgb(236 230 216/.06);color:#f4f1ee}.ds-rail a.on{background:rgb(236 230 216/.08);color:#f4f1ee;box-shadow:inset 2px 0 0 #d6aa58}"
     }
   ],
   "narrative": {
     "northStar": "The Gallery After Hours",
-    "overview": "EleSync keeps the things your assistants have learned about you, so the dashboard treats that memory as a collection you curate. The room is a museum gallery after closing: petrol-painted walls, cases lit faintly from their top edge, and on everything that matters, a small bone-white object label saying what it is, who lent it and when. Projects are the vitrines. Memories are the objects. Assistants are the lenders.\n\nThe room stays quiet so the labels can speak. There is one vermilion mark for the action, the selection and the thing that needs you. Everything else is tonal petrol and bone, ruled at one device pixel. The world lends type, palette, density and one signature move (the object label). Navigation, controls and layout stay the standard ones a dashboard user already knows.\n\nRejected on purpose: cute or cartoonish touches, and the generic SaaS dashboard (white or grey cards, a blue button, hero metrics).",
+    "overview": "EleSync keeps the things your assistants have learned about you, so the dashboard treats that memory as a collection you curate. The room is a museum gallery after closing: oxblood-painted walls, cases lit faintly from their top edge, and on everything that matters, a small paper-white object label saying what it is, who lent it and when. Projects are the vitrines. Memories are the objects. Assistants are the lenders.\n\nThe room stays quiet so the labels can speak. There is one brass mark for the action, the selection and the thing that needs you. Everything else is tonal oxblood and paper-white, ruled at one device pixel. The world lends type, palette, density and one signature move (the object label). Navigation, controls and layout stay the standard ones a dashboard user already knows.\n\nRejected on purpose: cute or cartoonish touches, and the generic SaaS dashboard (white or grey cards, a blue button, hero metrics).",
     "keyCharacteristics": [
-      "Petrol rail and near-black petrol room; cases one tonal step up, lit from the top edge.",
-      "The bone object label as the recurring signature: project names, recently saved memories, kinds of memory, the inspector header, the sign-in title.",
-      "One vermilion accent with jobs: the primary action, the current tab, \"New since your last visit\", \"under review\".",
+      "Oxblood rail and near-black oxblood room; cases one tonal step up, lit from the top edge.",
+      "The paper-white object label as the recurring signature: project names, recently saved memories, kinds of memory, the inspector header, the sign-in title.",
+      "One brass accent with jobs: the primary action, the current tab, \"New since your last visit\", \"under review\".",
       "Geist for everything, Geist Mono with tabular figures only for counts.",
       "Square-ish corners (2px labels, 4px controls, 6px cases). Nothing is a pill."
     ],
     "rules": [
       {
         "name": "The One Mark Rule",
-        "body": "Vermilion appears only where something is the action, the current place, or needs you. If two vermilion things compete on one screen, one of them is wrong.",
+        "body": "Brass appears only where something is the action, the current place, or needs you. If two brass things compete on one screen, one of them is wrong.",
         "section": "colors"
       },
       {
         "name": "The Three Inks Rule",
-        "body": "A label uses Label Ink, Label Mid and, at most, the vermilion mark. No other colours on bone.",
+        "body": "A label uses Label Ink, Label Mid and, at most, the brass mark. No other colours on paper-white.",
         "section": "colors"
       },
       {
@@ -569,8 +569,8 @@
       }
     ],
     "dos": [
-      "**Do** put a bone object label on anything the user curates: projects, saved memories, the inspector.",
-      "**Do** keep vermilion to the action, the current place and \"needs you\".",
+      "**Do** put a paper-white object label on anything the user curates: projects, saved memories, the inspector.",
+      "**Do** keep brass to the action, the current place and \"needs you\".",
       "**Do** use Geist Mono with tabular figures for every count.",
       "**Do** keep rules at one device pixel and corners at 2, 4 or 6px.",
       "**Do** keep assistant colours as small marks."

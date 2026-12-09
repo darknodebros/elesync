@@ -10,7 +10,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <script src="/static/dashboard-theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#0b1314">
+<meta name="theme-color" content="#140b0d">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -43,7 +43,7 @@ _HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <script src="/static/dashboard-theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#0b1314">
+<meta name="theme-color" content="#140b0d">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

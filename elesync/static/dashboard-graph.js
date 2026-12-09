@@ -23,7 +23,7 @@ const GRAPH_SOURCE_COLORS = {
 const GRAPH_UNLINKED_COLOR = '#8fa3c7';
 const GRAPH_LINK_COLOR = '#ff9f6b';
 const GRAPH_BACKGROUND = '#04060b';
-const GRAPH_GALLERY_BACKGROUND = '#0b1314';
+const GRAPH_GALLERY_BACKGROUND = '#140b0d';
 const GRAPH_MAX_ZOOM = 10;
 const GRAPH_MIN_ZOOM = 0.05;
 const GRAPH_AMBIENT_LIMIT = 3000;   // drift and travelling pulses only below this many nodes
@@ -164,8 +164,8 @@ function graphBackdrop(width, height, dpr) {
   // The Gallery theme hangs the cloud on a plain painted wall, lit softly from the top; no sky behind it.
   if (cosmic) {
     const light = c.createLinearGradient(0, 0, 0, height);
-    light.addColorStop(0, 'rgba(236,230,216,0.05)');
-    light.addColorStop(0.45, 'rgba(236,230,216,0)');
+    light.addColorStop(0, 'rgba(255,244,246,0.05)');
+    light.addColorStop(0.45, 'rgba(255,244,246,0)');
     c.fillStyle = light; c.fillRect(0, 0, width, height);
     return layer;
   }

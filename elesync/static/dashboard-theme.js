@@ -1,4 +1,4 @@
-/* Theme switch: "cosmic" (the Gallery look: petrol walls, bone labels, vermilion; the default) or "classic" (violet).
+/* Theme switch: "cosmic" (the Gallery look: oxblood walls, white labels, brass; the default) or "classic" (violet).
    The key stays "cosmic" so choices stored by earlier versions keep working.
    The page HTML starts as <html data-theme="cosmic">; this script, loaded first in the head, removes it before
    first paint when the user has picked Classic, so neither theme flashes. The sign-in page loads this too.
@@ -6,7 +6,7 @@
    'elesync-theme', so that key cannot tell a real choice from the old default and is dropped. */
 const THEME_KEY = 'elesync-theme-choice';
 const LEGACY_THEME_KEY = 'elesync-theme';
-const THEME_COLORS = { classic: '#0c0c14', cosmic: '#0b1314' };
+const THEME_COLORS = { classic: '#0c0c14', cosmic: '#140b0d' };
 // Images that cannot take a CSS filter (or turn red and green under a hue shift) have gold copies,
 // made by scripts/build_cosmic_icons.py: [selector, attribute, classic file, cosmic file].
 const THEME_IMAGES = [
