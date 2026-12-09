@@ -6,6 +6,9 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Sharing elesync.dev now shows a preview card with the demo thumbnail, and the README opens with a clickable video thumbnail.
+
 ## [1.24.87] - 2026-12-09
 
 A 2-minute demo video.

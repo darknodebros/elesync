@@ -24,6 +24,11 @@ DOWNLOAD_URL = f"{OFFICIAL_REPO}/releases/latest"
 # this same site (pages.yml copies them next to index.html). Nothing external.
 SITE_MEDIA = ("docs/media/elesync-demo.mp4", "docs/media/elesync-demo-poster.jpg")
 
+# Link previews (X, LinkedIn, Discord, WhatsApp...) read <meta content=...>. The
+# page loads none of it itself; any URL there must still be this site's own.
+SITE_URL = "https://elesync.dev/"
+SHARE_IMAGE = f"{SITE_URL}docs/media/elesync-demo-thumb.jpg"
+
 
 def check_source(html: str) -> list[str]:
     """Return every problem with the landing page source (empty when fine)."""
@@ -35,6 +40,12 @@ def check_source(html: str) -> list[str]:
     foreign = [value for value in loaded if value not in SITE_MEDIA]
     if foreign:
         errors.append(f"index.html may load only its own media {SITE_MEDIA}: {foreign}")
+    meta_urls = re.findall(r'<meta\b[^>]*\bcontent\s*=\s*"(https?://[^"]*)"', html, re.I)
+    off_site = [url for url in meta_urls if not url.startswith(SITE_URL)]
+    if off_site:
+        errors.append(f"index.html meta tags may point only at {SITE_URL}: {off_site}")
+    if not re.search(rf'property="og:image"\s+content="{re.escape(SHARE_IMAGE)}"', html):
+        errors.append(f"index.html must set og:image to {SHARE_IMAGE} for link previews")
     if re.search(r"<link\b", html, re.IGNORECASE):
         errors.append("index.html must not load stylesheets or other <link> resources")
     links = re.findall(r'\bhref\s*=\s*"([^"]*)"', html, re.IGNORECASE)

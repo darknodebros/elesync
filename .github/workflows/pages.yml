@@ -35,9 +35,10 @@ jobs:
           cp index.html _site/
           cp CNAME _site/
           # The page's own demo video and poster, at the same paths index.html
-          # uses (scripts/verify_site.py SITE_MEDIA lists them). Nothing else.
+          # uses (verify_site.py SITE_MEDIA), plus the link-preview thumbnail
+          # (SHARE_IMAGE). Nothing else.
           mkdir -p _site/docs/media
-          cp docs/media/elesync-demo.mp4 docs/media/elesync-demo-poster.jpg _site/docs/media/
+          cp docs/media/elesync-demo.mp4 docs/media/elesync-demo-poster.jpg docs/media/elesync-demo-thumb.jpg _site/docs/media/
           # No Jekyll: the
           # site is one static file, and running the whole repo (source,
           # tests, examples, a 2.7MB demo gif) through Jekyll on every push

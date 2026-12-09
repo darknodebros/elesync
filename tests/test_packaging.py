@@ -322,12 +322,22 @@ class TestLandingPage(unittest.TestCase):
                 self.assertIn(media, pages, f"pages.yml does not publish {media}")
                 self.assertIn(f'"{media}"', self.html, f"index.html does not use {media}")
 
+    def test_link_preview_image_exists_and_is_published(self):
+        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        share = self.verify_site.SHARE_IMAGE.removeprefix(self.verify_site.SITE_URL)
+        self.assertTrue((ROOT / share).is_file(), f"{share} is missing")
+        self.assertIn(share, pages, f"pages.yml does not publish {share}")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"]({share})](https://elesync.dev/#demo)", readme)
+
     def test_ci_runs_the_source_check(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("python scripts/verify_site.py --check-source index.html", ci)
 
     def test_source_check_rejects_scripts_resources_and_foreign_links(self):
         ok = (
+            '<meta property="og:image" '
+            'content="https://elesync.dev/docs/media/elesync-demo-thumb.jpg">'
             '<p>Free beta</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
             "Download</a>"
         )
@@ -339,6 +349,9 @@ class TestLandingPage(unittest.TestCase):
         )
         self.assertEqual(self.verify_site.check_source(ok + own_video), [])
         for bad in (
+            ok.replace('property="og:image"', 'property="og:x"'),
+            ok + '<meta property="og:video" content="https://tracker.example/v.mp4">',
+            ok + '<meta name="twitter:image" content="http://elesync.dev.evil.example/a.jpg">',
             ok + '<video src="https://cdn.example/demo.mp4"></video>',
             ok + '<video src="docs/media/other.mp4"></video>',
             ok + '<video poster="https://tracker.example/p.jpg"></video>',
