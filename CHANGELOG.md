@@ -6,8 +6,15 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.87] - 2026-12-09
+
+A 2-minute demo video.
+
 ### Added
-- A 2-minute captioned demo video, on the elesync.dev front page and linked from the README.
+- A 2-minute captioned demo video: import your AI history, let Claude save a fact, watch ChatGPT
+  find it, catch a contradiction, revoke an assistant and hand the project to Grok. Watch it on
+  [elesync.dev](https://elesync.dev/#demo) or
+  [on GitHub](https://github.com/darknodebros/elesync/blob/v1.24.87/docs/media/elesync-demo.mp4).
 
 ## [1.24.86] - 2026-12-09
 
