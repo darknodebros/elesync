@@ -10,7 +10,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <script src="/static/dashboard-theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#100f0d">
+<meta name="theme-color" content="#140b0d">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -43,7 +43,7 @@ _HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <script src="/static/dashboard-theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#100f0d">
+<meta name="theme-color" content="#140b0d">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -112,13 +112,20 @@ _HTML = """<!DOCTYPE html>
 
     <!-- ══ OVERVIEW ══ -->
     <div class="page active cc-overview" id="page-overview">
-      <header class="cc-header"><div><h1 id="workspace-heading">Your workspace</h1><p>One place for your projects, memories, and connected assistants.</p></div><div class="cc-header-actions"><button type="button" class="cc-search" aria-label="Search projects, notes, memories" aria-haspopup="dialog" onclick="openCmdk()"><span aria-hidden="true"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-magnifying-glass"/></svg></span><span class="cc-search-label">Search projects, notes, memories…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="btn btn-primary" onclick="newProject()"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-plus"/></svg>New project</button></div></header>
-      <div class="cc-project-heading" id="workspace-projects-heading"><strong>Other projects</strong><button class="text-button" onclick="go('projects')">View all →</button></div>
-      <div id="workspace-projects" class="workspace-project-strip cc-project-strip"><div class="empty-sub">Loading your projects…</div></div>
+      <header class="cc-header"><div><h1 id="workspace-heading">What EleSync knows about you</h1><p><span id="workspace-greeting"></span> Your projects, memories and connected assistants, kept in a vault on this computer.</p></div><div class="cc-header-actions"><button type="button" class="cc-search" aria-label="Search projects, notes, memories" aria-haspopup="dialog" onclick="openCmdk()"><span aria-hidden="true"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-magnifying-glass"/></svg></span><span class="cc-search-label">Search projects, notes, memories…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="btn btn-primary" onclick="newProject()"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-plus"/></svg>New project</button></div></header>
       <div id="overview-health" class="cc-health" role="status" aria-label="Vault health"></div>
+      <section class="gallery-wall" aria-labelledby="gallery-wall-title">
+        <div class="cc-project-heading"><h2 id="gallery-wall-title">Projects</h2><button class="text-button" onclick="go('projects')">View all →</button></div>
+        <div class="gallery-row">
+          <section class="active-project-card dashboard-card cc-active-project" id="overview-active-project"><div class="empty-state compact"><div class="empty-icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-folders"/></svg></div><div class="empty-text">Your project workspace will appear here.</div><div class="empty-sub">Select a project above to see its memories, notes, and activity.</div><button class="btn btn-primary btn-sm" onclick="go('projects')">Open projects →</button></div></section>
+          <div class="gallery-others">
+            <div class="gallery-others-heading" id="workspace-projects-heading">Other projects</div>
+            <div id="workspace-projects" class="workspace-project-strip cc-project-strip"><div class="empty-sub">Loading your projects…</div></div>
+          </div>
+        </div>
+      </section>
       <main class="cc-command-grid">
         <div class="cc-hero-graph"><canvas id="home-graph" role="img" aria-label="Your memories as a live graph. Click to open the knowledge graph." title="Open the knowledge graph"></canvas></div>
-        <section class="active-project-card dashboard-card cc-active-project" id="overview-active-project"><div class="empty-state compact"><div class="empty-icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-folders"/></svg></div><div class="empty-text">Your project workspace will appear here.</div><div class="empty-sub">Select a project above to see its memories, notes, and activity.</div><button class="btn btn-primary btn-sm" onclick="go('projects')">Open projects →</button></div></section>
         <aside class="workspace-stats cc-stats"><button class="workspace-stat-card cyan" onclick="go('browse')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-brain"/></svg></span><strong id="overview-memories">…</strong><small>Memories</small><em>Open →</em></button><button class="workspace-stat-card violet" onclick="go('browse')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-note"/></svg></span><strong id="overview-notes">…</strong><small>Notes</small><em>Open →</em></button><button class="workspace-stat-card amber" onclick="go('conflicts')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-git-merge"/></svg></span><strong id="overview-review">…</strong><small>To review</small><em>Open →</em></button></aside>
         <section class="dashboard-card collaborators-card cc-collaborators"><div class="dashboard-card-heading"><div><h2>Who can use this project</h2></div><button class="text-button" onclick="go('connect')">Manage →</button></div><div class="collaborator-list" id="overview-collaborators"><div class="empty-state compact"><div class="empty-text">No AI collaborators connected.</div><div class="empty-sub">Connect an assistant when your project is ready.</div></div></div></section>
         <section class="dashboard-card overview-import-card cc-imports"><div class="dashboard-card-heading"><div><h2>Bring knowledge in</h2></div><button class="text-button" onclick="go('import')">View all →</button></div><p class="dashboard-card-subtitle">Bring in your past conversations and knowledge.</p><div class="overview-import-grid"><button onclick="go('import')"><span class="import-tile-icon chatgpt-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-open-ai-logo"/></svg></span><span><strong>ChatGPT Archive</strong><small>.json or .zip</small></span></button><button onclick="go('import')"><span class="import-tile-icon claude-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-asterisk"/></svg></span><span><strong>Claude Export</strong><small>.json</small></span></button><button onclick="go('import')"><span class="import-tile-icon gemini-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-star-four"/></svg></span><span><strong>Gemini Export</strong><small>.json</small></span></button><button onclick="go('import')"><span class="import-tile-icon whatsapp-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-whatsapp-logo"/></svg></span><span><strong>WhatsApp Chats</strong><small>.txt or .zip</small></span></button></div><button class="overview-dropzone" onclick="go('import')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-upload-simple"/></svg></span><strong>Choose files to import</strong><small>Open Import to browse or drop files</small></button></section>
