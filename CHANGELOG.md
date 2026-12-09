@@ -6,6 +6,20 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.89] - 2026-12-09
+
+A new look for the dashboard: "The Gallery".
+
+### Changed
+- The default dashboard theme is now The Gallery: oxblood walls and panels, paper-white
+  object labels that say what each project or memory is, who it came from and when, and one
+  brass accent for the main action, the current tab and anything new. Classic stays available.
+- Home now leads with what EleSync knows: the title says so, and your projects come first,
+  each with a count and a bar sized against the largest one.
+- Memories saved since your last visit carry a "New" tag until you open them.
+- The knowledge graph sits on a plain wall in the new theme, and the sign-in page matches it.
+- The installed web app's offline cache moves to v72 so phones and desktops pick up the new look.
+
 ## [1.24.88] - 2026-12-09
 
 A new demo video, and the `ele demo` command is gone.
