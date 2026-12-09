@@ -6,6 +6,14 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+- The `ele demo` command, its presenter keys and the `/api/demo` endpoints. It existed only
+  to record the demo video and wrote scripted, made-up data into a vault.
+
+### Changed
+- The demo video is re-recorded in the current graphite theme (90 seconds), keeping the real
+  Claude Desktop and Grok conversations.
+
 ### Added
 - Sharing elesync.dev now shows a preview card with the demo thumbnail, and the README opens with a clickable video thumbnail.
 

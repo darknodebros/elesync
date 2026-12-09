@@ -1105,62 +1105,6 @@ def cmd_web(args) -> int:
     return 0
 
 
-def cmd_demo(args) -> int:
-    """Open the dashboard on a throwaway vault with presenter keys 0–9."""
-    import tempfile
-
-    from . import demo
-    from .web import serve
-
-    root = (
-        Path(args.dir).expanduser()
-        if getattr(args, "dir", None)
-        else Path(tempfile.mkdtemp(prefix="elesync-demo-"))
-    )
-    vault = root / "EleSyncVault"
-    # The presenter keys write fake conversations, projects and access grants.
-    # `<dir>/EleSyncVault` is also the default real vault's name (e.g. `--dir ~`),
-    # so only reuse a folder that is empty or was created by `ele demo`.
-    # The marker lives inside the demo vault, so it is removed with it and can
-    # never vouch for a real vault created later at the same path.
-    marker = vault / ".elesync-demo"
-    if vault.exists() and any(vault.iterdir()) and not marker.exists():
-        print(
-            f"Refusing to run the demo in {vault}: it already holds a vault that "
-            "`ele demo` did not create. Pick an empty folder, or omit --dir to use "
-            "a new temporary one.",
-            file=sys.stderr,
-        )
-        return 2
-    vault.mkdir(parents=True, exist_ok=True)
-    marker.write_text("Created by `ele demo`. Safe to delete.\n", encoding="utf-8")
-    # Keep the demo's settings out of the real EleSync config.
-    config_home = root / "config"
-    config_home.mkdir(parents=True, exist_ok=True)
-    os.environ["APPDATA"] = str(config_home)
-    os.environ.pop("ELESYNC_BACKUP_DIR", None)
-    # A real backup of the demo vault, so the health row starts out green.
-    from ._parser import build_parser
-
-    backup_args = build_parser().parse_args(["--vault", str(vault), "backup"])
-    backup_args.func(backup_args)
-
-    print(f"Demo vault: {vault}")
-    print("Presenter keys (press outside text fields; nothing is shown on screen):")
-    for step in demo.STEPS:
-        print(f"  {step['key']}  {step['label']}")
-    print("  `  show or hide this list in the browser")
-    serve(
-        vault_dir=str(vault),
-        host="127.0.0.1",
-        port=args.port,
-        open_browser=not args.no_browser,
-        lang=get_language(),
-        demo=True,
-    )
-    return 0
-
-
 # --- web-user commands live in commands/web_users.py -------------------------
 
 

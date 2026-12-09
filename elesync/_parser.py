@@ -33,7 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
         cmd_connect_local,
         cmd_connect_remote,
         cmd_decrypt,
-        cmd_demo,
         cmd_doctor,
         cmd_embed,
         cmd_encrypt,
@@ -774,13 +773,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pweb.set_defaults(func=cmd_web)
 
-    pdemo = sub.add_parser(
-        "demo", help="Open the dashboard on a throwaway demo vault with presenter keys"
-    )
-    pdemo.add_argument("--dir", help="Folder for the demo vault (default: a new temp folder)")
-    pdemo.add_argument("--port", type=int, default=7490, help="Port to listen on (default: 7490)")
-    pdemo.add_argument("--no-browser", action="store_true", help="Don't auto-open the browser")
-    pdemo.set_defaults(func=cmd_demo)
     web_sub = pweb.add_subparsers(dest="web_cmd")
 
     pweb_adduser = web_sub.add_parser("adduser", help="Add a login for this vault's web dashboard")

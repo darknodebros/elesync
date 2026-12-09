@@ -864,12 +864,20 @@ class TestReadinessEndpoint(WebServerTestCase):
         self.assertTrue(all("ai" in c for c in data["remote_clients"] + data["local_clients"]))
 
 
-class TestDemoEndpointsOffByDefault(WebServerTestCase):
-    def test_demo_is_disabled_outside_ele_demo(self):
-        code, data = _get(self.port, "/api/demo")
-        self.assertEqual((code, data), (200, {"enabled": False, "steps": []}))
+class TestDemoModeIsGone(WebServerTestCase):
+    """`ele demo` was removed: its scripted steps wrote fake data into a vault."""
+
+    def test_demo_endpoints_do_not_exist(self):
+        self.assertEqual(_get(self.port, "/api/demo")[0], 404)
         self.assertEqual(_get(self.port, "/api/demo/history")[0], 404)
         self.assertEqual(_post(self.port, "/api/demo/step", {"step": "connect"})[0], 404)
+
+    def test_demo_command_does_not_exist(self):
+        from elesync._parser import build_parser
+
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
+            build_parser().parse_args(["demo"])
+        self.assertFalse((Path(__file__).parent.parent / "elesync" / "demo.py").exists())
 
 
 class TestProjectDiscoveryEndpoints(WebServerTestCase):

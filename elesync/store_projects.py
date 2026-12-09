@@ -77,9 +77,8 @@ class ProjectMixin:
     resolved_pairs: Callable[[], set]
     embeddings_dict: Callable[[], dict[str, list[float]]]
 
-    # `ele demo` sets this so a project gets the same id on every run (an MCP
-    # client connected to the demo project keeps working after a reset).
-    # Everywhere else ids are random.
+    # Optional hook for a predictable project id (tests use it to know an id
+    # before the project exists). Left unset, ids are random.
     project_id_factory: Callable[[str], str] | None = None
 
     def _record_project_event_unsafe(

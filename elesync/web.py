@@ -83,7 +83,6 @@ class _ServerState:
         self.retired_stores: set[MemoryStore] = set()
         self.lock = threading.RLock()
         self.port = 8917
-        self.demo_mode = False
         from .tunnel import TunnelManager
 
         self.tunnel_manager = TunnelManager()
@@ -2781,23 +2780,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(_api_readiness())
 
         elif path == "/api/setup":
-            status = _api_setup_status()
-            if _state.demo_mode:
-                # The demo runs on a throwaway vault; never offer first-run setup.
-                status["first_run"] = False
-            self._send_json(status)
-
-        elif path == "/api/demo":
-            from . import demo
-
-            self._send_json(
-                {"enabled": _state.demo_mode, "steps": demo.STEPS if _state.demo_mode else []}
-            )
-
-        elif path == "/api/demo/history" and _state.demo_mode:
-            from . import demo
-
-            self._send_json(demo.history_export())
+            self._send_json(_api_setup_status())
 
         elif path == "/api/memories":
             self._send_json(_api_memories(params))
@@ -3438,17 +3421,6 @@ class _Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 self._fail(e)
 
-        elif path == "/api/demo/step" and _state.demo_mode:
-            try:
-                from . import demo
-
-                body = self._read_body()
-                self._send_json(
-                    demo.run_step(_get_store(), _state.vault_dir, str(body.get("step", "")))
-                )
-            except ValueError as e:
-                self._fail(e)
-
         elif path == "/api/project-discovery/accept":
             try:
                 self._send_json(_project_api().accept_discovered(self._read_body()), 201)
@@ -3706,7 +3678,6 @@ def serve(
     tls_cert: str | None = None,
     tls_key: str | None = None,
     allow_insecure_network: bool = False,
-    demo: bool = False,
 ) -> None:
     if bool(tls_cert) != bool(tls_key):
         raise ValueError("Both --tls-cert and --tls-key are required for HTTPS")
@@ -3791,10 +3762,6 @@ def serve(
 
         embedder = _embeddings.load_embedder()
     _state.store = MemoryStore(vault_path, key=key, embedder=embedder)
-    if demo:
-        from .demo import stable_project_id
-
-        _state.store.project_id_factory = stable_project_id
 
     from . import web_auth as _web_auth
 
@@ -3814,7 +3781,6 @@ def serve(
         )
 
     _state.port = port
-    _state.demo_mode = demo
     server = BoundedHTTPServer((host, port), _Handler)
 
     # TLS: wrap the socket if cert + key were provided. This is the

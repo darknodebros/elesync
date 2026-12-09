@@ -25,7 +25,7 @@
   --glow-cyan: 0 0 0 1px rgb(var(--accent2-rgb) / .3);
   --transition: 0.15s ease;
   /* Layering scale: use these, never a bare number. */
-  --z-raised: 1; --z-sticky: 5; --z-sidebar: 10; --z-tabbar: 20; --z-popover: 40; --z-backdrop: 49; --z-panel: 50; --z-demo: 60; --z-dialog: 100; --z-toast: 200;
+  --z-raised: 1; --z-sticky: 5; --z-sidebar: 10; --z-tabbar: 20; --z-popover: 40; --z-backdrop: 49; --z-panel: 50; --z-dialog: 100; --z-toast: 200;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 14px; }
