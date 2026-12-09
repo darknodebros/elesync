@@ -302,18 +302,34 @@ const previousVisit = (() => {
     return before;
   } catch (_) { return 0; }
 })();
-function openedRecentIds() {
-  try { return new Set(JSON.parse(localStorage.getItem(RECENT_SEEN_KEY) || '[]')); } catch (_) { return new Set(); }
+// Memories marked new stay pending across visits until opened, so a reload
+// before opening one does not silently drop its "New" tag.
+const RECENT_PENDING_KEY = 'elesync-recent-pending';
+const RECENT_ID_LIMIT = 200;
+function readIdSet(key) {
+  try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch (_) { return new Set(); }
 }
-function markRecentOpened(id) {
+function writeIdSet(key, ids) {
   try {
-    const ids = [...openedRecentIds(), id].slice(-200);
-    localStorage.setItem(RECENT_SEEN_KEY, JSON.stringify(ids));
+    localStorage.setItem(key, JSON.stringify([...ids].slice(-RECENT_ID_LIMIT)));
   } catch (_) { /* private mode: the mark simply clears on reload */ }
 }
+function openedRecentIds() {
+  return readIdSet(RECENT_SEEN_KEY);
+}
+function markRecentOpened(id) {
+  writeIdSet(RECENT_SEEN_KEY, new Set([...openedRecentIds(), id]));
+  const pending = readIdSet(RECENT_PENDING_KEY);
+  if (pending.delete(id)) writeIdSet(RECENT_PENDING_KEY, pending);
+}
 function isNewAcquisition(item, opened) {
+  if (opened.has(item.id)) return false;
+  const pending = readIdSet(RECENT_PENDING_KEY);
+  if (pending.has(item.id)) return true;
   const created = Date.parse(item.created_at || '');
-  return Boolean(previousVisit) && created > previousVisit && !opened.has(item.id);
+  if (!previousVisit || !(created > previousVisit)) return false;
+  writeIdSet(RECENT_PENDING_KEY, new Set([...pending, item.id]));
+  return true;
 }
 
 async function renderRecentMemories(el) {
