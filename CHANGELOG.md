@@ -6,6 +6,15 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.90] - 2026-12-10
+
+The dashboard goes back to its previous look.
+
+### Changed
+- Restores the dashboard colours, Home layout, sign-in page and graph from 1.24.88, undoing
+  the "Gallery" redesign in 1.24.89. The installed web app's offline cache moves to v73 so
+  phones and desktops pick up the restored look.
+
 ## [1.24.89] - 2026-12-09
 
 A new look for the dashboard: "The Gallery".

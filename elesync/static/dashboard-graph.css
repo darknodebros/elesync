@@ -42,7 +42,7 @@
 
 /* Home banner: the live graph fills the hero slot on its own. The active-project text and buttons are
    hidden (the project list below and the sidebar still offer every action); clicking the graph opens it in full. */
-.cc-command-grid .cc-hero-graph { grid-area:graph; position:relative; min-height:300px; overflow:hidden; border:1px solid rgb(var(--accent-rgb) / .55); border-radius:var(--radius); background:#04060b; }
+.cc-command-grid .cc-hero-graph { grid-area:active; position:relative; min-height:300px; overflow:hidden; border:1px solid rgb(var(--accent-rgb) / .55); border-radius:var(--radius); background:#04060b; }
 .cc-hero-graph canvas { position:absolute; inset:0; display:block; width:100%; height:100%; cursor:pointer; }
 .cc-command-grid .cc-active-project { display:none; }
 @media(max-width:700px) { .cc-command-grid .cc-hero-graph { min-height:240px; } }
