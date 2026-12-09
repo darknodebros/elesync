@@ -2,9 +2,10 @@
 
 Two checks share this file so CI, the tests and the Pages deployment agree:
 
-* ``check_source`` -- the page stays one self-contained file (no scripts, no
-  external resources) and links only to the official repository, including
-  its latest release page so visitors can get the beta.
+* ``check_source`` -- the page stays self-contained (no scripts, no external
+  resources; the only files it loads are its own demo video and poster) and
+  links only to the official repository, including its latest release page so
+  visitors can get the beta.
 * ``verify`` -- the deployed HTML and content type match this source commit.
 """
 
@@ -19,15 +20,21 @@ ROOT = Path(__file__).resolve().parent.parent
 OFFICIAL_REPO = "https://github.com/darknodebros/elesync"
 DOWNLOAD_URL = f"{OFFICIAL_REPO}/releases/latest"
 
+# The only files the page may load: the demo video and its poster, served from
+# this same site (pages.yml copies them next to index.html). Nothing external.
+SITE_MEDIA = ("docs/media/elesync-demo.mp4", "docs/media/elesync-demo-poster.jpg")
+
 
 def check_source(html: str) -> list[str]:
     """Return every problem with the landing page source (empty when fine)."""
     errors = []
     if "<script" in html.lower():
         errors.append("index.html must not contain scripts")
-    sources = re.findall(r"\bsrc\s*=", html, re.IGNORECASE)
-    if sources:
-        errors.append("index.html must not load external resources (src=)")
+    attrs = re.findall(r"\b(?:src|poster|srcset)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", html, re.I)
+    loaded = [value.strip("\"'") for value in attrs]
+    foreign = [value for value in loaded if value not in SITE_MEDIA]
+    if foreign:
+        errors.append(f"index.html may load only its own media {SITE_MEDIA}: {foreign}")
     if re.search(r"<link\b", html, re.IGNORECASE):
         errors.append("index.html must not load stylesheets or other <link> resources")
     links = re.findall(r'\bhref\s*=\s*"([^"]*)"', html, re.IGNORECASE)

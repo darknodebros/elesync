@@ -142,7 +142,7 @@ jobs:
           uv export --locked --all-extras --all-groups --no-emit-project --output-file "$RUNNER_TEMP/locked-requirements.txt" > /dev/null
           python -m pip_audit --no-deps --disable-pip --require-hashes -r "$RUNNER_TEMP/locked-requirements.txt"
 
-      # The Pages deployment publishes ONLY index.html and CNAME. Keep the page
+      # The Pages deployment publishes ONLY index.html, CNAME and the demo video. Keep the page
       # self-contained and its links pointed at the official repository.
       - name: Landing page integrity
         run: python scripts/verify_site.py --check-source index.html

@@ -14,6 +14,8 @@
 
 EleSync gives you a private workspace that your AI tools can share.
 
+**[▶ Watch the 2-minute demo](docs/media/elesync-demo.mp4)**: import your history, let Claude save a fact, watch ChatGPT find it, catch a contradiction and hand the project to Grok. It's also on [elesync.dev](https://elesync.dev).
+
 When every AI assistant keeps a separate history, you repeat the same background,
 preferences, decisions, and project details over and over. EleSync keeps the durable
 context you choose in a local vault, then lets approved assistants use that context
@@ -263,7 +265,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.86** (1230 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.86** (1231 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

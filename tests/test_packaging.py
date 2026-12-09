@@ -314,6 +314,14 @@ class TestLandingPage(unittest.TestCase):
         self.assertIn("cp index.html _site/", pages)
         self.assertIn("cp CNAME _site/", pages)
 
+    def test_page_media_exists_and_is_published(self):
+        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        for media in self.verify_site.SITE_MEDIA:
+            with self.subTest(media=media):
+                self.assertTrue((ROOT / media).is_file(), f"{media} is missing")
+                self.assertIn(media, pages, f"pages.yml does not publish {media}")
+                self.assertIn(f'"{media}"', self.html, f"index.html does not use {media}")
+
     def test_ci_runs_the_source_check(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("python scripts/verify_site.py --check-source index.html", ci)
@@ -325,7 +333,17 @@ class TestLandingPage(unittest.TestCase):
         )
         self.assertEqual(self.verify_site.check_source(ok), [])
         self.assertEqual(self.verify_site.check_source(ok + '<a href="#install">Install</a>'), [])
+        own_video = (
+            '<video controls poster="docs/media/elesync-demo-poster.jpg" '
+            'src="docs/media/elesync-demo.mp4"></video>'
+        )
+        self.assertEqual(self.verify_site.check_source(ok + own_video), [])
         for bad in (
+            ok + '<video src="https://cdn.example/demo.mp4"></video>',
+            ok + '<video src="docs/media/other.mp4"></video>',
+            ok + '<video poster="https://tracker.example/p.jpg"></video>',
+            ok + "<img src=https://tracker.example/pixel.gif>",
+            ok + '<img srcset="https://tracker.example/a.png 2x">',
             ok + '<a href="#">top</a>',
             ok + '<a href="//evil.example#x">x</a>',
             ok + '<a href="javascript:alert(1)">x</a>',

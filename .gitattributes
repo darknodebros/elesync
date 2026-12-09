@@ -6,3 +6,5 @@
 # Binaries must never be line-ending- or diff-processed.
 *.png binary
 *.gif binary
+*.mp4 binary
+*.jpg binary

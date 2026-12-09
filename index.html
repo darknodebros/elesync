@@ -177,6 +177,16 @@
     .head.center { margin-left: auto; margin-right: auto; text-align: center; justify-items: center; }
     .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 
+    /* Demo video */
+    .demo { padding: clamp(3.5rem, 7vw, 5.5rem) 0; }
+    .demo .head { margin-bottom: 2rem; }
+    .player {
+      position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border2); background: #060817;
+      box-shadow: 0 40px 120px -30px rgb(0 0 0 / .8), 0 0 0 1px rgb(var(--accent-rgb) / .08);
+    }
+    .player video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #060817; }
+    .demo-notes { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; margin-top: 1.1rem; color: var(--text3); font-size: .9rem; }
+
     /* Problem strip */
     .strip { padding: 2.2rem 0; background: var(--surface); }
     .strip .wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
@@ -431,6 +441,7 @@
       <a class="brand" href="#top" aria-label="EleSync home"><span class="mark" aria-hidden="true"></span>EleSync</a>
       <span class="tag">Free public beta</span>
       <nav class="nav-links" aria-label="Sections">
+        <a href="#demo">Demo</a>
         <a href="#how">How it works</a>
         <a href="#features">Features</a>
         <a href="#connect">Connect AI</a>
@@ -454,7 +465,7 @@
           <p class="lede">Start a project with one assistant and finish it with another. You decide what each one can see.</p>
           <div class="actions">
             <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download the free beta <span class="arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="btn" href="#how">See how it works</a>
+            <a class="btn" href="#demo">Watch the 2-minute demo</a>
           </div>
           <div class="platforms" aria-label="Supported platforms">
             <span>Windows installer</span><span>Linux x86-64</span><span>macOS via Python</span><span>No account needed</span>
@@ -477,6 +488,23 @@
         </div>
       </div>
     </div>
+
+    <!-- Demo video -->
+    <section class="demo" id="demo">
+      <div class="wrap">
+        <div class="head center">
+          <span class="eyebrow">See it in action</span>
+          <h2>Two minutes, three assistants, one memory.</h2>
+          <p class="lede">Import your history, let Claude save a fact, watch ChatGPT find it, catch a contradiction, revoke an assistant, and hand the whole project to Grok.</p>
+        </div>
+        <div class="player">
+          <video controls preload="metadata" playsinline poster="docs/media/elesync-demo-poster.jpg" src="docs/media/elesync-demo.mp4" aria-label="EleSync demo video, 2 minutes, captioned, no sound">
+            Your browser can&rsquo;t play this video. <a href="https://github.com/darknodebros/elesync/blob/master/docs/media/elesync-demo.mp4">Watch it on GitHub</a>.
+          </video>
+        </div>
+        <p class="demo-notes"><span>Captioned, no sound</span><span>Recorded on a throwaway demo vault</span><span>Real Claude Desktop and Grok</span></p>
+      </div>
+    </section>
 
     <!-- Strip -->
     <div class="strip">

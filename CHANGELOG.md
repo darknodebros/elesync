@@ -6,6 +6,9 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A 2-minute captioned demo video, on the elesync.dev front page and linked from the README.
+
 ## [1.24.86] - 2026-12-09
 
 A new Windows installer and a full website.
