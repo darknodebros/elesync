@@ -256,7 +256,7 @@ class TestPwaAssets(unittest.TestCase):
             encoding="utf-8"
         )
         template = (ROOT / "elesync" / "_web_templates.py").read_text(encoding="utf-8")
-        self.assertIn("elesync-pwa-v73", worker)
+        self.assertIn("elesync-pwa-v77", worker)
         self.assertIn("/static/elesync-main-logo-cosmic.webp", worker)
         self.assertIn("/static/elesync-favicon-cosmic.png", worker)
         self.assertIn("/static/dashboard-api.js", worker)
@@ -273,6 +273,9 @@ class TestPwaAssets(unittest.TestCase):
         self.assertNotIn("elesync-elephant-mark.png", worker)
         self.assertNotIn('class="companion-bar-logo"', template)
         self.assertIn("/api/", worker)
+        self.assertIn("!SHELL.includes(url.pathname)", worker)
+        self.assertIn("!response.redirected", worker)
+        self.assertIn("url.origin !== self.location.origin", worker)
         dashboard = "\n".join(
             (ROOT / "elesync" / "static" / name).read_text(encoding="utf-8")
             for name in ("dashboard-import.js", "dashboard.js")

@@ -7,6 +7,7 @@ commit and call it out in the CHANGELOG — prefer keeping the old name working.
 """
 
 import asyncio
+import json
 import tempfile
 import unittest
 
@@ -34,6 +35,53 @@ CONTRACT = {
         "offset": ("integer", 0),
         "limit": ("integer", 20),
         "max_chars": ("integer", 100_000),
+    },
+    "project_bootstrap": {"project_id": ("string", REQUIRED)},
+    "context_delta": {"project_id": ("string", REQUIRED), "cursor": ("string", "")},
+    "context_health": {"project_id": ("string", REQUIRED)},
+    "project_definition": {
+        "project_id": ("string", REQUIRED),
+        "definition_id": ("string", REQUIRED),
+    },
+    "project_definition_propose": {
+        "project_id": ("string", REQUIRED),
+        "kind": ("string", REQUIRED),
+        "key": ("string", REQUIRED),
+        "title": ("string", REQUIRED),
+        "rationale": ("string", REQUIRED),
+        "evidence": ("string", REQUIRED),
+        "definition": ("object", REQUIRED),
+        "replaces": ("string", ""),
+    },
+    "job_run_propose": {
+        "project_id": ("string", REQUIRED),
+        "job_id": ("string", REQUIRED),
+        "run_id": ("string", REQUIRED),
+        "summary": ("string", REQUIRED),
+        "evidence": ("string", REQUIRED),
+    },
+    "handoff_create": {
+        "project_id": ("string", REQUIRED),
+        "title": ("string", REQUIRED),
+        "completed": ("array", REQUIRED),
+        "remaining": ("array", REQUIRED),
+        "blockers": ("array", REQUIRED),
+        "evidence_ids": ("array", REQUIRED),
+        "task_id": ("string", ""),
+        "request_id": ("string", ""),
+        "base_revision": ("string", ""),
+    },
+    "handoff_resume": {
+        "project_id": ("string", REQUIRED),
+        "checkpoint_id": ("string", REQUIRED),
+    },
+    "decision_propose": {
+        "project_id": ("string", REQUIRED),
+        "key": ("string", REQUIRED),
+        "title": ("string", REQUIRED),
+        "rationale": ("string", REQUIRED),
+        "evidence": ("string", REQUIRED),
+        "replaces": ("string", ""),
     },
     "save_project_document": {
         "project_id": ("string", REQUIRED),
@@ -109,6 +157,17 @@ class TestMCPContract(unittest.TestCase):
                         self.assertEqual(props[param].get("type"), json_type)
                         if default is not REQUIRED:
                             self.assertEqual(props[param].get("default"), default)
+
+    def test_bootstrap_returns_versioned_json(self) -> None:
+        project = self.store.create_project("MCP pilot")
+        result = asyncio.run(
+            self.server.call_tool("project_bootstrap", {"project_id": project["id"]})
+        )
+        content = result[0] if isinstance(result, tuple) else result
+        snapshot = json.loads(content[0].text)
+        self.assertEqual(snapshot["schema_version"], 1)
+        self.assertEqual(snapshot["project"]["id"], project["id"])
+        self.assertTrue(snapshot["revision"])
 
     def test_tools_have_descriptions(self) -> None:
         # The description is what the model reads to decide when to call a tool.

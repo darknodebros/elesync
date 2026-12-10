@@ -1823,6 +1823,7 @@ function showShortcutsHelp() {
   if (!dlg.open) dlg.showModal();
 }
 document.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('.project-briefing-dialog[open]')) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.key === '/' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();

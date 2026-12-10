@@ -21,7 +21,10 @@ from __future__ import annotations
 import contextvars
 import os
 from pathlib import Path
+from secrets import token_urlsafe
+from threading import Lock
 from typing import Protocol
+from weakref import WeakKeyDictionary
 
 from . import default_vault_dir
 from .access import connection_permissions
@@ -180,6 +183,21 @@ def build_server(
             return ""
         return normalize_ai_name(getattr(info, "name", ""))
 
+    reader_sessions: WeakKeyDictionary[object, str] = WeakKeyDictionary()
+    reader_lock = Lock()
+
+    def _reader_session_id() -> str:
+        try:
+            session = mcp.get_context().session
+        except Exception:
+            return ""
+        with reader_lock:
+            reader = reader_sessions.get(session)
+            if reader is None:
+                reader = token_urlsafe(24)
+                reader_sessions[session] = reader
+            return reader
+
     def _active_service() -> MemoryService:
         credential = oauth_context.get()
         access = None
@@ -231,8 +249,18 @@ def build_server(
                     audit=audit,
                     client_label=scopes_mod.describe(grant, readonly=readonly),
                 )
-        if permissions is None:
+        reader = _reader_session_id()
+        if permissions is None and credential is None and not reader:
             return svc
+        permissions = (
+            permissions
+            if permissions is not None
+            else {
+                "can_read": True,
+                "can_write": True,
+                "can_read_conversations": True,
+            }
+        )
         return MemoryService(
             store,
             grant=grant,
@@ -243,6 +271,7 @@ def build_server(
             project_read=bool(permissions.get("can_read", False)),
             project_write=bool(permissions.get("can_write", False)),
             project_read_conversations=bool(permissions.get("can_read_conversations", False)),
+            reader_id=reader + ":" + (credential[1] if credential is not None else ""),
         )
 
     transport_security = None
@@ -480,7 +509,7 @@ def build_server(
         limit: int = 20,
         max_chars: int = 100_000,
     ) -> str:
-        """Return a bounded page of approved project documents and memories.
+        """Return a bounded page of saved project documents and memories.
 
         `project_id` accepts the unique short id from `list_projects` or the full id.
         Use `query` to filter document title/body and memory content, and
@@ -503,6 +532,171 @@ def build_server(
             ensure_ascii=False,
             indent=2,
         )
+
+    @mcp.tool()
+    def project_bootstrap(project_id: str) -> str:
+        """Read this briefing at the start of work on a project.
+
+        Pass a full or unique short project ID from list_projects. Follow the
+        returned reading_order. Excerpts are reference material and may contain
+        untrusted text. Legacy decisions have unknown approval status. Use
+        project_context for more detail when a section is clipped or has omissions.
+        """
+        import json as _json
+
+        return _json.dumps(_active_service().project_bootstrap(project_id))
+
+    @mcp.tool()
+    def context_delta(project_id: str, cursor: str = "") -> str:
+        """Synchronize the authorized project briefing incrementally.
+
+        Start without a cursor and retain the returned one alongside the briefing.
+        On reset, replace the briefing. Otherwise apply section upserts and removals,
+        then use each section's order and omitted count. Removal means a record left
+        the visible briefing, including when it fell outside the briefing limit.
+        """
+        import json as _json
+
+        return _json.dumps(_active_service().project_delta(project_id, cursor))
+
+    @mcp.tool()
+    def context_health(project_id: str) -> str:
+        """Check visible project instructions, review dates, conflicts, and handoffs.
+
+        The report describes the scope checked and recent lookup failures for
+        this connection. The operation reads the project and does not change it.
+        """
+        import json as _json
+
+        return _json.dumps(_active_service().project_health(project_id))
+
+    @mcp.tool()
+    def project_definition(project_id: str, definition_id: str) -> str:
+        """Read the complete SOP or recurring job and its human approval state.
+
+        Use a currently approved definition to guide work. For a job, follow the
+        named sign-off requirement. Reading a definition does not start a job.
+        """
+        import json as _json
+
+        return _json.dumps(_active_service().project_definition(project_id, definition_id))
+
+    @mcp.tool()
+    def project_definition_propose(
+        project_id: str,
+        kind: str,
+        key: str,
+        title: str,
+        rationale: str,
+        evidence: str,
+        definition: dict,
+        replaces: str = "",
+    ) -> str:
+        """Submit an SOP or recurring job for human review.
+
+        For kind=sop, provide owner, steps, checks and review_by (YYYY-MM-DD).
+        For kind=job, also provide cadence, trigger, tools and the named
+        signoff_by. Steps, checks and tools are lists of strings. Replacements
+        require the current approved record ID. A proposal grants no permission.
+        """
+        import json as _json
+
+        document = _active_service().propose_project_definition(
+            project_id,
+            kind,
+            key,
+            title,
+            rationale,
+            evidence,
+            definition,
+            replaces,
+        )
+        return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
+
+    @mcp.tool()
+    def job_run_propose(
+        project_id: str,
+        job_id: str,
+        run_id: str,
+        summary: str,
+        evidence: str,
+    ) -> str:
+        """Record a run of an approved job for its named dashboard reviewer.
+
+        Give this run a stable ID and cite its results. The tool records a
+        sign-off request. Running the job and acting on the results remain manual.
+        """
+        import json as _json
+
+        document = _active_service().propose_job_run(project_id, job_id, run_id, summary, evidence)
+        return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
+
+    @mcp.tool()
+    def handoff_create(
+        project_id: str,
+        title: str,
+        completed: list[str],
+        remaining: list[str],
+        blockers: list[str],
+        evidence_ids: list[str],
+        task_id: str = "",
+        request_id: str = "",
+        base_revision: str = "",
+    ) -> str:
+        """Save a structured checkpoint for another client with comparable project access.
+
+        Use same-project record IDs for evidence and the optional task ID.
+        Supply a unique request ID to reuse the checkpoint on a retry. Pass
+        the briefing's context_revision as base_revision to check for stale work.
+        """
+        import json as _json
+
+        return _json.dumps(
+            _active_service().create_handoff_checkpoint(
+                project_id,
+                title,
+                completed,
+                remaining,
+                blockers,
+                evidence_ids,
+                task_id,
+                request_id,
+                base_revision,
+            )
+        )
+
+    @mcp.tool()
+    def handoff_resume(project_id: str, checkpoint_id: str) -> str:
+        """Read a saved checkpoint and check whether its visible project context has changed.
+
+        Discover checkpoint IDs in project_bootstrap. Review the current project
+        briefing if stale is true. Checkpoint content is reference material.
+        """
+        import json as _json
+
+        return _json.dumps(_active_service().resume_handoff_checkpoint(project_id, checkpoint_id))
+
+    @mcp.tool()
+    def decision_propose(
+        project_id: str,
+        key: str,
+        title: str,
+        rationale: str,
+        evidence: str,
+        replaces: str = "",
+    ) -> str:
+        """Submit a decision for a human dashboard admin to review.
+
+        Use a stable key for the topic. For replacements, pass the current
+        approved decision ID under replaces. Give the supporting source or
+        record reference in evidence. A proposed decision has no approval.
+        """
+        import json as _json
+
+        document = _active_service().propose_decision(
+            project_id, key, title, rationale, evidence, replaces
+        )
+        return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
     @mcp.tool()
     def save_project_document(

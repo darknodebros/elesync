@@ -24,11 +24,13 @@ from pathlib import Path
 
 from . import crypto, embeddings
 from . import scopes as scopes_mod
+from .briefing_delta import BriefingDeltaCache
 from .file_lock import exclusive_file_lock
 from .models import MemoryItem, normalize_links
+from .project_health import ProjectReadFailures
 from .queries import SearchQuery
 from .store_links import LinkMixin
-from .store_projects import ProjectMixin
+from .store_projects import ProjectMixin, _document_row
 from .store_projects import document_lifecycle as _document_lifecycle
 
 VAULT_SCHEMA_VERSION = 1
@@ -162,8 +164,11 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._vault_ready = False
+        self.briefing_deltas = BriefingDeltaCache()
+        self.project_read_failures = ProjectReadFailures()
         # Encrypted vaults: what the in-memory index last saw on disk.
         self._disk_seen: dict | None = None
+        self._managed_manifest_seen: tuple[int, int, int] | None = None
         self._note_ids: dict[str, str] = {}
         # Set while an interrupted project save needs the user (docs/vault-recovery.md):
         # reads are served, every write raises this error.
@@ -176,6 +181,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
             # to move or delete the vault until the process exits.
             self.db.close()
             raise
+        if not self.encrypted:
+            self._managed_manifest_seen = self._file_signature(self._projects_path())
         self._vault_ready = True
 
     def _open_index(self) -> None:
@@ -227,6 +234,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
         """
         with self._lock:
             if not self.encrypted:
+                self._refresh_plain_managed_documents()
                 self._recover_for_access(read_only)
                 return
             seen = self._disk_seen
@@ -243,6 +251,56 @@ class MemoryStore(ProjectMixin, LinkMixin):
             self._disk_seen = None
             self._refresh_notes_unsafe(None if seen is None else seen["notes"], current["notes"])
             self._disk_seen = current
+
+    @contextmanager
+    def _managed_document_transaction(self):
+        try:
+            with self.db:
+                yield
+        except BaseException:
+            # Publication can succeed before SQLite commit fails. The next
+            # access must reconcile the manifest even on this same handle.
+            self._managed_manifest_seen = None
+            self._disk_seen = None
+            raise
+
+    def _refresh_plain_managed_documents(self) -> None:
+        # Managed records publish to the durable manifest before SQLite commits.
+        # A surviving handle can recover them if the writer exits during commit.
+        path = self._projects_path()
+        signature = self._file_signature(path)
+        if signature == self._managed_manifest_seen:
+            return
+        if signature is not None:
+            try:
+                payload = json.loads(path.read_bytes())
+                documents = [
+                    row
+                    for row in payload.get("documents", [])
+                    if isinstance(row, dict)
+                    and (
+                        (row.get("kind") == "decision" and row.get("review"))
+                        or (row.get("kind") == "handoff" and row.get("checkpoint"))
+                    )
+                ]
+                if documents:
+                    ids = {row["id"] for row in documents}
+                    self._restore_projects_unsafe(
+                        {
+                            "format_version": payload["format_version"],
+                            "projects": payload.get("projects", []),
+                            "documents": documents,
+                            "events": [
+                                event
+                                for event in payload.get("events", [])
+                                if isinstance(event, dict) and event.get("subject_id") in ids
+                            ],
+                        },
+                        authoritative_reviews=True,
+                    )
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                _log.warning("could not refresh managed project records: %s", error)
+        self._managed_manifest_seen = signature
 
     def _recover_for_access(self, read_only: bool) -> None:
         """Run recovery; a reader carries on if it needs the user, a writer stops."""
@@ -317,6 +375,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
     def _remember_own_write(self, path: Path) -> None:
         """Mark a file this handle just wrote as already reflected in its index."""
+        if not self.encrypted and path == self._projects_path():
+            self._managed_manifest_seen = self._file_signature(path)
         seen = self._disk_seen if self.encrypted else None
         if seen is None:
             return
@@ -652,7 +712,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 exc,
             )
 
-    def _restore_projects_unsafe(self, payload: dict, replace: bool = False) -> int:
+    def _restore_projects_unsafe(
+        self, payload: dict, replace: bool = False, *, authoritative_reviews: bool = False
+    ) -> int:
         if not isinstance(payload, dict) or payload.get("format_version") not in {
             1,
             PROJECTS_FORMAT_VERSION,
@@ -712,6 +774,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
             title = document.get("title", "")
             body = document.get("body", "")
             kind = document.get("kind", "knowledge")
+            review = document.get("review")
+            checkpoint = document.get("checkpoint")
             if (
                 not all(
                     isinstance(value, str) for value in (document_id, project_id, title, body, kind)
@@ -726,10 +790,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 ).fetchone()
             ):
                 continue
-            self.db.execute(
+            inserted = self.db.execute(
                 "INSERT OR IGNORE INTO project_documents "
-                "(id, project_id, title, body, kind, status, completed_at, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(id, project_id, title, body, kind, status, completed_at, created_at, updated_at, "
+                "review, checkpoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     document_id,
                     project_id,
@@ -741,8 +805,33 @@ class MemoryStore(ProjectMixin, LinkMixin):
                     ),
                     str(document.get("created_at", "")),
                     str(document.get("updated_at", "")),
+                    review if kind == "decision" and isinstance(review, str) else None,
+                    checkpoint if kind == "handoff" and isinstance(checkpoint, str) else None,
                 ),
             )
+            if not inserted.rowcount and kind == "decision" and isinstance(review, str):
+                existing = self.db.execute(
+                    "SELECT * FROM project_documents WHERE project_id = ? AND id = ?",
+                    (project_id, document_id),
+                ).fetchone()
+                if existing and existing["kind"] == "decision":
+                    prior = _document_row(existing).get("review", {})
+                    incoming = _document_row({**dict(existing), "review": review}).get("review", {})
+                    forward = (prior.get("state"), incoming.get("state")) in {
+                        ("proposed", "approved"),
+                        ("proposed", "rejected"),
+                        ("proposed", "superseded"),
+                        ("approved", "superseded"),
+                    }
+                    if incoming.get("state") != "invalid" and (
+                        replace
+                        or authoritative_reviews
+                        or (forward and prior.get("content_hash") == incoming.get("content_hash"))
+                    ):
+                        self.db.execute(
+                            "UPDATE project_documents SET review = ?, updated_at = ? WHERE id = ?",
+                            (review, str(document.get("updated_at", "")), document_id),
+                        )
         for entry in access:
             if not isinstance(entry, dict):
                 continue
@@ -936,6 +1025,11 @@ class MemoryStore(ProjectMixin, LinkMixin):
             )"""
         )
         self._migrate_project_document_lifecycle(cur)
+        document_columns = {row[1] for row in cur.execute("PRAGMA table_info(project_documents)")}
+        if "review" not in document_columns:
+            cur.execute("ALTER TABLE project_documents ADD COLUMN review TEXT")
+        if "checkpoint" not in document_columns:
+            cur.execute("ALTER TABLE project_documents ADD COLUMN checkpoint TEXT")
         cur.execute(
             """CREATE TABLE IF NOT EXISTS project_access (
                 project_id TEXT NOT NULL, provider TEXT NOT NULL,
@@ -1816,6 +1910,7 @@ READ_ONLY_METHODS = frozenset(
         "project_context",
         "project_document",
         "project_documents",
+        "project_handoff_checkpoints",
         "project_handoff_prompt",
         "project_memberships",
         "project_memories",

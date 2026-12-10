@@ -2214,13 +2214,15 @@ class _Handler(BaseHTTPRequestHandler):
 
         pass  # silence access logs
 
-    def _send_json(self, data, status: int = 200):
+    def _send_json(self, data, status: int = 200, *, cache_control: str | None = None):
 
         body = json.dumps(data, default=str).encode("utf-8")
 
         self.send_response(status)
 
         self.send_header("Content-Type", "application/json")
+        if cache_control:
+            self.send_header("Cache-Control", cache_control)
 
         self.send_header("Content-Length", str(len(body)))
 
@@ -2484,6 +2486,29 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(401, "authentication required")
             return None
         return username
+
+    def _may_read_leased_vault(self, username: str) -> bool:
+        with _state.lock:
+            if _get_store() is not _state.store:
+                return False
+            if username == "__no_auth_configured__":
+                return not _auth_enabled()
+            return self._current_session_user() == username
+
+    def _decision_review_session(self, username: str) -> str:
+        # Keep the authenticated role and the leased data store on the same vault.
+        with _state.lock:
+            manager = _state.user_mgr
+            if (
+                _get_store() is not _state.store
+                or manager is None
+                or username == "__no_auth_configured__"
+                or self._current_session_user() != username
+                or not manager.is_admin(username)
+                or manager.is_guest_or_viewer(username)
+            ):
+                return ""
+            return _parse_cookie(self.headers.get("Cookie"), SESSION_COOKIE_NAME) or ""
 
     def _require_write_access(self, username: str) -> bool:
         """Gate for mutating routes (POST/PUT/DELETE). Returns True if the
@@ -2846,6 +2871,91 @@ class _Handler(BaseHTTPRequestHandler):
             project_id = path[len("/api/projects/") : -len("/context")]
             try:
                 self._send_json(_project_api().context(project_id))
+            except ValueError:
+                self._send_error(404, "not found")
+
+        elif (
+            path.startswith("/api/projects/") and "/documents/" in path and path.endswith("/review")
+        ):
+            if not self._may_read_leased_vault(username):
+                self._send_error(401, "dashboard session changed")
+                return
+            remainder = path[len("/api/projects/") : -len("/review")]
+            project_id, document_id = remainder.split("/documents/", 1)
+            store = _get_store()
+            with store.project_write_lock(read_only=True):
+                document = (
+                    next(
+                        (
+                            row
+                            for row in store.project_documents(project_id)
+                            if row["id"] == document_id
+                        ),
+                        None,
+                    )
+                    if store.project(project_id)
+                    else None
+                )
+            if not document or not document.get("review"):
+                self._send_error(404, "decision proposal not found")
+                return
+            run = document["review"].get("job_run")
+            token = (
+                self._decision_review_session(username)
+                if not run or run["reviewer"] == username
+                else ""
+            )
+            self._send_json(
+                {"document": document, "csrf_token": _csrf_token_for(token) if token else ""},
+                cache_control="no-store",
+            )
+
+        elif path.startswith("/api/projects/") and "/handoffs/" in path:
+            from .service import MemoryService
+
+            if not self._may_read_leased_vault(username):
+                self._send_error(401, "dashboard session changed")
+                return
+
+            project_id, checkpoint_id = path[len("/api/projects/") :].split("/handoffs/", 1)
+            service = MemoryService(
+                _get_store(),
+                readonly=True,
+                reader_id=_parse_cookie(self.headers.get("Cookie"), SESSION_COOKIE_NAME) or "",
+            )
+            try:
+                self._send_json(
+                    service.resume_handoff_checkpoint(project_id, checkpoint_id),
+                    cache_control="no-store",
+                )
+            except (ValueError, PermissionError):
+                self._send_error(404, "handoff checkpoint not found")
+
+        elif path.startswith("/api/projects/") and path.rsplit("/", 1)[-1] in {
+            "bootstrap",
+            "delta",
+            "health",
+        }:
+            from .service import MemoryService
+
+            if not self._may_read_leased_vault(username):
+                self._send_error(401, "dashboard session changed")
+                return
+
+            project_id, operation = path[len("/api/projects/") :].rsplit("/", 1)
+            service = MemoryService(
+                _get_store(),
+                readonly=True,
+                reader_id=_parse_cookie(self.headers.get("Cookie"), SESSION_COOKIE_NAME) or "",
+            )
+            try:
+                if operation == "delta":
+                    payload = service.project_delta(project_id, params.get("cursor", [""])[0])
+                elif operation == "health":
+                    payload = service.project_health(project_id)
+                else:
+                    payload = service.project_bootstrap(project_id)
+                self._send_json(payload, cache_control="no-store")
             except ValueError:
                 self._send_error(404, "not found")
 
@@ -3447,6 +3557,36 @@ class _Handler(BaseHTTPRequestHandler):
                 self._fail(e)
 
         elif (
+            path.startswith("/api/projects/") and "/documents/" in path and path.endswith("/review")
+        ):
+            from .store_projects import DecisionReviewConflict
+
+            token = self._decision_review_session(username)
+            if not _verify_csrf(token, self.headers.get("X-EleSync-CSRF", "")):
+                self._drain_request_body()
+                self._send_error(403, "Decision review requires a signed-in dashboard admin.")
+                return
+            remainder = path[len("/api/projects/") : -len("/review")]
+            project_id, document_id = remainder.split("/documents/", 1)
+            try:
+                fields = self._read_body()
+                if not isinstance(fields, dict):
+                    raise ValueError("Request body must be an object.")
+                document = _get_store().review_project_decision(
+                    project_id, document_id, fields.get("action"), actor=username
+                )
+                if document is None:
+                    self._send_error(404, "decision proposal not found")
+                else:
+                    self._send_json(document, cache_control="no-store")
+            except DecisionReviewConflict as error:
+                self._send_error(409, str(error))
+            except PermissionError as error:
+                self._send_error(403, str(error))
+            except ValueError as error:
+                self._fail(error)
+
+        elif (
             path.startswith("/api/projects/")
             and "/documents/" in path
             and path.endswith("/complete")
@@ -3650,10 +3790,13 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/projects/") and "/documents/" in path:
             remainder = path[len("/api/projects/") :]
             project_id, document_id = remainder.split("/documents/", 1)
-            if _project_api().delete_document(project_id, document_id):
-                self._send_json({"deleted": True})
-            else:
-                self._send_error(404, "document not found")
+            try:
+                if _project_api().delete_document(project_id, document_id):
+                    self._send_json({"deleted": True})
+                else:
+                    self._send_error(404, "document not found")
+            except ValueError as error:
+                self._fail(error)
 
         elif path.startswith("/api/projects/") and "/memories/" in path:
             remainder = path[len("/api/projects/") :]
