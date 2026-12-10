@@ -153,9 +153,21 @@ class RequestTimeout(ValueError):
 class BoundedHTTPServer(ThreadingHTTPServer):
     """Bound active connections without blocking the accept loop on a slot."""
 
+    # On Windows SO_REUSEADDR lets a second process bind the same port, and
+    # connections then land on either server at random (a stale dashboard
+    # once answered half the phone's requests). Claim the port exclusively
+    # there; POSIX SO_REUSEADDR only skips TIME_WAIT, so keep it.
+    allow_reuse_address = sys.platform != "win32"
+
     def __init__(self, *args, **kwargs):
         self._worker_slots = threading.BoundedSemaphore(MAX_HTTP_WORKERS)
         super().__init__(*args, **kwargs)
+
+    def server_bind(self) -> None:
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if sys.platform == "win32" and exclusive is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        super().server_bind()
 
     def process_request(self, request, client_address):
         if not self._worker_slots.acquire(blocking=False):
