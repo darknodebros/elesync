@@ -19,12 +19,14 @@ import json
 import os
 import re
 from dataclasses import replace
+from datetime import date
 
 from . import conflicts as conflicts_mod
 from . import scopes as scopes_mod
 from .access import AccessGuard
-from .audit import AuditLog
+from .audit import AuditLog, current_ai
 from .models import MemoryItem, _now, normalize_tags, split_link
+from .project_health import project_health_summary
 from .results import RecallResult
 from .service_links import LinkServiceMixin
 from .store import MemoryStore
@@ -35,6 +37,15 @@ _PROJECT_CONTEXT_DEFAULT_LIMIT = 20
 _PROJECT_CONTEXT_MAX_LIMIT = 50
 _PROJECT_CONTEXT_DEFAULT_CHARS = 100_000
 _PROJECT_CONTEXT_MAX_CHARS = 100_000
+_BOOTSTRAP_SECTION_LIMIT = 5
+_BOOTSTRAP_MAX_JSON_BYTES = 100_000
+_BOOTSTRAP_EXCERPT_CHARS = 500
+_BOOTSTRAP_DOCUMENT_SECTIONS = {
+    "knowledge": "knowledge",
+    "decision": "decisions",
+    "task": "open_tasks",
+    "handoff": "handoffs",
+}
 
 
 def _auto_supersede_enabled() -> bool:
@@ -96,6 +107,7 @@ class MemoryService(LinkServiceMixin):
         project_read: bool = True,
         project_write: bool = True,
         project_read_conversations: bool = True,
+        reader_id: str = "",
     ):
         """`grant` is the set of scopes this client may see (None = unrestricted,
         the default). `write_scopes` is what `remember` tags new memories with when
@@ -123,6 +135,7 @@ class MemoryService(LinkServiceMixin):
         self.project_write = self.access.project_write
         self.project_read_conversations = self.access.project_read_conversations
         self._client_label = scopes_mod.describe(grant, readonly=readonly)
+        self._reader_key = hashlib.sha256(reader_id.encode()).hexdigest()
 
     def _resolve_project(self, project_id: str) -> dict:
         """Resolve a full project id or unique prefix to its canonical row."""
@@ -183,7 +196,8 @@ class MemoryService(LinkServiceMixin):
         matches = [
             document
             for document in documents
-            if self._matches_project_query(
+            if not document.get("structured_handoff")
+            and self._matches_project_query(
                 f"{document.get('title', '')} {document.get('body', '')} ", query
             )
         ]
@@ -224,7 +238,8 @@ class MemoryService(LinkServiceMixin):
             self.access.require_read()
         except PermissionError:
             return RecallResult(access_denied=True)
-        self.audit.log("RECALL", client=self._client_label, detail=f"query={query!r} limit={limit}")
+        detail = f"project={self.project_id[:8]}" if self.project_id else f"query={query!r}"
+        self.audit.log("RECALL", client=self._client_label, detail=f"{detail} limit={limit}")
         if self.project_id:
             try:
                 project_id = self._bound_project_id()
@@ -520,18 +535,322 @@ class MemoryService(LinkServiceMixin):
         self.audit.log(
             "PROJECT_RECALL",
             client=self._client_label,
-            detail=f"project={project['id'][:8]} query={query!r} limit={limit}",
+            detail=f"project={project['id'][:8]} limit={limit}",
         )
         if not documents and not hits:
             return f"No matching project material in project '{project['name']}'."
         lines = [f"Project: {project['name']}"]
         lines.extend(
-            f"   - [document/{document['kind']}, {document['updated_at'][:10]}] "
+            f"   - [document/{document['kind']}"
+            + (
+                f", {document.get('review', {}).get('state', 'approval unknown')}"
+                if document["kind"] == "decision"
+                else ""
+            )
+            + f", {document['updated_at'][:10]}] "
             f"{document['title']}: {document['body'][:8_000]}  (id={document['id'][:8]})"
             for document in documents
         )
         lines.extend(_provenance_line(item) for item in hits)
         return "\n".join(lines)
+
+    @staticmethod
+    def _project_briefing_sections(documents: list[dict], memories: list[MemoryItem]) -> dict:
+        sections: dict[str, list[dict]] = {
+            name: []
+            for name in (
+                "procedures",
+                "knowledge",
+                "decisions",
+                "jobs",
+                "open_tasks",
+                "handoffs",
+                "proposals",
+                "memories",
+            )
+        }
+        for document in sorted(
+            documents, key=lambda row: (row["updated_at"], row["id"]), reverse=True
+        ):
+            kind = document["kind"]
+            if document.get("structured_handoff") or kind not in _BOOTSTRAP_DOCUMENT_SECTIONS:
+                continue
+            if kind == "task" and document["status"] != "open":
+                continue
+            record = {
+                "id": document["id"],
+                "title": document["title"],
+                "body": document["body"],
+                "updated_at": document["updated_at"],
+            }
+            section = _BOOTSTRAP_DOCUMENT_SECTIONS[kind]
+            if kind == "decision":
+                review = document.get("review", {})
+                state = review.get("state", "unknown")
+                if state not in {"approved", "proposed", "unknown", "conflicted"}:
+                    continue
+                record["approval"] = state
+                if review:
+                    record.update(
+                        {
+                            field: review[field]
+                            for field in (
+                                "key",
+                                "evidence",
+                                "replaces",
+                                "proposed_by",
+                                "reviewed_by",
+                                "reviewed_at",
+                            )
+                            if field in review
+                        }
+                    )
+                if review.get("job_run"):
+                    record["job_run"] = review["job_run"]
+                definition = review.get("definition")
+                if definition:
+                    record["definition"] = {
+                        field: definition[field]
+                        for field in ("kind", "owner", "review_by", "cadence", "signoff_by")
+                        if field in definition
+                    }
+                    if state == "approved":
+                        section = "procedures" if definition["kind"] == "sop" else "jobs"
+                if state in {"proposed", "conflicted"}:
+                    section = "proposals"
+            sections[section].append(record)
+        sections["decisions"].sort(key=lambda row: row["approval"] != "approved")
+
+        for item in sorted(memories, key=lambda row: (row.created_at, row.id), reverse=True):
+            if not item.superseded_by:
+                sections["memories"].append(
+                    {
+                        "id": item.id,
+                        "content": item.content,
+                        "source": item.source,
+                        "type": item.type,
+                        "created_at": item.created_at,
+                    }
+                )
+
+        return sections
+
+    @staticmethod
+    def _project_snapshot_revision(profile: dict, sections: dict) -> str:
+        # Hash all visible state before excerpting it. Use only visible content
+        # and omit project timestamps that can change because of hidden items.
+        payload = {"schema_version": 1, "project": profile, "sections": sections}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+    @staticmethod
+    def _project_profile(project: dict) -> dict:
+        return {key: project[key] for key in ("id", "name", "description", "status")}
+
+    def _project_read_audience(self, project_id: str) -> tuple:
+        view = (
+            project_id,
+            None if self.grant is None else sorted(self.grant),
+            self.project_read_conversations,
+        )
+        key = hashlib.sha256(json.dumps(view).encode()).hexdigest()
+        return self._reader_key, key
+
+    def project_delta(self, project_id: str, cursor: str = "") -> dict:
+        if not isinstance(cursor, str) or len(cursor) > 128:
+            raise ValueError("The briefing cursor is invalid.")
+        briefing = self.project_bootstrap(project_id)
+        return self.store.briefing_deltas.update(
+            briefing, self._project_read_audience(briefing["project"]["id"]), cursor
+        )
+
+    def project_bootstrap(self, project_id: str) -> dict:
+        """Read a deterministic, permission-scoped snapshot of current project material."""
+        with self.store.project_write_lock(read_only=True):
+            project = self._resolve_project(project_id)
+            project_id = project["id"]
+            self.access.require_read(project_id)
+            documents = self.store.project_documents(project_id)
+            memories = self._visible(self.store.project_memories(project_id))
+            checkpoints = self.store.project_handoff_checkpoints(project_id)
+
+        self.audit.log(
+            "PROJECT_BOOTSTRAP",
+            client=self._client_label,
+            detail=f"project={project_id[:8]}",
+        )
+        sections = self._project_briefing_sections(documents, memories)
+        profile = self._project_profile(project)
+        context_revision = self._project_snapshot_revision(profile, sections)
+        evidence_ids = self._checkpoint_evidence_ids(documents, memories)
+        sections["checkpoints"] = [
+            {
+                "id": step["id"],
+                "title": step["title"],
+                "actor": step["actor"],
+                "created_at": step["created_at"],
+                "task_id": step["task_id"],
+                "base_revision": step["base_revision"],
+            }
+            for step in checkpoints
+            if self._checkpoint_visible(step, evidence_ids)
+        ]
+        revision = self._project_snapshot_revision(profile, sections)
+
+        def excerpt(record: dict, fields: tuple[str, ...]) -> dict:
+            clipped = {field: record[field][:_BOOTSTRAP_EXCERPT_CHARS] for field in fields}
+            return {
+                **record,
+                **clipped,
+                "truncated": any(record[field] != value for field, value in clipped.items()),
+            }
+
+        snapshot: dict = {
+            "schema_version": 1,
+            "revision": revision,
+            "context_revision": context_revision,
+            "project": excerpt(profile, ("name", "description")),
+            "reading_order": list(sections),
+            "sections": {
+                name: {"items": [], "omitted": len(records)} for name, records in sections.items()
+            },
+        }
+        if len(json.dumps(snapshot)) > _BOOTSTRAP_MAX_JSON_BYTES:
+            self.store.project_read_failures.record(
+                self._project_read_audience(project_id), "briefing_unavailable"
+            )
+            raise ValueError("Project metadata exceeds the bootstrap response limit.")
+        for name, records in sections.items():
+            section = snapshot["sections"][name]
+            items = section["items"]
+            fields = {
+                "memories": ("content", "source"),
+                "checkpoints": ("title", "actor"),
+            }.get(name, ("title", "body"))
+            for record in records[:_BOOTSTRAP_SECTION_LIMIT]:
+                items.append(excerpt(record, fields))
+                section["omitted"] -= 1
+                # Imported metadata can contain oversized IDs. Omit the row
+                # rather than clipping a reference the client may need to use.
+                if len(json.dumps(snapshot)) > _BOOTSTRAP_MAX_JSON_BYTES:
+                    items.pop()
+                    section["omitted"] += 1
+        return snapshot
+
+    def project_health(self, project_id: str) -> dict:
+        """Report review and retrieval issues visible to the requesting client."""
+        with self.store.project_write_lock(read_only=True):
+            project = self._resolve_project(project_id)
+            project_id = project["id"]
+            self.access.require_read(project_id)
+            documents = self.store.project_documents(project_id)
+            memories = self._visible(self.store.project_memories(project_id))
+            checkpoints = self.store.project_handoff_checkpoints(project_id)
+            resolved = self.store.resolved_pairs()
+
+        facts = sorted(
+            (item for item in memories if item.type == "fact" and not item.superseded_by),
+            key=lambda item: (item.created_at, item.id),
+            reverse=True,
+        )
+        scanned_facts = facts[:250]
+        conflicts = conflicts_mod.find_conflicts(scanned_facts, resolved_pairs=resolved)
+        evidence = self._checkpoint_evidence_ids(documents, memories)
+        visible_checkpoints = [
+            row for row in checkpoints if self._checkpoint_visible(row, evidence)
+        ]
+        checkpoint_checks = []
+        for checkpoint in visible_checkpoints[:25]:
+            status = self._handoff_checkpoint_status(project, documents, memories, checkpoint)
+            checkpoint_checks.append(
+                {
+                    **checkpoint,
+                    "stale": status["stale"],
+                }
+            )
+        report = project_health_summary(
+            project_id=project_id,
+            has_purpose=bool(project["description"].strip()),
+            documents=documents,
+            conflicts=[[item.id for item in group] for group in conflicts],
+            checkpoints=checkpoint_checks,
+            failures=self.store.project_read_failures.counts(
+                self._project_read_audience(project_id)
+            ),
+            today=date.today(),
+        )
+        report["coverage"] = {
+            "facts_checked": len(scanned_facts),
+            "facts_omitted": len(facts) - len(scanned_facts),
+            "checkpoints_checked": len(checkpoint_checks),
+            "checkpoints_omitted": len(visible_checkpoints) - len(checkpoint_checks),
+            "retrieval_window_minutes": 15,
+            "conflict_matching": "lexical",
+        }
+        return report
+
+    def project_definition(self, project_id: str, definition_id: str) -> dict:
+        """Read a governed SOP or job with its review state and structured fields."""
+        with self.store.project_write_lock(read_only=True):
+            project = self._resolve_project(project_id)
+            self.access.require_read(project["id"])
+            document = next(
+                (
+                    doc
+                    for doc in self.store.project_documents(project["id"])
+                    if doc["id"] == definition_id and doc.get("review", {}).get("definition")
+                ),
+                None,
+            )
+        if document is None:
+            raise ValueError("Project definition not found.")
+        return document
+
+    def propose_job_run(
+        self,
+        project_id: str,
+        job_id: str,
+        run_id: str,
+        summary: str,
+        evidence: str,
+    ) -> dict:
+        project = self._resolve_project(project_id)
+        self.access.require_read(project["id"])
+        self.access.require_write(project["id"])
+        return self.store.propose_project_job_run(
+            project["id"],
+            job_id,
+            run_id,
+            summary,
+            evidence,
+            actor=current_ai.get() or self._project_actor(),
+        )
+
+    def propose_project_definition(
+        self,
+        project_id: str,
+        kind: str,
+        key: str,
+        title: str,
+        rationale: str,
+        evidence: str,
+        definition: dict,
+        replaces: str = "",
+    ) -> dict:
+        from .governed_definitions import normalize_definition
+
+        project = self._resolve_project(project_id)
+        self.access.require_read(project["id"])
+        self.access.require_write(project["id"])
+        return self.store.propose_project_decision(
+            project["id"],
+            key,
+            title,
+            rationale,
+            evidence,
+            replaces,
+            actor=current_ai.get() or self._project_actor(),
+            definition={"kind": kind, **normalize_definition(kind, definition)},
+        )
 
     def project_context(
         self,
@@ -547,7 +866,7 @@ class MemoryService(LinkServiceMixin):
         self.audit.log(
             "PROJECT_CONTEXT",
             client=self._client_label,
-            detail=f"project={project['id'][:8]}" + (f" query={query!r}" if query.strip() else ""),
+            detail=f"project={project['id'][:8]}",
         )
         kind = document_kind.strip().lower()
         if kind and kind not in _PROJECT_DOCUMENT_KINDS:
@@ -559,7 +878,9 @@ class MemoryService(LinkServiceMixin):
         context = self.store.project_context(project["id"])
         allowed_ids = {item.id for item in self._project_items()}
         memories = [item for item in context["memories"] if item.get("id") in allowed_ids]
-        documents = context["documents"]
+        documents = [
+            document for document in context["documents"] if not document.get("structured_handoff")
+        ]
         # Report what this client can see: the stored memory_count includes
         # memories outside its scope, which the memories list below excludes.
         visible_memory_count = len(memories)
@@ -583,6 +904,13 @@ class MemoryService(LinkServiceMixin):
         document_total = len(documents)
         memory_total = len(memories)
         documents = [dict(document) for document in documents[offset : offset + limit]]
+        # Full structured definitions have a dedicated read operation. Keep
+        # only their kind in the existing bounded project_context response.
+        for document in documents:
+            review = document.get("review", {})
+            definition = review.get("definition")
+            if definition:
+                document["review"] = {**review, "definition": {"kind": definition["kind"]}}
         memories = [dict(memory) for memory in memories[offset : offset + limit]]
 
         remaining = max_chars
@@ -648,6 +976,241 @@ class MemoryService(LinkServiceMixin):
             "content_truncated": content_truncated,
         }
 
+    @staticmethod
+    def _checkpoint_evidence_ids(documents: list[dict], memories: list[MemoryItem]) -> set[str]:
+        return {row["id"] for row in documents if not row.get("structured_handoff")} | {
+            row.id for row in memories
+        }
+
+    def _checkpoint_visible(self, checkpoint: dict, visible_evidence: set[str]) -> bool:
+        scope = checkpoint.get("scope")
+        if scope is not None and (
+            not isinstance(scope, list) or not all(isinstance(item, str) for item in scope)
+        ):
+            return False
+        return (
+            all(
+                isinstance(checkpoint.get(key), str)
+                for key in ("title", "actor", "task_id", "base_revision")
+            )
+            and "scope" in checkpoint
+            and isinstance(checkpoint.get("conversations"), bool)
+            and (self.grant is None or (scope is not None and set(scope) <= self.grant))
+            and (self.project_read_conversations or not checkpoint["conversations"])
+            and isinstance(checkpoint.get("evidence_ids"), list)
+            and all(
+                isinstance(item, str) and item in visible_evidence
+                for item in checkpoint["evidence_ids"]
+            )
+        )
+
+    @staticmethod
+    def _checkpoint_evidence_revision(
+        evidence_ids: list[str],
+        task_id: str,
+        documents: list[dict],
+        memories: list[MemoryItem],
+    ) -> str:
+        wanted = set(evidence_ids)
+        if task_id:
+            wanted.add(task_id)
+        evidence = {row["id"]: row for row in documents if row["id"] in wanted}
+        evidence.update({item.id: item.to_dict() for item in memories if item.id in wanted})
+        return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
+
+    @staticmethod
+    def _checkpoint_details(checkpoint: dict) -> dict:
+        return {
+            key: value
+            for key, value in checkpoint.items()
+            if key
+            not in {
+                "scope",
+                "conversations",
+                "request_id",
+                "requested_revision",
+                "evidence_revision",
+            }
+        }
+
+    def create_handoff_checkpoint(
+        self,
+        project_id: str,
+        title: str,
+        completed: list[str],
+        remaining: list[str],
+        blockers: list[str],
+        evidence_ids: list[str],
+        task_id: str = "",
+        request_id: str = "",
+        base_revision: str = "",
+    ) -> dict:
+        if not isinstance(title, str) or not title.strip() or len(title) > 160:
+            raise ValueError("Use a checkpoint title of 1–160 characters.")
+        if not all(isinstance(value, str) and len(value) <= 128 for value in (task_id, request_id)):
+            raise ValueError("Checkpoint task and request IDs must be short strings.")
+        if not isinstance(base_revision, str) or (
+            base_revision and not re.fullmatch(r"[a-f0-9]{64}", base_revision)
+        ):
+            raise ValueError("Use the context_revision returned by the project briefing.")
+        groups = {
+            "completed": completed,
+            "remaining": remaining,
+            "blockers": blockers,
+            "evidence_ids": evidence_ids,
+        }
+        for name, items in groups.items():
+            limit = 128 if name == "evidence_ids" else 600
+            if (
+                not isinstance(items, list)
+                or len(items) > 12
+                or any(
+                    not isinstance(item, str) or not item.strip() or len(item) > limit
+                    for item in items
+                )
+            ):
+                raise ValueError(
+                    f"{name} must contain at most 12 nonempty strings of up to {limit} characters."
+                )
+        if not (completed or remaining or blockers):
+            raise ValueError("Record at least one completed item, remaining item, or blocker.")
+        actor = current_ai.get() or self._project_actor()
+        details = {
+            "schema_version": 1,
+            "title": title.strip(),
+            **groups,
+            "task_id": task_id,
+            "request_id": request_id,
+            "requested_revision": base_revision,
+            "actor": actor,
+            "scope": sorted(self.grant) if self.grant is not None else None,
+            "conversations": self.project_read_conversations,
+        }
+        with self.store.project_write_lock():
+            project = self._resolve_project(project_id)
+            project_id = project["id"]
+            self.access.require_read(project_id)
+            self.access.require_write(project_id)
+            documents = self.store.project_documents(project_id)
+            memories = self._visible(self.store.project_memories(project_id))
+            visible_evidence = self._checkpoint_evidence_ids(documents, memories)
+            if not set(evidence_ids) <= visible_evidence:
+                raise PermissionError("Checkpoint evidence is unavailable in this project view.")
+            if request_id:
+                for prior in self.store.project_handoff_checkpoints(project_id):
+                    if (
+                        prior.get("request_id") == request_id
+                        and prior.get("actor") == actor
+                        and self._checkpoint_visible(prior, visible_evidence)
+                    ):
+                        if any(prior.get(key) != value for key, value in details.items()):
+                            raise ValueError(
+                                "This checkpoint request ID already has different content."
+                            )
+                        return self._checkpoint_details(prior)
+            if task_id and not any(
+                doc["id"] == task_id and doc["kind"] == "task" for doc in documents
+            ):
+                raise ValueError("Checkpoint task is unavailable in this project.")
+            details["base_revision"] = self._project_snapshot_revision(
+                self._project_profile(project), self._project_briefing_sections(documents, memories)
+            )
+            if base_revision and base_revision != details["base_revision"]:
+                raise ValueError("The project context changed. Reload the briefing before saving.")
+            details["evidence_revision"] = self._checkpoint_evidence_revision(
+                evidence_ids, task_id, documents, memories
+            )
+            record = self.store.save_project_document(
+                project_id,
+                "Handoff checkpoint",
+                "Structured checkpoint. Use handoff_resume to read.",
+                "handoff",
+                actor=actor,
+                checkpoint=details,
+            )
+        return self._checkpoint_details(
+            {
+                **details,
+                "id": record["id"],
+                "created_at": record["created_at"],
+            }
+        )
+
+    def resume_handoff_checkpoint(self, project_id: str, checkpoint_id: str) -> dict:
+        with self.store.project_write_lock(read_only=True):
+            project = self._resolve_project(project_id)
+            project_id = project["id"]
+            self.access.require_read(project_id)
+            documents = self.store.project_documents(project_id)
+            memories = self.store.project_memories(project_id)
+            checkpoints = self.store.project_handoff_checkpoints(project_id)
+
+        visible_evidence = self._checkpoint_evidence_ids(documents, self._visible(memories))
+        checkpoint = next((row for row in checkpoints if row["id"] == checkpoint_id), None)
+        if checkpoint is None or not self._checkpoint_visible(checkpoint, visible_evidence):
+            self.store.project_read_failures.record(
+                self._project_read_audience(project_id), "handoff_unavailable"
+            )
+            raise PermissionError("Handoff checkpoint is unavailable in this project view.")
+        self.audit.log(
+            "HANDOFF_RESUME",
+            client=self._client_label,
+            detail=f"project={project_id[:8]}",
+        )
+        return self._handoff_checkpoint_status(project, documents, memories, checkpoint)
+
+    def _handoff_checkpoint_status(
+        self,
+        project: dict,
+        documents: list[dict],
+        memories: list[MemoryItem],
+        checkpoint: dict,
+    ) -> dict:
+        scope = checkpoint["scope"]
+        originating_memories = [
+            item
+            for item in memories
+            if (scope is None or scopes_mod.is_visible(item.scopes, frozenset(scope)))
+            and (checkpoint["conversations"] or item.type != "conversation")
+        ]
+        revision = self._project_snapshot_revision(
+            self._project_profile(project),
+            self._project_briefing_sections(documents, originating_memories),
+        )
+        evidence_revision = self._checkpoint_evidence_revision(
+            checkpoint["evidence_ids"], checkpoint["task_id"], documents, originating_memories
+        )
+        return {
+            "checkpoint": self._checkpoint_details(checkpoint),
+            "context_revision": revision,
+            "stale": (
+                revision != checkpoint["base_revision"]
+                or evidence_revision != checkpoint.get("evidence_revision")
+            ),
+        }
+
+    def propose_decision(
+        self,
+        project_id: str,
+        key: str,
+        title: str,
+        rationale: str,
+        evidence: str,
+        replaces: str = "",
+    ) -> dict:
+        project = self._resolve_project(project_id)
+        self.access.require_read(project["id"])
+        self.access.require_write(project["id"])
+        return self.store.propose_project_decision(
+            project["id"],
+            key,
+            title,
+            rationale,
+            evidence,
+            replaces,
+            actor=current_ai.get() or self._project_actor(),
+        )
+
     def save_project_document(
         self, project_id: str, title: str, body: str, kind: str = "knowledge"
     ) -> dict:
@@ -659,7 +1222,7 @@ class MemoryService(LinkServiceMixin):
         self.audit.log(
             "PROJECT_DOCUMENT",
             client=self._client_label,
-            detail=f"project={project['id'][:8]} kind={kind} title={title!r}",
+            detail=f"project={project['id'][:8]} kind={kind} document={document['id'][:8]}",
         )
         return document
 

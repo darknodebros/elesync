@@ -93,6 +93,270 @@ async function renderProjectDiscovery(container, options = {}) {
   });
 }
 
+function renderGovernedDefinition(definition) {
+  if (!definition) return '';
+  const lists = [
+    ['Tools', definition.tools || []], ['Steps', definition.steps], ['Checks', definition.checks],
+  ];
+  return `<section>
+    <h4>${definition.kind === 'job' ? 'Recurring job' : 'Operating procedure'}</h4>
+    <p>Owner ${_gEsc(definition.owner)} · Review by ${_gEsc(definition.review_by)}</p>
+    ${definition.kind === 'job' ? `
+      <p>Cadence: ${_gEsc(definition.cadence)}</p>
+      <p>Trigger: ${_gEsc(definition.trigger)}</p>
+      <p>Human sign-off: ${_gEsc(definition.signoff_by)}</p>` : ''}
+    ${lists.filter(([, items]) => items.length).map(([label, items]) => `<section>
+      <h4>${label}</h4>${label === 'Steps' ? '<ol>' : '<ul>'}
+        ${items.map(value => `<li>${_gEsc(value)}</li>`).join('')}
+      ${label === 'Steps' ? '</ol>' : '</ul>'}
+    </section>`).join('')}
+  </section>`;
+}
+
+async function openDecisionReview(projectId, documentId, button, onReviewed) {
+  button.disabled = true;
+  const path = '/api/projects/' + encodeURIComponent(projectId)
+    + '/documents/' + encodeURIComponent(documentId) + '/review';
+  try {
+    const { document: proposal, csrf_token: csrf } = await api(path, {
+      cache: 'no-store', timeoutMs: 10000,
+    });
+    if (!button.isConnected || !button.getClientRects().length) return;
+    const review = proposal.review;
+    const reviewTitle = review.job_run ? 'Review job run' : review.definition ? 'Review project definition' : 'Review decision';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog handoff-dialog project-briefing-dialog';
+    dialog.setAttribute('aria-labelledby', 'decision-review-title');
+    dialog.innerHTML = `<h3 id="decision-review-title" tabindex="-1" autofocus>${reviewTitle}</h3>
+      <form method="dialog" class="handoff-actions"><button class="btn">Close</button></form>
+      <div class="project-briefing-content">
+        <h4>${_gEsc(proposal.title)}</h4>
+        <p>Decision key <code>${_gEsc(review.key)}</code> · ${_gEsc(review.state)}</p>
+        <article><h4>Rationale</h4><p>${_gEsc(proposal.body)}</p></article>
+        <article><h4>Evidence</h4><p>${_gEsc(review.evidence)}</p></article>
+        ${renderGovernedDefinition(review.definition)}
+        ${review.job_run ? `<p>Run <code>${_gEsc(review.job_run.id)}</code> · Required reviewer ${_gEsc(review.job_run.reviewer)}</p>
+          <p>Job ID <code>${_gEsc(review.job_run.job_id)}</code></p>` : ''}
+        ${review.replaces ? `<p>Replaces decision <code>${_gEsc(review.replaces)}</code></p>` : ''}
+        ${review.reviewed_by ? `<p>Reviewed by ${_gEsc(review.reviewed_by)}</p>` : ''}
+        ${review.state === 'proposed' && !csrf
+          ? `<p>${review.job_run ? 'Only the named dashboard admin can sign off this run.' : 'Sign in as a dashboard admin to approve or reject.'}</p>`
+          : ''}
+      </div>
+      <p role="status" data-review-status></p>
+      ${review.state === 'proposed' && csrf ? `<div class="handoff-actions">
+        <button type="button" class="btn btn-primary" data-decision-action="approve">${review.job_run ? 'Sign off run' : 'Approve decision'}</button>
+        <button type="button" class="btn" data-decision-action="reject">Reject proposal</button>
+      </div>` : ''}`;
+    dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
+    const actions = dialog.querySelectorAll('[data-decision-action]');
+    actions.forEach(action => action.addEventListener('click', async () => {
+      actions.forEach(control => { control.disabled = true; });
+      const status = dialog.querySelector('[data-review-status]');
+      status.textContent = 'Saving review…';
+      try {
+        const updated = await api(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-EleSync-CSRF': csrf },
+          body: JSON.stringify({ action: action.dataset.decisionAction }),
+          timeoutMs: 10000,
+        });
+        dialog.close();
+        toast(updated.review.state === 'approved'
+          ? (updated.review.job_run ? 'Run signed off' : 'Decision approved') : 'Proposal rejected');
+        if (button.isConnected) onReviewed();
+      } catch (error) {
+        status.textContent = error.message;
+        actions.forEach(control => { control.disabled = false; });
+      }
+    }));
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  } catch (error) {
+    if (button.isConnected && error.status !== 401) toast(error.message, 'err');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function openHandoffCheckpoint(projectId, checkpointId, button) {
+  button.disabled = true;
+  try {
+    const { checkpoint, context_revision, stale } = await api(
+      '/api/projects/' + encodeURIComponent(projectId) + '/handoffs/' + encodeURIComponent(checkpointId),
+      { cache: 'no-store', timeoutMs: 10000 }
+    );
+    if (!button.isConnected || !button.getClientRects().length) return;
+    const sections = [
+      ['Completed', checkpoint.completed], ['Remaining work', checkpoint.remaining],
+      ['Blockers', checkpoint.blockers], ['Evidence IDs', checkpoint.evidence_ids],
+    ];
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog handoff-dialog project-briefing-dialog';
+    dialog.setAttribute('aria-labelledby', 'checkpoint-title');
+    dialog.innerHTML = `<h3 id="checkpoint-title" tabindex="-1" autofocus>Handoff checkpoint</h3>
+      <form method="dialog" class="handoff-actions"><button class="btn">Close</button></form>
+      <div class="project-briefing-content">
+        <h4>${_gEsc(checkpoint.title)}</h4>
+        <p>Saved by ${_gEsc(checkpoint.actor)} · ${_gEsc(projectActivityTime(checkpoint.created_at))}</p>
+        <p role="status">${stale ? 'Project context or evidence changed. Check the current briefing before continuing.' : 'Project context matches the saved checkpoint.'}</p>
+        ${checkpoint.task_id ? `<p>Task ID <code>${_gEsc(checkpoint.task_id)}</code></p>` : ''}
+        ${sections.filter(([, items]) => items.length).map(([label, items]) => `<section>
+          <h4>${_gEsc(label)}</h4><ul>${items.map(value => `<li>${_gEsc(value)}</li>`).join('')}</ul>
+        </section>`).join('')}
+        <p class="handoff-meta">Checkpoint ID <code>${_gEsc(checkpoint.id)}</code></p>
+        <p class="handoff-meta">Saved revision <code>${_gEsc(checkpoint.base_revision)}</code></p>
+        ${context_revision !== checkpoint.base_revision ? `<p class="handoff-meta">Current revision <code>${_gEsc(context_revision)}</code></p>` : ''}
+      </div>`;
+    dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  } catch (error) {
+    if (button.isConnected && error.status !== 401) toast(error.message, 'err');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Keep only the active briefing in memory. A new session or restarted server
+// returns a reset snapshot, and API responses never enter the PWA offline cache.
+let _currentProjectBriefing = null;
+
+function applyProjectBriefingDelta(previous, delta) {
+  if (delta.reset) return delta.snapshot;
+  const sections = { ...previous.sections };
+  Object.entries(delta.sections).forEach(([name, change]) => {
+    const items = new Map((sections[name]?.items || []).map(item => [item.id, item]));
+    change.removed.forEach(id => items.delete(id));
+    change.upserted.forEach(item => items.set(item.id, item));
+    sections[name] = { items: change.order.map(id => items.get(id)), omitted: change.omitted };
+  });
+  return {
+    ...previous, sections, project: delta.project || previous.project,
+    revision: delta.revision, context_revision: delta.context_revision,
+    reading_order: delta.reading_order,
+  };
+}
+
+async function fetchProjectBriefing(projectId) {
+  const prior = _currentProjectBriefing?.projectId === projectId ? _currentProjectBriefing : null;
+  const path = '/api/projects/' + encodeURIComponent(projectId) + '/delta';
+  try {
+    const delta = await api(path + (prior ? '?cursor=' + encodeURIComponent(prior.cursor) : ''), {
+      cache: 'no-store', timeoutMs: 10000,
+    });
+    const snapshot = applyProjectBriefingDelta(prior?.snapshot, delta);
+    _currentProjectBriefing = { projectId, snapshot, cursor: delta.cursor };
+    return snapshot;
+  } catch (error) {
+    _currentProjectBriefing = null;
+    throw error;
+  }
+}
+
+async function openProjectHealth(projectId, button) {
+  button.disabled = true;
+  try {
+    const report = await api('/api/projects/' + encodeURIComponent(projectId) + '/health', {
+      cache: 'no-store', timeoutMs: 10000,
+    });
+    if (!button.isConnected || !button.getClientRects().length) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog handoff-dialog project-briefing-dialog';
+    dialog.setAttribute('aria-labelledby', 'project-health-title');
+    dialog.innerHTML = `<h3 id="project-health-title" tabindex="-1" autofocus>Project health</h3>
+      <form method="dialog" class="handoff-actions"><button class="btn">Close</button></form>
+      <div class="project-briefing-content">
+        <p>${report.status === 'clear' ? 'No issues found in the material checked.' : 'Some project material needs review.'}</p>
+        ${report.findings.map(finding => `<article>
+          ${finding.title ? `<strong>${_gEsc(finding.title)}</strong>` : ''}
+          <p>${_gEsc(finding.message)}${finding.count ? ` (${Number(finding.count)})` : ''}</p>
+        </article>`).join('')}
+        ${report.omitted ? `<p>${Number(report.omitted)} additional findings.</p>` : ''}
+        <p class="handoff-meta">Checked ${Number(report.coverage.facts_checked)} facts and ${Number(report.coverage.checkpoints_checked)} checkpoints.</p>
+        ${report.coverage.facts_omitted || report.coverage.checkpoints_omitted
+          ? '<p>Older facts or checkpoints fall outside this check.</p>' : ''}
+      </div>`;
+    dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  } catch (error) {
+    if (button.isConnected && error.status !== 401) toast(error.message, 'err');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function openProjectBriefing(projectId, button) {
+  const visible = () => button.isConnected && button.getClientRects().length > 0;
+  button.disabled = true;
+  try {
+    const snapshot = await fetchProjectBriefing(projectId);
+    if (!visible()) return;
+    const labels = {
+      knowledge: 'Knowledge', decisions: 'Decisions', open_tasks: 'Open tasks',
+      handoffs: 'Handoffs', proposals: 'Pending decision proposals', memories: 'Memories',
+      checkpoints: 'Handoff checkpoints', procedures: 'Operating procedures', jobs: 'Recurring jobs',
+    };
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog handoff-dialog project-briefing-dialog';
+    dialog.setAttribute('aria-labelledby', 'project-briefing-title');
+    dialog.innerHTML = `<h3 id="project-briefing-title" tabindex="-1" autofocus>Project briefing</h3>
+      <form method="dialog" class="handoff-actions"><button class="btn">Close</button></form>
+      <button type="button" class="btn btn-sm" data-project-health>Project health</button>
+      <p class="dialog-sub">This briefing uses your dashboard access. Connected AI clients see the material their permissions allow.</p>
+      <div class="project-briefing-content">
+        <h4>${_gEsc(snapshot.project.name)}</h4>
+        <p>${_gEsc(snapshot.project.description)}${snapshot.project.truncated ? '…' : ''}</p>
+        <p class="handoff-meta">Revision <code>${_gEsc(snapshot.revision)}</code></p>
+        ${snapshot.reading_order.map(key => {
+          const section = snapshot.sections[key];
+          return `<section><h4>${_gEsc(labels[key] || key)}</h4>
+            ${section.items.map(item => `<article>
+              <strong>${_gEsc(item.title || item.source || 'Memory')}</strong>
+              ${key === 'checkpoints'
+                ? `<p>Saved by ${_gEsc(item.actor)}</p><button type="button" class="btn btn-sm" data-resume-checkpoint="${_gEsc(item.id)}">Resume checkpoint</button>`
+                : `<p>${_gEsc(item.body || item.content)}${item.truncated ? '…' : ''}</p>`}
+              <small>ID <code>${_gEsc(item.id)}</code>${item.approval === 'unknown' ? ' · Approval unknown' : ''}
+                ${item.approval === 'conflicted' ? ' · Conflicting approval history' : ''}
+                ${item.approval === 'approved' ? ` · Approved by ${_gEsc(item.reviewed_by)}` : ''}</small>
+              ${item.evidence ? `<p>Evidence: ${_gEsc(item.evidence)}</p>` : ''}
+              ${item.definition ? `<p>Owner ${_gEsc(item.definition.owner)} · Review by ${_gEsc(item.definition.review_by)}</p>` : ''}
+              ${item.approval === 'proposed' || item.definition
+                ? `<button type="button" class="btn btn-sm" data-review-proposal="${_gEsc(item.id)}">${item.approval === 'proposed' ? 'Review proposal' : 'View definition'}</button>`
+                : ''}
+            </article>`).join('')}
+            ${section.omitted ? `<p>${Number(section.omitted)} more in the project.</p>` : ''}
+            ${!section.items.length && !section.omitted ? '<p>No entries.</p>' : ''}
+          </section>`;
+        }).join('')}
+      </div>`;
+    const health = dialog.querySelector('[data-project-health]');
+    health.addEventListener('click', () => openProjectHealth(projectId, health));
+    dialog.querySelectorAll('[data-resume-checkpoint]').forEach(control => {
+      control.addEventListener('click', () => openHandoffCheckpoint(
+        projectId, control.dataset.resumeCheckpoint, control
+      ));
+    });
+    dialog.querySelectorAll('[data-review-proposal]').forEach(control => {
+      control.addEventListener('click', () => openDecisionReview(
+        projectId, control.dataset.reviewProposal, control, () => {
+          if (!dialog.open) return;
+          dialog.close();
+          openProjectBriefing(projectId, button);
+        }
+      ));
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  } catch (error) {
+    if (visible() && error.status !== 401) toast(error.message, 'err');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* Handoff: a paste-ready prompt so any assistant can pick up the project. */
 const HANDOFF_APPS = [
   ['ChatGPT', 'https://chatgpt.com/'],
@@ -238,6 +502,12 @@ async function openProject(id) {
   const projectId = p.id;
   el.innerHTML = `<div class="card"><div class="project-head"><input class="search-input project-edit-only fw-600 flex-1" id="project-edit-name" value="${_gEsc(p.name)}" aria-label="Project name"><span class="project-head-spacer project-view-only"></span><button class="btn btn-sm btn-primary project-view-only" data-project-action="handoff">Continue in another AI</button><button class="btn btn-sm project-view-only" data-project-action="edit">Edit details</button><button class="btn btn-sm project-view-only" data-project-action="export">Download brief</button><button class="btn btn-sm btn-primary project-edit-only" data-project-action="save">Save</button><button class="btn btn-sm project-edit-only" data-project-action="cancel">Cancel</button></div><div class="project-desc"><p class="project-view-only project-description-text">${p.description ? _gEsc(p.description) : '<span class="project-description-empty">No description yet. Add one so suggestions can find related items.</span>'}</p><input class="search-input project-edit-only w-full" id="project-edit-description" value="${_gEsc(p.description || '')}" placeholder="What is this project for?" aria-label="Project purpose"><div class="project-danger project-edit-only"><span>Deleting removes the project only. Every memory stays in your vault.</span><button class="btn btn-sm btn-danger" data-project-action="delete">Delete project</button></div></div><div id="project-brief"></div><div class="search-bar"><input class="search-input" id="project-ask-query" placeholder="Ask this project, for example, 'What did we decide about flights?'" aria-label="Ask this project"><button class="btn btn-primary btn-sm" data-project-action="search">Ask this project</button></div><div id="project-ask-results"></div><div class="project-source-note">Add content from any assistant: import an export, connect an AI app, or save a memory, then add it here.</div><div class="project-document-form"><div class="card-title">Project knowledge</div><div class="search-bar"><input class="search-input" id="project-document-title" placeholder="Document title" aria-label="Document title"><select class="filter-select" id="project-document-kind" aria-label="Document kind"><option value="knowledge">Knowledge</option><option value="task">Task</option><option value="decision">Decision</option><option value="handoff">AI handoff</option></select></div><textarea class="detail-input" id="project-document-body" rows="4" placeholder="Write the current context, task, decision, or handoff…"></textarea><button class="btn btn-sm" data-project-action="document">Save to project</button></div><div id="project-documents"></div><div class="project-access-panel"><div class="card-title">AI access for this project</div><div class="project-access-form"><select class="filter-select" id="project-access-provider"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="grok">Grok</option><option value="perplexity">Perplexity</option><option value="copilot">Copilot</option><option value="deepseek">DeepSeek</option></select><label><input type="checkbox" id="project-access-read" checked> Read</label><label><input type="checkbox" id="project-access-write"> Add updates</label><label><input type="checkbox" id="project-access-conversations"> Read conversations</label><button class="btn btn-sm" data-project-action="grant">Save access</button><button class="btn btn-primary btn-sm" data-project-action="connect">Generate project connection</button></div><div id="project-access-list"></div></div><div class="search-bar mt-12"><input class="search-input" id="project-memory-query" placeholder="Find content to add from any assistant" aria-label="Find content to add"><button class="btn btn-sm" data-project-action="find-memory">Find & add</button><button class="btn btn-primary btn-sm" data-project-action="suggest">Suggest related</button></div><div id="project-memory-results"></div><div id="project-suggestions"></div><div id="project-materials"></div></div>`;
   const projectHeader = el.querySelector('.card > div');
+  const briefingButton = document.createElement('button');
+  briefingButton.type = 'button';
+  briefingButton.className = 'btn btn-sm project-view-only';
+  briefingButton.textContent = 'Project briefing';
+  briefingButton.addEventListener('click', () => openProjectBriefing(projectId, briefingButton));
+  projectHeader.querySelector('[data-project-action="handoff"]').before(briefingButton);
   projectHeader.querySelector('[data-project-action="save"]').insertAdjacentHTML('beforebegin', `<select class="filter-select project-edit-only" id="project-status-select" aria-label="Project status"><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select>`);
   document.getElementById('project-status-select').value = p.status || 'active';
   setupProjectTabs(projectId, p);
@@ -328,8 +598,14 @@ function renderProjectDocuments(documents, projectId) {
   if (!el) return;
   _projectDocumentCache = new Map(documents.map(doc => [doc.id, doc]));
   el.innerHTML = documents.length
-    ? '<div class="card-title mt-14">Project records</div>' + documents.map(doc => `<div class="project-document"><span class="memory-kind">${_gEsc(doc.kind)}</span><strong>${_gEsc(doc.title)}</strong><span>${doc.kind === 'task' ? _gEsc(doc.status || 'open') + ' · ' : ''}${_gEsc(doc.updated_at || '')}</span><div class="project-document-actions"><button class="btn btn-sm" data-edit-document="${_gEsc(doc.id)}">Edit</button>${doc.kind === 'task' && doc.status !== 'completed' ? `<button class="btn btn-sm btn-primary" data-complete-task="${_gEsc(doc.id)}">Mark complete</button>` : ''}<button class="btn btn-sm btn-danger" data-delete-document="${_gEsc(doc.id)}">Delete</button></div></div>`).join('')
+    ? '<div class="card-title mt-14">Project records</div>' + documents.map(doc => `<div class="project-document"><span class="memory-kind">${_gEsc(doc.kind)}</span><strong>${_gEsc(doc.title)}</strong><span>${doc.kind === 'task' ? _gEsc(doc.status || 'open') + ' · ' : ''}${_gEsc(doc.updated_at || '')}</span><div class="project-document-actions">${doc.review ? `<button class="btn btn-sm" data-review-document="${_gEsc(doc.id)}">View ${_gEsc(doc.review.state)} decision</button>` : doc.structured_handoff ? `<button class="btn btn-sm" data-view-checkpoint="${_gEsc(doc.id)}">Resume checkpoint</button>` : `<button class="btn btn-sm" data-edit-document="${_gEsc(doc.id)}">Edit</button>${doc.kind === 'task' && doc.status !== 'completed' ? `<button class="btn btn-sm btn-primary" data-complete-task="${_gEsc(doc.id)}">Mark complete</button>` : ''}<button class="btn btn-sm btn-danger" data-delete-document="${_gEsc(doc.id)}">Delete</button>`}</div></div>`).join('')
     : '<div class="empty-sub">No knowledge sheets yet. Save the context the next AI should receive.</div>';
+  el.querySelectorAll('[data-view-checkpoint]').forEach(button => button.addEventListener(
+    'click', () => openHandoffCheckpoint(projectId, button.dataset.viewCheckpoint, button)
+  ));
+  el.querySelectorAll('[data-review-document]').forEach(button => button.addEventListener(
+    'click', () => openDecisionReview(projectId, button.dataset.reviewDocument, button, () => openProject(projectId))
+  ));
   el.querySelectorAll('[data-edit-document]').forEach(button => button.addEventListener('click', () => {
     const projectDocument = _projectDocumentCache.get(button.dataset.editDocument);
     if (!projectDocument) return;

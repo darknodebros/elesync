@@ -875,6 +875,19 @@ class TestOAuthGrantReductions(unittest.TestCase):
                 2,
             )
             self.assertFalse(response["result"].get("isError"), response)
+            bootstrap = {
+                "name": "project_bootstrap",
+                "arguments": {"project_id": self.project["id"]},
+            }
+            response = rpc("tools/call", bootstrap, 6)
+            self.assertFalse(response["result"].get("isError"), response)
+            self.assertIn("allowed before reduction", response["result"]["content"][0]["text"])
+            response = rpc(
+                "tools/call",
+                {"name": "project_bootstrap", "arguments": {"project_id": self.other["id"]}},
+                7,
+            )
+            self.assertTrue(response["result"].get("isError"), response)
             # Bypass the normal saved-token reduction to exercise the per-call
             # live check independently, on an already established MCP session.
             with mock.patch("elesync.oauth.restrict_project_authorizations"):
@@ -911,7 +924,7 @@ class TestOAuthGrantReductions(unittest.TestCase):
                 timeout=30,
             )
             headers["Authorization"] = "Bearer owner-test-token"
-            response = rpc("tools/call", {"name": "memory_status", "arguments": {}}, 5)
+            response = rpc("tools/call", bootstrap, 5)
             self.assertTrue(response["result"].get("isError"), response)
             self.assertIn("revoked", response["result"]["content"][0]["text"])
 

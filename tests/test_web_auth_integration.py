@@ -234,6 +234,36 @@ class TestUnauthenticatedAccess(AuthEnabledWebServerTestCase):
 
 
 class TestAuthenticatedAdminAccess(AuthEnabledWebServerTestCase):
+    def test_decision_review_requires_named_admin_and_session_token(self):
+        from elesync import web
+        from elesync.service import MemoryService
+
+        store = web._state.store
+        project_id = store.create_project("Approval fixture")["id"]
+        proposal = MemoryService(store).propose_decision(
+            project_id, "scope", "Ship locally", "Limit testing to this device", "Test report"
+        )
+        path = f"/api/projects/{project_id}/documents/{proposal['id']}/review"
+        self.assertEqual(_post(self.port, path, {"action": "approve"})[0], 401)
+        viewer = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
+        self.assertEqual(_post(self.port, path, {"action": "approve"}, viewer)[0], 403)
+        admin = self._logged_in_opener(self.ADMIN_USER, self.ADMIN_PASS)
+        self.assertEqual(_post(self.port, path, {"action": "approve"}, admin)[0], 403)
+        status, review = _get(self.port, path, admin)
+        self.assertEqual(status, 200)
+        status, result, _ = _post(
+            self.port,
+            path,
+            {"action": "approve", "actor": "Forged"},
+            admin,
+            {"X-EleSync-CSRF": review["csrf_token"]},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["review"]["reviewed_by"], self.ADMIN_USER)
+        snapshot = _get(self.port, f"/api/projects/{project_id}/bootstrap", viewer)[1]
+        (decision,) = snapshot["sections"]["decisions"]["items"]
+        self.assertEqual(decision["approval"], "approved")
+
     def test_login_sets_cookie_and_succeeds(self):
         opener = _cookie_opener()
         status, data, headers = _post(
@@ -354,6 +384,64 @@ class TestAuthenticatedViewerAccess(AuthEnabledWebServerTestCase):
         opener = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
         code, data = _get(self.port, "/api/stats", opener=opener)
         self.assertEqual(code, 200)
+
+    def test_dashboard_can_resume_checkpoint_without_caching(self):
+        from elesync import web
+        from elesync.service import MemoryService
+
+        store = web._state.store
+        project_id = store.create_project("Handoff fixture")["id"]
+        task = store.save_project_document(project_id, "Run checks", "Test the build", "task")
+        service = MemoryService(store)
+        checkpoint = service.create_handoff_checkpoint(
+            project_id,
+            "Tests checkpoint",
+            ["Built the app"],
+            ["Run checks"],
+            [],
+            [],
+            task["id"],
+        )
+        path = f"/api/projects/{project_id}/handoffs/{checkpoint['id']}"
+        self.assertEqual(_get(self.port, path)[0], 401)
+        opener = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
+        with opener.open(_url(self.port, path), timeout=5) as response:
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            resumed = json.load(response)
+        self.assertEqual(resumed, service.resume_handoff_checkpoint(project_id, checkpoint["id"]))
+        self.assertFalse(resumed["stale"])
+        store.complete_project_task(project_id, task["id"])
+        status, resumed = _get(self.port, path, opener)
+        self.assertEqual(status, 200)
+        self.assertTrue(resumed["stale"])
+
+    def test_project_briefing_requires_sign_in_and_matches_mcp(self):
+        import asyncio
+
+        from elesync import web
+        from elesync.mcp_server import build_server
+
+        store = web._state.store
+        project_id = store.create_project("Local parity pilot", "Compare the briefing")["id"]
+        store.save_project_document(project_id, "Decision", "Review approval", "decision")
+        path = f"/api/projects/{project_id}/bootstrap"
+        self.assertEqual(_get(self.port, path)[0], 401)
+
+        opener = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
+        request = Request(_url(self.port, path), headers={"User-Agent": "Android Mobile Safari"})
+        with opener.open(request, timeout=5) as response:
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            dashboard = json.load(response)
+        self.assertEqual(_get(self.port, "/api/projects/missing/bootstrap", opener)[0], 404)
+
+        from tests._env import home_only_env
+
+        with mock.patch.dict("os.environ", home_only_env(), clear=True):
+            server = build_server(str(store.vault_dir))
+        self.addCleanup(server.elesync_store.close)
+        result = asyncio.run(server.call_tool("project_bootstrap", {"project_id": project_id}))
+        content = result[0] if isinstance(result, tuple) else result
+        self.assertEqual(dashboard, json.loads(content[0].text))
 
     def test_viewer_cannot_add_memory(self):
         opener = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)

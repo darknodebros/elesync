@@ -6,6 +6,30 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.92] - 2026-12-10
+
+### Added
+- `project_bootstrap` gives MCP clients a read-only project briefing with a snapshot revision,
+  visible current memories, open tasks, and references to saved project documents.
+  Existing decision documents carry an unknown approval status.
+- The dashboard and installed PWA can open the same revisioned project briefing from the
+  project screen. The briefing is fetched live and stays out of the offline cache.
+- MCP clients can propose decisions for a signed-in dashboard admin to approve or reject.
+  The project briefing reports approval and the reviewer. Prior decisions stay in history.
+  Use the decision-review build for this vault after recording approvals. Older builds can omit
+  review metadata when they rewrite the project manifest.
+- MCP clients can save and resume structured handoff checkpoints with progress, blockers,
+  and evidence IDs. The PWA shows checkpoints and flags changes to the saved project view.
+- MCP and the PWA can apply authorized briefing deltas. A new snapshot is returned when
+  cursors expire, the server restarts, or the reader's access changes.
+- Project health checks highlight overdue reviews, missing procedures, possible memory conflicts,
+  incomplete checkpoints, and recent lookup failures.
+- SOPs and recurring job definitions use the existing human approval workflow. A local
+  release-readiness pilot demonstrates the workflow with a named sign-off.
+
+### Changed
+- Project search terms and saved document titles are omitted from MCP audit entries.
+
 ## [1.24.91] - 2026-12-10
 
 Phone pairing is reliable again when a second copy of EleSync is left running.

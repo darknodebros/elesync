@@ -957,6 +957,13 @@ body:has(#page-overview.active) .content { width:100%; max-width:1420px; padding
 
 /* Handoff dialog. */
 .handoff-dialog { width:min(680px, calc(100vw - 32px)); max-width:none; }
+.project-briefing-dialog { color: var(--text); margin: auto; max-height: calc(100dvh - 32px); overflow: auto; }
+.project-briefing-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.project-briefing-content { overflow-wrap: anywhere; }
+.project-briefing-content section { margin-top: 16px; }
+.project-briefing-content article { margin: 8px 0; }
+.project-briefing-content article p { white-space: pre-wrap; }
+.project-briefing-content small { color: var(--text2); }
 .handoff-text { width:100%; box-sizing:border-box; margin-top:12px; font:12px/1.5 var(--mono); resize:vertical; }
 .handoff-meta { margin-top:6px; color:var(--text3); font-size:12px; text-align:right; }
 .handoff-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }

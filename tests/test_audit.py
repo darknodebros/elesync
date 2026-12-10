@@ -470,9 +470,20 @@ class TestAssistantAttribution(unittest.TestCase):
         context_entry, document_entry = log.read()
         self.assertEqual(document_entry["op"], "PROJECT_DOCUMENT")
         self.assertIn(f"project={project['id'][:8]}", document_entry["detail"])
-        self.assertIn("title='Flights'", document_entry["detail"])
+        self.assertNotIn("Flights", document_entry["detail"])
+        self.assertEqual(document_entry["mem"], "")
         self.assertEqual(context_entry["op"], "PROJECT_CONTEXT")
-        self.assertIn("query='flight'", context_entry["detail"])
+        self.assertNotIn("flight", context_entry["detail"])
+        svc.recall_project(project["id"], "private project search")
+        scoped = MemoryService(store, project_id=project["id"], audit=log)
+        scoped.recall("private scoped search")
+        self.assertNotIn(
+            "private project search", log.read(operation="PROJECT_RECALL")[0]["detail"]
+        )
+        self.assertNotIn("private scoped search", log.read(operation="RECALL")[0]["detail"])
+        scoped.project_bootstrap(project["id"])
+        (bootstrap_entry,) = log.read(operation="PROJECT_BOOTSTRAP")
+        self.assertEqual(bootstrap_entry["detail"], f"project={project['id'][:8]}")
 
     def test_entries_record_the_current_assistant(self):
         import contextvars
