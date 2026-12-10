@@ -6,6 +6,15 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.91] - 2026-12-10
+
+Phone pairing is reliable again when a second copy of EleSync is left running.
+
+### Fixed
+- On Windows, a second EleSync dashboard could quietly share port 7477 with the app, so the
+  phone's requests landed on either one at random and pairing failed. The dashboard now claims
+  its port for itself; a second copy refuses to start instead.
+
 ## [1.24.90] - 2026-12-10
 
 The dashboard goes back to its previous look.
