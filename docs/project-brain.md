@@ -20,7 +20,19 @@ The briefing delta covers the bounded briefing projection. Use project search an
 
 An SOP needs an owner, numbered steps, checks, and a review date. A recurring job also needs a cadence, trigger, tools, and the sign-off reviewer's dashboard admin username. An AI client with project read and write access can propose either. A signed-in dashboard admin can inspect the complete definition and approve or reject it. To change an approved record, propose a replacement with its current approved record ID. The previous record remains in history.
 
-A readable job definition gives the operator a checklist. EleSync does not schedule or execute the job. Use `job_run_propose` to attach the outcome and evidence to the current approved job. Only its named dashboard admin can sign off the run. Keep using this build on a vault with governed records, since older releases can drop review metadata when they rewrite the project manifest.
+A readable job definition gives the operator a checklist. EleSync does not schedule or execute the job. Use `job_run_propose` to attach the outcome and evidence to the current approved job. Only its named dashboard admin can sign off the run.
+
+## Upgrading a shared vault
+
+Back up the whole folder, stop all clients and upgrade every writer before opening a vault with this build. Opening a format 1 or 2 manifest with review or checkpoint data upgrades it automatically. Other vaults stay compatible until the first managed proposal, checkpoint or import. The project manifest then uses format 3, including in portable backups. Restore with a compatible build. To roll back, restore a separate pre-upgrade copy. Metadata already discarded by an older build cannot be inferred.
+
+Keep **both** hidden files `.project-write.json` and `.project-write.enc` with the vault, including through sync and encryption changes. These permanent version markers contain no project data. Versions 1.24.91 and 1.24.92 check those paths before writing and may report a recovery error or show incomplete data. Close the old process and upgrade it. Removing a marker can let an old writer overwrite the manifest. See [vault recovery](vault-recovery.md) for interrupted saves.
+
+This protection depends on the older writer checking the journal under the shared vault lock. It does not cover tools that bypass the store, older software without that check, or independent folder copies racing through a sync service. It does not prevent someone with filesystem access from modifying the vault.
+
+## Resuming work
+
+Use the writer's own `context_revision` for `handoff_create.base_revision`. The separate briefing revision includes checkpoint listings, so saving a checkpoint changes that revision. Retry with the same request ID and content. In another authorized client, discover the checkpoint in the briefing and call `handoff_resume`. Compare its stale flag before acting. A broader reader checks the original view. A reader missing the original scope, conversation access or evidence cannot resume it. A checkpoint is retained as history within its project.
 
 ## Local pilot — release readiness
 
@@ -30,3 +42,22 @@ A readable job definition gives the operator a checklist. EleSync does not sched
 4. Sign in as a dashboard admin. Approve both definitions after checking the rationale, evidence, and checklist.
 5. Produce the report in the test project. Record the test run and briefing revision, then submit the run with `job_run_propose` for the release reviewer. The report stays local.
 6. Open the project in another MCP client and in the PWA. Check that the approved definitions, report decision, and evidence agree. Change an open task and use a saved cursor to confirm that the briefing update contains the change.
+
+## Reproducing the checks
+
+From the repository root with Python 3.11+ and the project dependencies installed, run the following in a disposable development environment. The two scripts create their own temporary vaults. The compatibility script runs trusted source from the two release tags, waits for a legacy process before or after upgrade, attempts a project write and checks the manifest bytes, snapshot and checkpoint after reopening. It removes only the synthetic plaintext index.
+
+```sh
+python -m unittest discover -s tests
+for tag in v1.24.91 v1.24.92; do
+    checkout=$(mktemp -d)
+    git archive "$tag" elesync | tar -x -C "$checkout"
+    python -m scripts.qualify_project_writers "$checkout" || exit 1
+done
+python -m pip install playwright
+# If chromium is not on PATH, install the Playwright browser.
+python -m playwright install chromium
+python -m scripts.qualify_project_brain
+```
+
+Expect four passes per tag. Legacy recovery warnings are expected. The browser pilot uses a temporary loopback dashboard, two real MCP stdio sessions with synthetic provider grants, and headless Chromium at 1280 and 390 pixels. It checks human approvals and run sign-off, checkpoint retries, task completion, stale resume, deltas, revocation, project health, service worker control and offline API exclusion. This leaves native client applications, physical phones, home-screen installation and remote OAuth transport for separate qualification.

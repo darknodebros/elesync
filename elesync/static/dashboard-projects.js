@@ -308,7 +308,8 @@ async function openProjectBriefing(projectId, button) {
       <div class="project-briefing-content">
         <h4>${_gEsc(snapshot.project.name)}</h4>
         <p>${_gEsc(snapshot.project.description)}${snapshot.project.truncated ? '…' : ''}</p>
-        <p class="handoff-meta">Revision <code>${_gEsc(snapshot.revision)}</code></p>
+        <p class="handoff-meta">Briefing revision <code>${_gEsc(snapshot.revision)}</code></p>
+        <p class="handoff-meta">Context revision for handoffs <code>${_gEsc(snapshot.context_revision)}</code></p>
         ${snapshot.reading_order.map(key => {
           const section = snapshot.sections[key];
           return `<section><h4>${_gEsc(labels[key] || key)}</h4>
@@ -321,9 +322,10 @@ async function openProjectBriefing(projectId, button) {
                 ${item.approval === 'conflicted' ? ' · Conflicting approval history' : ''}
                 ${item.approval === 'approved' ? ` · Approved by ${_gEsc(item.reviewed_by)}` : ''}</small>
               ${item.evidence ? `<p>Evidence: ${_gEsc(item.evidence)}</p>` : ''}
+              ${item.job_run ? `<p>Run <code>${_gEsc(item.job_run.id)}</code> · Required reviewer ${_gEsc(item.job_run.reviewer)}</p>` : ''}
               ${item.definition ? `<p>Owner ${_gEsc(item.definition.owner)} · Review by ${_gEsc(item.definition.review_by)}</p>` : ''}
-              ${item.approval === 'proposed' || item.definition
-                ? `<button type="button" class="btn btn-sm" data-review-proposal="${_gEsc(item.id)}">${item.approval === 'proposed' ? 'Review proposal' : 'View definition'}</button>`
+              ${item.approval === 'proposed' || item.definition || item.job_run
+                ? `<button type="button" class="btn btn-sm" data-review-proposal="${_gEsc(item.id)}">${item.approval === 'proposed' ? 'Review proposal' : item.job_run ? 'View run' : 'View definition'}</button>`
                 : ''}
             </article>`).join('')}
             ${section.omitted ? `<p>${Number(section.omitted)} more in the project.</p>` : ''}

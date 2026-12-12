@@ -42,7 +42,13 @@ _vault_lock_state = threading.local()
 META_FILE = "meta.json"
 PROJECTS_FILE = "projects.json"
 PROJECTS_ENCRYPTED_FILE = "projects.json.enc"
-PROJECTS_FORMAT_VERSION = 2
+PROJECTS_FORMAT_VERSION = 3
+# v1.24.91/92 log and ignore unknown manifest versions on open. They do
+# refuse writes with an outstanding journal, including on already open handles.
+# Reserve both legacy paths across encryption changes. No vault data lives here.
+_WRITER_FENCE = b'{"version":3,"requires":"Project Brain format 3 - do not remove"}\n'
+_UPGRADING = b'{"version":3,"requires":"Project Brain upgrade in progress - do not remove"}\n'
+_LEGACY_JOURNALS = (".project-write.json", ".project-write.enc")
 
 # When a search post-filters in Python (by source/type/scope, or hiding
 # superseded), the FTS/vector layer must over-fetch candidates so enough survive
@@ -164,6 +170,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._vault_ready = False
+        self._protected = False
         self.briefing_deltas = BriefingDeltaCache()
         self.project_read_failures = ProjectReadFailures()
         # Encrypted vaults: what the in-memory index last saw on disk.
@@ -210,7 +217,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 return
             self._note_recovery_state(None)
             with self._lock:
-                if self._ensure_project_events_unsafe():
+                if self._ensure_project_events_unsafe() or self._needs_upgrade:
                     self._write_projects_manifest_unsafe()
             if self.encrypted:
                 # Decrypt every note into the in-memory index at startup. This is
@@ -222,7 +229,31 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 self.reindex()
 
     def _project_journal_path(self) -> Path:
-        return self.vault_dir / (".project-write.enc" if self.encrypted else ".project-write.json")
+        stem = ".project-write-v3" if self._protected else ".project-write"
+        return self.vault_dir / (stem + (".enc" if self.encrypted else ".json"))
+
+    def _ensure_writer_fence(self, *, preparing: bool = False) -> None:
+        # Both versioned markers precede publication, even across encryption
+        # changes. Distinguish an interrupted upgrade from a later downgrade.
+        paths = [self.vault_dir / name for name in _LEGACY_JOURNALS]
+        markers = [path.read_bytes() if path.exists() else None for path in paths]
+        if any(value not in (None, _WRITER_FENCE, _UPGRADING) for value in markers):
+            raise ValueError("Pending legacy project write. " + RECOVERY_GUIDE_HINT)
+        if preparing and _WRITER_FENCE in markers:
+            raise ValueError("Refusing to overwrite a protected project manifest.")
+        marker = _UPGRADING if preparing else _WRITER_FENCE
+        for path, value in zip(paths, markers, strict=True):
+            if value != marker:
+                self._atomic_file_write(path, marker)
+        if not preparing:
+            self._protected = True
+
+    @staticmethod
+    def _has_managed_documents(documents: list[dict]) -> bool:
+        return any(
+            isinstance(row, dict) and (row.get("review") or row.get("checkpoint"))
+            for row in documents
+        )
 
     def _prepare_vault_access(self, read_only: bool = False) -> None:
         """Recover pending writes and refresh the private encrypted index under the vault lock.
@@ -274,6 +305,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
         if signature is not None:
             try:
                 payload = json.loads(path.read_bytes())
+                self._check_manifest_version(payload)
                 documents = [
                     row
                     for row in payload.get("documents", [])
@@ -299,7 +331,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                         authoritative_reviews=True,
                     )
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-                _log.warning("could not refresh managed project records: %s", error)
+                raise VaultRecoveryRequired("Cannot refresh project manifest.") from error
+        elif self._protected:
+            raise VaultRecoveryRequired("Missing protected project manifest.")
         self._managed_manifest_seen = signature
 
     def _recover_for_access(self, read_only: bool) -> None:
@@ -322,9 +356,11 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
     def _reload_projects_unsafe(self) -> None:
         raw = crypto.decrypt(self.key, self._projects_path().read_bytes())
+        payload = json.loads(raw)
+        self._check_manifest_version(payload)
         for table in ("project_documents", "project_access", "project_events"):
             self.db.execute(f"DELETE FROM {table}")
-        self._restore_projects_unsafe(json.loads(raw), replace=True)
+        self._restore_projects_unsafe(payload, replace=True)
 
     @staticmethod
     def _file_signature(path: Path) -> tuple[int, int, int] | None:
@@ -453,6 +489,18 @@ class MemoryStore(ProjectMixin, LinkMixin):
         path = self._project_journal_path()
         if not path.exists():
             return
+        if not self._protected and path.read_bytes() == _UPGRADING:
+            # Publication may have failed before replacement. Upgrade the
+            # original file, never the index of a rolled-back transaction.
+            raw = self._projects_path().read_bytes()
+            payload = json.loads(crypto.decrypt(self.key, raw) if self.encrypted else raw)
+            self._check_manifest_version(payload)
+            if not self._protected:
+                self._ensure_writer_fence(preparing=True)
+                payload["format_version"] = PROJECTS_FORMAT_VERSION
+                self._publish_project_manifest(payload)
+                self._ensure_writer_fence()
+            return
         # Recovery decides from the project tables whether to finish or undo the
         # save, and undoing deletes the note. Those tables are only trustworthy
         # when the manifest they come from is present and readable, so check it
@@ -478,6 +526,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
             payload = json.loads(raw.decode("utf-8"))
             if not isinstance(payload, dict) or payload.get("format_version") not in {
                 1,
+                2,
                 PROJECTS_FORMAT_VERSION,
             }:
                 raise ValueError("unsupported project manifest")
@@ -645,7 +694,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
             )
         ]
         return {
-            "format_version": PROJECTS_FORMAT_VERSION,
+            "format_version": PROJECTS_FORMAT_VERSION
+            if self._protected or self._has_managed_documents(documents)
+            else 2,
             "projects": projects,
             "memberships": memberships,
             "documents": documents,
@@ -659,8 +710,25 @@ class MemoryStore(ProjectMixin, LinkMixin):
             return self._project_snapshot_unsafe()
 
     def _write_projects_manifest_unsafe(self) -> None:
+        snapshot = self._project_snapshot_unsafe()
+        upgrading = snapshot["format_version"] == PROJECTS_FORMAT_VERSION and not self._protected
+        if upgrading:
+            journal = self._project_journal_path()
+            if journal.exists() and journal.read_bytes() != _UPGRADING:
+                # Finish legacy journal recovery in its original format first.
+                snapshot["format_version"] = 2
+                upgrading = False
+            else:
+                self._ensure_writer_fence(preparing=True)
+        elif self._protected:
+            self._ensure_writer_fence()
+        self._publish_project_manifest(snapshot)
+        if upgrading:
+            self._ensure_writer_fence()
+
+    def _publish_project_manifest(self, snapshot: dict) -> None:
         path = self._projects_path()
-        raw = (json.dumps(self._project_snapshot_unsafe(), indent=2) + "\n").encode("utf-8")
+        raw = (json.dumps(snapshot, indent=2) + "\n").encode("utf-8")
         if self.encrypted:
             raw = crypto.encrypt(self.key, raw)
         self._atomic_file_write(path, raw)
@@ -678,10 +746,22 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 return True
         return False
 
+    def _check_manifest_version(self, payload: dict) -> None:
+        version = payload.get("format_version") if isinstance(payload, dict) else None
+        if version == PROJECTS_FORMAT_VERSION:
+            self._ensure_writer_fence()
+        elif version not in (1, 2) or self._protected:
+            raise VaultRecoveryRequired("Unsupported or downgraded project manifest.")
+
     def _load_or_create_projects_manifest(self) -> None:
         """Restore projects from their durable file, or migrate the old DB-only form."""
+        self._needs_upgrade = False
         path = self._projects_path()
+        legacy = self._project_journal_path()
+        marker = legacy.read_bytes() if legacy.exists() else None
         if not path.exists():
+            if marker in (_WRITER_FENCE, _UPGRADING):
+                raise ValueError("Missing protected project manifest.")
             if self._project_journal_path().exists():
                 raise VaultRecoveryRequired(
                     "cannot recover project write without a project manifest. "
@@ -694,29 +774,32 @@ class MemoryStore(ProjectMixin, LinkMixin):
             if self.encrypted:
                 raw = crypto.decrypt(self.key, raw)
             payload = json.loads(raw.decode("utf-8"))
+            self._check_manifest_version(payload)
+            if marker == _WRITER_FENCE and not self._protected:
+                raise ValueError("Downgraded project manifest.")
             self._restore_projects_unsafe(payload, replace=True)
+            self._needs_upgrade = not self._protected and self._has_managed_documents(
+                payload.get("documents", [])
+            )
             if self._manifest_has_stale_lifecycle(payload):
                 # Persist the normalized lifecycle so the durable manifest stops
                 # carrying task fields on non-task documents.
                 self._write_projects_manifest_unsafe()
         except Exception as exc:
-            if self._project_journal_path().exists():
+            if self._project_journal_path().exists() and marker not in (_WRITER_FENCE, _UPGRADING):
                 raise VaultRecoveryRequired(
                     "cannot recover project write without a valid manifest. " + RECOVERY_GUIDE_HINT
                 ) from exc
-            # Preserve a usable index and the unreadable file for recovery.
-            _log.warning(
-                "could not load project manifest %s: %s: %s",
-                path.name,
-                type(exc).__name__,
-                exc,
-            )
+            raise ValueError(
+                "Cannot safely load project manifest. Check the writer version and restore from backup if damaged."
+            ) from exc
 
     def _restore_projects_unsafe(
         self, payload: dict, replace: bool = False, *, authoritative_reviews: bool = False
     ) -> int:
         if not isinstance(payload, dict) or payload.get("format_version") not in {
             1,
+            2,
             PROJECTS_FORMAT_VERSION,
         }:
             raise ValueError("unsupported project manifest")
@@ -809,6 +892,16 @@ class MemoryStore(ProjectMixin, LinkMixin):
                     checkpoint if kind == "handoff" and isinstance(checkpoint, str) else None,
                 ),
             )
+            if (
+                not inserted.rowcount
+                and kind == "handoff"
+                and isinstance(checkpoint, str)
+                and (replace or authoritative_reviews)
+            ):
+                self.db.execute(
+                    "UPDATE project_documents SET checkpoint = ? WHERE project_id = ? AND id = ? AND kind = 'handoff'",
+                    (checkpoint, project_id, document_id),
+                )
             if not inserted.rowcount and kind == "decision" and isinstance(review, str):
                 existing = self.db.execute(
                     "SELECT * FROM project_documents WHERE project_id = ? AND id = ?",
@@ -883,14 +976,15 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 values,
             )
-        self.db.commit()
+        if replace or authoritative_reviews:
+            self.db.commit()
         return added
 
     def restore_projects(self, payload: dict | None) -> int:
         """Merge projects from a backup, preserving local projects and memories."""
         if not payload:
             return 0
-        with self._lock:
+        with self._lock, self._managed_document_transaction():
             added = self._restore_projects_unsafe(payload)
             self._write_projects_manifest_unsafe()
             return added

@@ -731,11 +731,13 @@ class ProjectMixin:
     def delete_project_document(self, document_id: str, *, actor: str = "Local user") -> bool:
         with self._lock:
             document = self.db.execute(
-                "SELECT project_id, title, kind, review FROM project_documents WHERE id = ?",
+                "SELECT project_id, title, kind, review, checkpoint FROM project_documents WHERE id = ?",
                 (document_id,),
             ).fetchone()
             if not document:
                 return False
+            if document["checkpoint"]:
+                raise ValueError("Handoff checkpoints are retained for history.")
             if document["review"]:
                 raise ValueError("Reviewed decisions and proposals are retained for history.")
             cur = self.db.execute("DELETE FROM project_documents WHERE id = ?", (document_id,))
