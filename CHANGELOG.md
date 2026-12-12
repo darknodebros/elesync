@@ -6,6 +6,8 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.94] - 2026-12-12
+
 ### Security
 - Switching vaults now only works from a browser on the computer that runs
   EleSync, and only for an administrator. Before, any signed-in user with

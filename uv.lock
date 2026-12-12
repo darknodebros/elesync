@@ -627,7 +627,7 @@ wheels = [
 
 [[package]]
 name = "elesync"
-version = "1.24.93"
+version = "1.24.94"
 source = { editable = "." }
 dependencies = [
     { name = "bcrypt" },
