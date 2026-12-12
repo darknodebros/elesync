@@ -40,6 +40,48 @@ class TestHandoffCheckpoint(unittest.TestCase):
             "attempt-123",
         )
 
+    def test_acknowledgement_is_durable_and_removes_only_the_active_reminder(self):
+        checkpoint = self.save_checkpoint()
+        initial = self.agent.project_delta(self.project)
+        with (
+            mock.patch.object(self.store, "_write_projects_manifest_unsafe", side_effect=OSError),
+            self.assertRaises(OSError),
+        ):
+            self.store.mark_handoff_handled(self.project, checkpoint["id"], actor="admin")
+        self.assertIsNone(
+            self.agent.resume_handoff_checkpoint(self.project, checkpoint["id"])["handled"]
+        )
+        result = self.store.mark_handoff_handled(self.project, checkpoint["id"], actor="admin")
+        self.assertEqual(
+            self.store.mark_handoff_handled(self.project, checkpoint["id"], actor="other"), result
+        )
+        self.assertEqual(self.save_checkpoint(), checkpoint)
+        delta = self.agent.project_delta(self.project, initial["cursor"])
+        self.assertEqual(delta["sections"]["checkpoints"]["removed"], [checkpoint["id"]])
+        self.assertEqual(delta["context_revision"], initial["snapshot"]["context_revision"])
+        self.assertEqual(self.store.project_document(self.task["id"])["status"], "open")
+        self.assertEqual(
+            self.agent.project_health(self.project)["coverage"]["checkpoints_checked"], 0
+        )
+        with tempfile.TemporaryDirectory() as vault, MemoryStore(vault) as restored:
+            restored.upsert(self.evidence)
+            restored.restore_projects(self.store.project_snapshot())
+            events = [
+                row
+                for row in restored.project_timeline(self.project)
+                if row["type"] == "handoff_handled"
+            ]
+            self.assertEqual(len(events), 1)
+            resumed = MemoryService(restored).resume_handoff_checkpoint(
+                self.project, checkpoint["id"]
+            )
+            self.assertEqual(resumed["handled"], result)
+            self.assertEqual(resumed["checkpoint"], checkpoint)
+            with self.assertRaises(PermissionError):
+                MemoryService(restored, grant=frozenset()).resume_handoff_checkpoint(
+                    self.project, checkpoint["id"]
+                )
+
     def test_resume_reports_project_changes_and_request_replay_keeps_one_checkpoint(self):
         checkpoint = self.save_checkpoint()
         self.assertEqual(self.save_checkpoint()["id"], checkpoint["id"])

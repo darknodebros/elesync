@@ -959,11 +959,26 @@ body:has(#page-overview.active) .content { width:100%; max-width:1420px; padding
 .handoff-dialog { width:min(680px, calc(100vw - 32px)); max-width:none; }
 .project-briefing-dialog { color: var(--text); margin: auto; max-height: calc(100dvh - 32px); overflow: auto; }
 .project-briefing-dialog::backdrop { background: rgba(0, 0, 0, .6); }
-.project-briefing-content { overflow-wrap: anywhere; }
-.project-briefing-content section { margin-top: 16px; }
-.project-briefing-content article { margin: 8px 0; }
-.project-briefing-content article p { white-space: pre-wrap; }
-.project-briefing-content small { color: var(--text2); }
+.briefing-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.briefing-heading span { font-size:11px; font-weight:650; letter-spacing:.09em; text-transform:uppercase; color:var(--accent-soft); }
+.project-briefing-dialog h3 { font-size:20px; }
+.project-briefing-content { overflow-wrap:anywhere; line-height:1.55; margin-top:16px; }
+.project-briefing-content section, .project-briefing-content details, [data-handle-checkpoint] { border-top:1px solid var(--border); padding-top:14px; margin-top:16px; }
+.project-briefing-content summary { cursor:pointer; color:var(--accent-soft); font-weight:550; }
+.project-briefing-content p { color:var(--text2); margin:5px 0; white-space:pre-wrap; }
+.project-briefing-content ul, .project-briefing-content ol { padding-left:1.5em; }
+.project-briefing-content article { margin:10px 0; background:var(--surface2); border-radius:var(--radius); padding:14px; }
+.project-briefing-content article .btn, [data-handle-checkpoint] .btn { margin-top:8px; }
+.project-briefing-content small { display:block; font-size:12px; color:var(--text2); }
+.project-briefing-content code { font:12px var(--mono); user-select:all; }
+.project-briefing-dialog .handoff-meta { text-align:left; }
+.briefing-count { color:var(--accent-soft); font:12px var(--mono); margin-left:6px; }
+[data-handle-checkpoint] label { display:flex; align-items:baseline; gap:8px; line-height:1.5; }
+[data-handle-checkpoint] [role="status"] { color:var(--warn); }
+@media (max-width:600px) {
+  .project-briefing-dialog { padding:16px; }
+  .project-briefing-dialog .btn, .project-briefing-content summary { min-height:44px; }
+}
 .handoff-text { width:100%; box-sizing:border-box; margin-top:12px; font:12px/1.5 var(--mono); resize:vertical; }
 .handoff-meta { margin-top:6px; color:var(--text3); font-size:12px; text-align:right; }
 .handoff-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }

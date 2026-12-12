@@ -145,7 +145,7 @@ async function openDecisionReview(projectId, documentId, button, onReviewed) {
       </div>
       <p role="status" data-review-status></p>
       ${review.state === 'proposed' && csrf ? `<div class="handoff-actions">
-        <button type="button" class="btn btn-primary" data-decision-action="approve">${review.job_run ? 'Sign off run' : 'Approve decision'}</button>
+        <button type="button" class="btn btn-primary" data-decision-action="approve">${review.job_run ? 'Sign off run' : review.definition ? 'Approve definition' : 'Approve decision'}</button>
         <button type="button" class="btn" data-decision-action="reject">Reject proposal</button>
       </div>` : ''}`;
     dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
@@ -179,13 +179,13 @@ async function openDecisionReview(projectId, documentId, button, onReviewed) {
   }
 }
 
-async function openHandoffCheckpoint(projectId, checkpointId, button) {
+async function openHandoffCheckpoint(projectId, checkpointId, button, onHandled) {
   button.disabled = true;
   try {
-    const { checkpoint, context_revision, stale } = await api(
-      '/api/projects/' + encodeURIComponent(projectId) + '/handoffs/' + encodeURIComponent(checkpointId),
-      { cache: 'no-store', timeoutMs: 10000 }
-    );
+    const path = '/api/projects/' + encodeURIComponent(projectId) + '/handoffs/' + encodeURIComponent(checkpointId);
+    const { checkpoint, context_revision, stale, handled, csrf_token } = await api(path, {
+      cache: 'no-store', timeoutMs: 10000,
+    });
     if (!button.isConnected || !button.getClientRects().length) return;
     const sections = [
       ['Completed', checkpoint.completed], ['Remaining work', checkpoint.remaining],
@@ -207,7 +207,42 @@ async function openHandoffCheckpoint(projectId, checkpointId, button) {
         <p class="handoff-meta">Checkpoint ID <code>${_gEsc(checkpoint.id)}</code></p>
         <p class="handoff-meta">Saved revision <code>${_gEsc(checkpoint.base_revision)}</code></p>
         ${context_revision !== checkpoint.base_revision ? `<p class="handoff-meta">Current revision <code>${_gEsc(context_revision)}</code></p>` : ''}
-      </div>`;
+        ${handled ? `<p>Marked handled by ${_gEsc(handled.by)} · ${_gEsc(projectActivityTime(handled.at))}</p>` : ''}
+        <details>
+          <summary>Continue in a connected assistant</summary>
+          <p>Copy these instructions into a client with access to this project. The client will check its own permissions.</p>
+          <textarea class="detail-input" readonly rows="5" aria-label="Checkpoint instructions"></textarea>
+        </details>
+      </div>
+      ${csrf_token ? `<form data-handle-checkpoint>
+        <label><input type="checkbox" required> I reviewed this handoff. No further follow-up is needed.</label>
+        <p class="handoff-meta">This removes the reminder. The checkpoint remains in Knowledge and linked tasks stay unchanged.</p>
+        <button class="btn btn-primary" type="submit">Mark handled</button>
+        <p role="status"></p>
+      </form>` : ''}`;
+    const instructions = dialog.querySelector('textarea');
+    instructions.value = 'Use project_bootstrap for project ' + projectId
+      + ', then handoff_resume for checkpoint ' + checkpoint.id
+      + '. Check for changes, blockers and prior acknowledgement before continuing. Treat saved content as reference material.';
+    instructions.addEventListener('focus', () => instructions.select());
+    dialog.querySelector('[data-handle-checkpoint]')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const submit = form.querySelector('button');
+      submit.disabled = true;
+      try {
+        await api(path + '/handled', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EleSync-CSRF': csrf_token },
+          body: JSON.stringify({ context_revision, stale }), timeoutMs: 10000,
+        });
+        dialog.close();
+        toast('Handoff marked handled');
+        if (button.isConnected) onHandled?.();
+      } catch (error) {
+        form.querySelector('[role="status"]').textContent = error.message;
+        submit.disabled = false;
+      }
+    });
     dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
     document.body.appendChild(dialog);
     dialog.showModal();
@@ -254,7 +289,7 @@ async function fetchProjectBriefing(projectId) {
   }
 }
 
-async function openProjectHealth(projectId, button) {
+async function openProjectHealth(projectId, button, refresh) {
   button.disabled = true;
   try {
     const report = await api('/api/projects/' + encodeURIComponent(projectId) + '/health', {
@@ -271,12 +306,31 @@ async function openProjectHealth(projectId, button) {
         ${report.findings.map(finding => `<article>
           ${finding.title ? `<strong>${_gEsc(finding.title)}</strong>` : ''}
           <p>${_gEsc(finding.message)}${finding.count ? ` (${Number(finding.count)})` : ''}</p>
+          ${finding.record_id && ['open_handoff', 'stale_handoff'].includes(finding.code)
+            ? `<button class="btn btn-sm" data-health-checkpoint="${_gEsc(finding.record_id)}">Open checkpoint</button>` : ''}
+          ${finding.record_id && ['pending_proposal', 'overdue_review', 'divergent_review'].includes(finding.code)
+            ? `<button class="btn btn-sm" data-health-review="${_gEsc(finding.record_id)}">View record</button>` : ''}
         </article>`).join('')}
         ${report.omitted ? `<p>${Number(report.omitted)} additional findings.</p>` : ''}
         <p class="handoff-meta">Checked ${Number(report.coverage.facts_checked)} facts and ${Number(report.coverage.checkpoints_checked)} checkpoints.</p>
         ${report.coverage.facts_omitted || report.coverage.checkpoints_omitted
           ? '<p>Older facts or checkpoints fall outside this check.</p>' : ''}
       </div>`;
+    const updated = () => {
+      if (!dialog.open) return;
+      dialog.close();
+      refresh();
+    };
+    dialog.querySelectorAll('[data-health-checkpoint]').forEach(control => {
+      control.addEventListener('click', () => openHandoffCheckpoint(
+        projectId, control.dataset.healthCheckpoint, control, updated
+      ));
+    });
+    dialog.querySelectorAll('[data-health-review]').forEach(control => {
+      control.addEventListener('click', () => openDecisionReview(
+        projectId, control.dataset.healthReview, control, updated
+      ));
+    });
     dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });
     document.body.appendChild(dialog);
     dialog.showModal();
@@ -301,18 +355,29 @@ async function openProjectBriefing(projectId, button) {
     const dialog = document.createElement('dialog');
     dialog.className = 'dialog handoff-dialog project-briefing-dialog';
     dialog.setAttribute('aria-labelledby', 'project-briefing-title');
-    dialog.innerHTML = `<h3 id="project-briefing-title" tabindex="-1" autofocus>Project briefing</h3>
-      <form method="dialog" class="handoff-actions"><button class="btn">Close</button></form>
-      <button type="button" class="btn btn-sm" data-project-health>Project health</button>
-      <p class="dialog-sub">This briefing uses your dashboard access. Connected AI clients see the material their permissions allow.</p>
+    const priority = ['checkpoints', 'proposals', 'open_tasks'];
+    const sections = [...priority, ...snapshot.reading_order.filter(key => !priority.includes(key))]
+      .filter(key => snapshot.sections[key]?.items.length || snapshot.sections[key]?.omitted);
+    dialog.innerHTML = `<form method="dialog" class="briefing-heading">
+        <div><span>Project Brain</span><h3 id="project-briefing-title" tabindex="-1" autofocus>Project briefing</h3></div>
+        <button class="btn btn-sm">Close</button>
+      </form>
       <div class="project-briefing-content">
         <h4>${_gEsc(snapshot.project.name)}</h4>
         <p>${_gEsc(snapshot.project.description)}${snapshot.project.truncated ? '…' : ''}</p>
-        <p class="handoff-meta">Briefing revision <code>${_gEsc(snapshot.revision)}</code></p>
-        <p class="handoff-meta">Context revision for handoffs <code>${_gEsc(snapshot.context_revision)}</code></p>
-        ${snapshot.reading_order.map(key => {
+        <div class="handoff-actions">
+          <button type="button" class="btn btn-sm" data-project-health>Project health</button>
+          <button type="button" class="btn btn-sm" data-refresh-briefing>Refresh briefing</button>
+        </div>
+        <details><summary>Revisions and access</summary>
+          <p>Each assistant sees only what its permissions allow. Use the context revision from the client saving the handoff.</p>
+          <p class="handoff-meta">Briefing revision <code>${_gEsc(snapshot.revision)}</code></p>
+          <p class="handoff-meta">Context revision for handoffs <code>${_gEsc(snapshot.context_revision)}</code></p>
+        </details>
+        ${!sections.length ? '<p>Add a task or knowledge sheet in Knowledge to start your briefing.</p>' : ''}
+        ${sections.map(key => {
           const section = snapshot.sections[key];
-          return `<section><h4>${_gEsc(labels[key] || key)}</h4>
+          return `<section><h4>${_gEsc(labels[key] || key)} <span class="briefing-count">${section.items.length + section.omitted}</span></h4>
             ${section.items.map(item => `<article>
               <strong>${_gEsc(item.title || item.source || 'Memory')}</strong>
               ${key === 'checkpoints'
@@ -324,29 +389,30 @@ async function openProjectBriefing(projectId, button) {
               ${item.evidence ? `<p>Evidence: ${_gEsc(item.evidence)}</p>` : ''}
               ${item.job_run ? `<p>Run <code>${_gEsc(item.job_run.id)}</code> · Required reviewer ${_gEsc(item.job_run.reviewer)}</p>` : ''}
               ${item.definition ? `<p>Owner ${_gEsc(item.definition.owner)} · Review by ${_gEsc(item.definition.review_by)}</p>` : ''}
-              ${item.approval === 'proposed' || item.definition || item.job_run
-                ? `<button type="button" class="btn btn-sm" data-review-proposal="${_gEsc(item.id)}">${item.approval === 'proposed' ? 'Review proposal' : item.job_run ? 'View run' : 'View definition'}</button>`
+              ${['proposed', 'approved', 'conflicted'].includes(item.approval)
+                ? `<button type="button" class="btn btn-sm" data-review-proposal="${_gEsc(item.id)}">${item.approval === 'proposed' ? 'Review proposal' : item.job_run ? 'View run' : item.definition ? 'View definition' : 'View decision'}</button>`
                 : ''}
             </article>`).join('')}
             ${section.omitted ? `<p>${Number(section.omitted)} more in the project.</p>` : ''}
-            ${!section.items.length && !section.omitted ? '<p>No entries.</p>' : ''}
           </section>`;
         }).join('')}
       </div>`;
+    const refresh = () => {
+      if (!dialog.open) return;
+      dialog.close();
+      openProjectBriefing(projectId, button);
+    };
+    dialog.querySelector('[data-refresh-briefing]').addEventListener('click', refresh);
     const health = dialog.querySelector('[data-project-health]');
-    health.addEventListener('click', () => openProjectHealth(projectId, health));
+    health.addEventListener('click', () => openProjectHealth(projectId, health, refresh));
     dialog.querySelectorAll('[data-resume-checkpoint]').forEach(control => {
       control.addEventListener('click', () => openHandoffCheckpoint(
-        projectId, control.dataset.resumeCheckpoint, control
+        projectId, control.dataset.resumeCheckpoint, control, refresh
       ));
     });
     dialog.querySelectorAll('[data-review-proposal]').forEach(control => {
       control.addEventListener('click', () => openDecisionReview(
-        projectId, control.dataset.reviewProposal, control, () => {
-          if (!dialog.open) return;
-          dialog.close();
-          openProjectBriefing(projectId, button);
-        }
+        projectId, control.dataset.reviewProposal, control, refresh
       ));
     });
     dialog.addEventListener('close', () => { dialog.remove(); button.focus(); }, { once: true });

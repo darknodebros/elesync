@@ -2495,7 +2495,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return not _auth_enabled()
             return self._current_session_user() == username
 
-    def _decision_review_session(self, username: str) -> str:
+    def _admin_review_session(self, username: str) -> str:
         # Keep the authenticated role and the leased data store on the same vault.
         with _state.lock:
             manager = _state.user_mgr
@@ -2901,7 +2901,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             run = document["review"].get("job_run")
             token = (
-                self._decision_review_session(username)
+                self._admin_review_session(username)
                 if not run or run["reviewer"] == username
                 else ""
             )
@@ -2924,10 +2924,11 @@ class _Handler(BaseHTTPRequestHandler):
                 reader_id=_parse_cookie(self.headers.get("Cookie"), SESSION_COOKIE_NAME) or "",
             )
             try:
-                self._send_json(
-                    service.resume_handoff_checkpoint(project_id, checkpoint_id),
-                    cache_control="no-store",
-                )
+                result = service.resume_handoff_checkpoint(project_id, checkpoint_id)
+                token = self._admin_review_session(username)
+                if token and not result["handled"]:
+                    result["csrf_token"] = _csrf_token_for(token)
+                self._send_json(result, cache_control="no-store")
             except (ValueError, PermissionError):
                 self._send_error(404, "handoff checkpoint not found")
 
@@ -3557,11 +3558,50 @@ class _Handler(BaseHTTPRequestHandler):
                 self._fail(e)
 
         elif (
+            path.startswith("/api/projects/") and "/handoffs/" in path and path.endswith("/handled")
+        ):
+            from .service import MemoryService
+
+            token = self._admin_review_session(username)
+            if not _verify_csrf(token, self.headers.get("X-EleSync-CSRF", "")):
+                self._drain_request_body()
+                self._send_error(403, "A signed-in dashboard admin is required.")
+                return
+            try:
+                project_id, checkpoint_id = path[len("/api/projects/") : -len("/handled")].split(
+                    "/handoffs/", 1
+                )
+                fields = self._read_body()
+                store = _get_store()
+                with store.project_write_lock():
+                    current = MemoryService(store, readonly=True).resume_handoff_checkpoint(
+                        project_id, checkpoint_id
+                    )
+                    if not current["handled"] and (
+                        not isinstance(fields, dict)
+                        or fields.get("context_revision") != current["context_revision"]
+                        or fields.get("stale") is not current["stale"]
+                    ):
+                        handled = None
+                    else:
+                        handled = store.mark_handoff_handled(
+                            project_id, checkpoint_id, actor=username
+                        )
+                if handled is None:
+                    self._send_error(
+                        409, "Project changed. Reopen this checkpoint before continuing."
+                    )
+                else:
+                    self._send_json({"handled": handled}, cache_control="no-store")
+            except (ValueError, PermissionError):
+                self._send_error(404, "handoff checkpoint not found")
+
+        elif (
             path.startswith("/api/projects/") and "/documents/" in path and path.endswith("/review")
         ):
             from .store_projects import DecisionReviewConflict
 
-            token = self._decision_review_session(username)
+            token = self._admin_review_session(username)
             if not _verify_csrf(token, self.headers.get("X-EleSync-CSRF", "")):
                 self._drain_request_body()
                 self._send_error(403, "Decision review requires a signed-in dashboard admin.")
@@ -3572,6 +3612,21 @@ class _Handler(BaseHTTPRequestHandler):
                 fields = self._read_body()
                 if not isinstance(fields, dict):
                     raise ValueError("Request body must be an object.")
+                if fields.get("action") == "approve":
+                    candidate = _get_store().project_document(document_id)
+                    if candidate and candidate["project_id"] == project_id:
+                        review = candidate.get("review", {})
+                        reviewer = review.get("definition", {}).get("signoff_by")
+                        if reviewer and review.get("state") == "proposed":
+                            manager = _state.user_mgr
+                            if (
+                                not manager
+                                or not manager.is_admin(reviewer)
+                                or manager.is_guest_or_viewer(reviewer)
+                            ):
+                                raise DecisionReviewConflict(
+                                    "The named reviewer must be an active dashboard admin. Check the username before approving."
+                                )
                 document = _get_store().review_project_decision(
                     project_id, document_id, fields.get("action"), actor=username
                 )

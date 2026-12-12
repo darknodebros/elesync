@@ -1,6 +1,8 @@
 # Project Brain
 
-Open **Projects → Project briefing** for the current project view on the desktop or PWA. **Project health** checks that view for missing instructions, overdue SOP and job reviews, possible memory conflicts, pending approvals, and stale or unfinished handoffs. It checks up to 250 recent fact memories and 25 recent visible checkpoints. Lookup failure counts cover recent calls in the current connection and do not include search text.
+Open **Projects → Project briefing** for the current project view on the desktop or PWA. **Project health** checks that view for missing instructions, overdue SOP and job reviews, possible memory conflicts, pending approvals, and stale or unfinished handoffs. It checks up to 250 recent fact memories and 25 recent visible active checkpoints. Lookup failure counts cover recent calls in the current connection and do not include search text.
+
+Use **Refresh briefing** to apply current changes. The dashboard puts active handoffs, proposals and open tasks first. Expand **Revisions and access** for revision IDs. Open a finding in **Project health** to inspect the associated handoff, proposal or definition.
 
 ## Connecting an MCP client
 
@@ -20,11 +22,11 @@ The briefing delta covers the bounded briefing projection. Use project search an
 
 An SOP needs an owner, numbered steps, checks, and a review date. A recurring job also needs a cadence, trigger, tools, and the sign-off reviewer's dashboard admin username. An AI client with project read and write access can propose either. A signed-in dashboard admin can inspect the complete definition and approve or reject it. To change an approved record, propose a replacement with its current approved record ID. The previous record remains in history.
 
-A readable job definition gives the operator a checklist. EleSync does not schedule or execute the job. Use `job_run_propose` to attach the outcome and evidence to the current approved job. Only its named dashboard admin can sign off the run.
+A readable job definition gives the operator a checklist. EleSync does not schedule or execute the job. Use `job_run_propose` to attach the outcome and evidence to the current approved job. Approval checks that the named reviewer is an active dashboard admin. Only that account can sign off the run. Use one run ID per outcome and job definition. An identical retry returns the original record. Submit corrections under a new ID, even after rejection. If the named account loses admin rights, restore the intended access or propose a replacement job with an eligible reviewer. A pending run against a replaced job cannot be approved.
 
 ## Upgrading a shared vault
 
-Back up the whole folder, stop all clients and upgrade every writer before opening a vault with this build. Opening a format 1 or 2 manifest with review or checkpoint data upgrades it automatically. Other vaults stay compatible until the first managed proposal, checkpoint or import. The project manifest then uses format 3, including in portable backups. Restore with a compatible build. To roll back, restore a separate pre-upgrade copy. Metadata already discarded by an older build cannot be inferred.
+The first format 3 candidate is 1.24.93. Back up the whole folder, stop all clients and upgrade every writer before opening a vault with this build. Opening a format 1 or 2 manifest with review or checkpoint data upgrades it automatically. Other vaults stay compatible until the first managed proposal, checkpoint or import. The project manifest then uses format 3, including in portable backups. Restore with a compatible build. To roll back, restore a separate pre-upgrade copy. Metadata already discarded by an older build cannot be inferred.
 
 Keep **both** hidden files `.project-write.json` and `.project-write.enc` with the vault, including through sync and encryption changes. These permanent version markers contain no project data. Versions 1.24.91 and 1.24.92 check those paths before writing and may report a recovery error or show incomplete data. Close the old process and upgrade it. Removing a marker can let an old writer overwrite the manifest. See [vault recovery](vault-recovery.md) for interrupted saves.
 
@@ -33,6 +35,10 @@ This protection depends on the older writer checking the journal under the share
 ## Resuming work
 
 Use the writer's own `context_revision` for `handoff_create.base_revision`. The separate briefing revision includes checkpoint listings, so saving a checkpoint changes that revision. Retry with the same request ID and content. In another authorized client, discover the checkpoint in the briefing and call `handoff_resume`. Compare its stale flag before acting. A broader reader checks the original view. A reader missing the original scope, conversation access or evidence cannot resume it. A checkpoint is retained as history within its project.
+
+In the dashboard, open **Resume checkpoint → Continue in a connected assistant** for a prompt containing project and checkpoint IDs. The other assistant must have its own access. Review the saved work and any changes. When no further follow-up is needed, a signed-in dashboard admin can confirm **Mark handled**. This records the reviewer and time in project activity. It leaves tasks unchanged and removes the reminder from the active briefing and health checks. There is no undo. Save a new checkpoint if work reopens.
+
+Use **Knowledge → Resume checkpoint** or call `handoff_resume` with the original ID to inspect retained history. A non-null `handled` object records `by` and `at`. A delta removal can mean that the reminder was handled. It does not imply deletion.
 
 ## Local pilot — release readiness
 
@@ -45,7 +51,7 @@ Use the writer's own `context_revision` for `handoff_create.base_revision`. The 
 
 ## Reproducing the checks
 
-From the repository root with Python 3.11+ and the project dependencies installed, run the following in a disposable development environment. The two scripts create their own temporary vaults. The compatibility script runs trusted source from the two release tags, waits for a legacy process before or after upgrade, attempts a project write and checks the manifest bytes, snapshot and checkpoint after reopening. It removes only the synthetic plaintext index.
+From the repository root with Python 3.11+ and the project dependencies installed, run the following in a disposable development environment. The qualification scripts create their own temporary vaults. The compatibility script runs trusted source from the two release tags, waits for a legacy process before or after upgrade, attempts a project write and checks the manifest bytes, snapshot and checkpoint after reopening. It removes only the synthetic plaintext index.
 
 ```sh
 python -m unittest discover -s tests
@@ -54,10 +60,11 @@ for tag in v1.24.91 v1.24.92; do
     git archive "$tag" elesync | tar -x -C "$checkout"
     python -m scripts.qualify_project_writers "$checkout" || exit 1
 done
+python -m scripts.qualify_remote_mcp
 python -m pip install playwright
 # If chromium is not on PATH, install the Playwright browser.
 python -m playwright install chromium
 python -m scripts.qualify_project_brain
 ```
 
-Expect four passes per tag. Legacy recovery warnings are expected. The browser pilot uses a temporary loopback dashboard, two real MCP stdio sessions with synthetic provider grants, and headless Chromium at 1280 and 390 pixels. It checks human approvals and run sign-off, checkpoint retries, task completion, stale resume, deltas, revocation, project health, service worker control and offline API exclusion. This leaves native client applications, physical phones, home-screen installation and remote OAuth transport for separate qualification.
+Expect four passes per tag. Legacy recovery warnings are expected. The browser pilot uses a temporary loopback dashboard, two real MCP stdio sessions with synthetic provider grants, and headless Chromium at 1280 and 390 pixels. It checks human approvals and run sign-off, checkpoint retries, task completion, stale resume, deltas, revocation, project health, service worker control and offline API exclusion. The remote pilot uses local TLS with client certificates, synthetic OAuth grants, separate project sessions and live revocation. It never uses an external account. Native client applications, public reverse proxies, physical phones and home-screen installation still need separate qualification.

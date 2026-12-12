@@ -80,7 +80,7 @@ async def approve(page, record):
     await expect(page.locator("#decision-review-title").locator("..")).to_contain_text("Report A")
     await page.click('[data-decision-action="approve"]')
     await expect(page.locator("#decision-review-title")).to_have_count(0)
-    await expect(page.locator("#project-briefing-title").locator("..")).to_contain_text(
+    await expect(page.get_by_role("dialog", name="Project briefing")).to_contain_text(
         "Approved by reviewer"
     )
 
@@ -122,8 +122,7 @@ async def pilot(store, url, browser):
                 desktop = await briefing(browser, url, project, 1280)
             else:
                 await (
-                    desktop.locator("#project-briefing-title")
-                    .locator("..")
+                    desktop.get_by_role("dialog", name="Project briefing")
                     .get_by_text("Close")
                     .click()
                 )
@@ -164,7 +163,7 @@ async def pilot(store, url, browser):
         resume = dict(checkpoint_id=checkpoint["id"])
         assert not (await reader("handoff_resume", **resume))["stale"]
         assert (await writer("context_delta", cursor=baseline["cursor"]))["reset"]
-        await desktop.locator("#project-briefing-title").locator("..").get_by_text("Close").click()
+        await desktop.get_by_role("dialog", name="Project briefing").get_by_text("Close").click()
         await desktop.click('[data-project-tab="knowledge"]')
         await desktop.click(f'[data-complete-task="{task}"]')
         await expect(desktop.locator(f'[data-complete-task="{task}"]')).to_have_count(0)
@@ -172,9 +171,9 @@ async def pilot(store, url, browser):
         delta = await reader("context_delta", cursor=baseline["cursor"])
         assert delta["sections"]["open_tasks"]["removed"] == [task]
         assert delta["sections"]["checkpoints"]["order"] == [checkpoint["id"]]
-        await mobile.locator("#project-briefing-title").locator("..").get_by_text("Close").click()
+        await mobile.get_by_role("dialog", name="Project briefing").get_by_text("Close").click()
         await mobile.get_by_role("button", name="Project briefing", exact=True).click()
-        briefing_dialog = mobile.locator("#project-briefing-title").locator("..")
+        briefing_dialog = mobile.get_by_role("dialog", name="Project briefing")
         await expect(briefing_dialog).to_contain_text(delta["context_revision"])
         assert await briefing_dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
         await mobile.click("[data-resume-checkpoint]")
@@ -184,6 +183,21 @@ async def pilot(store, url, browser):
         await mobile.locator("#checkpoint-title").locator("..").get_by_text("Close").click()
         await mobile.click("[data-project-health]")
         await expect(mobile.locator("#project-health-title")).to_be_visible()
+        await mobile.locator("[data-health-checkpoint]").first.click()
+        await mobile.get_by_text("Continue in a connected assistant").click()
+        instructions = await mobile.get_by_label("Checkpoint instructions").input_value()
+        assert checkpoint["id"] in instructions and project in instructions
+        assert "Read results" not in instructions
+        await mobile.check("[data-handle-checkpoint] input")
+        await mobile.click("[data-handle-checkpoint] button")
+        await expect(mobile.locator("#checkpoint-title")).to_have_count(0)
+        await expect(mobile.locator("[data-resume-checkpoint]")).to_have_count(0)
+        latest = await reader("context_delta", cursor=delta["cursor"])
+        assert latest["sections"]["checkpoints"]["removed"] == [checkpoint["id"]]
+        assert (await reader("handoff_resume", **resume))["handled"]["by"] == "reviewer"
+        assert (await reader("context_health"))["status"] == "clear"
+        await mobile.click("[data-refresh-briefing]")
+        await expect(mobile.locator("#project-briefing-title")).to_be_visible()
         assert await mobile.evaluate("""async () => {
           const keys = await caches.keys();
           const urls = (await Promise.all(keys.map(async k => (await caches.open(k)).keys()))).flat();

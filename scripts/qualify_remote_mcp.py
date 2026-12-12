@@ -1,5 +1,6 @@
 """Exercise isolated MCP mTLS, revocation and project boundaries over loopback."""
 
+import json
 import os
 import secrets
 import socket
@@ -146,6 +147,53 @@ def main():
                 bb = call(token_b, sb, "recall", {"query": "unique"}).text
                 assert "amber kiwi" in aa and "violet mango" not in aa, aa
                 assert "violet mango" in bb and "amber kiwi" not in bb, bb
+
+                def brain(token, session, name, *, denied=False, **args):
+                    response = call(token, session, name, {"project_id": b, **args})
+                    assert response.status_code == 200
+                    data = (
+                        next(
+                            line[6:]
+                            for line in response.text.splitlines()
+                            if line.startswith("data: ")
+                        )
+                        if response.headers["content-type"].startswith("text/event-stream")
+                        else response.text
+                    )
+                    result = json.loads(data)["result"]
+                    assert bool(result.get("isError")) == denied, name
+                    if denied:
+                        assert "Synthetic checkpoint" not in data
+                        return None
+                    return json.loads(result["content"][0]["text"])
+
+                baseline = brain(token_readonly, sr, "context_delta")
+                args = dict(
+                    title="Synthetic checkpoint",
+                    completed=["Checked reports"],
+                    remaining=["Review"],
+                    blockers=[],
+                    evidence_ids=[],
+                    request_id="remote-retry",
+                    base_revision=baseline["snapshot"]["context_revision"],
+                )
+                brain(token_readonly, sr, "handoff_create", denied=True, **args)
+                step = brain(token_b, sb, "handoff_create", **args)
+                assert brain(token_b, sb, "handoff_create", **args) == step
+                resume = {"checkpoint_id": step["id"]}
+                brain(token_a, sa, "handoff_resume", denied=True, **resume)
+                assert not brain(token_readonly, sr, "handoff_resume", **resume)["stale"]
+                assert brain(token_b, sb, "context_delta", cursor=baseline["cursor"])["reset"]
+                delta = brain(token_readonly, sr, "context_delta", cursor=baseline["cursor"])
+                assert delta["sections"]["checkpoints"]["order"] == [step["id"]]
+                with MemoryStore(vault) as store:
+                    store.save_project_document(b, "Follow up", "Review the next report", "task")
+                assert brain(token_readonly, sr, "handoff_resume", **resume)["stale"]
+                assert any(
+                    finding["code"] == "stale_handoff"
+                    for finding in brain(token_readonly, sr, "context_health")["findings"]
+                )
+                print("PASS Project Brain OAuth handoff, scoped deltas and health")
                 assert oauth.revoke_token(vault, token_a)
                 assert call(token_a, sa, "memory_status").status_code == 401
                 assert request(token_a, "initialize", {}).status_code == 401
@@ -165,6 +213,12 @@ def main():
                     assert ProjectService(store).revoke_access(b, "chatgpt")
                 assert call(token_b, sb, "memory_status").status_code == 401
                 assert call(token_readonly, sr, "memory_status").status_code == 401
+                assert (
+                    call(
+                        token_readonly, sr, "handoff_resume", {"project_id": b, **resume}
+                    ).status_code
+                    == 401
+                )
                 print(
                     "PASS: verified mTLS; two isolated project grants; memory write and recall; existing and new requests revoked; bearer rotation; unrelated grant remains valid"
                 )
