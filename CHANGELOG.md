@@ -6,6 +6,16 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- Switching vaults now only works from a browser on the computer that runs
+  EleSync, and only for an administrator. Before, any signed-in user with
+  write access could point the dashboard at another folder on disk through
+  the phone link, a tunnel or a LAN address, including an unencrypted vault.
+  First-run setup can no longer move the vault from a remote browser either.
+- `ele serve --transport http --allowed-host <host>` now starts when OAuth is
+  configured (`ELESYNC_MCP_RESOURCE=https://<host>/mcp`). OAuth-only setups
+  no longer need a full-access static Bearer token next to OAuth.
+
 ## [1.24.93] - Release candidate
 
 ### Upgrade notice

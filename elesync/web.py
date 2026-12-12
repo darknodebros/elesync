@@ -1117,6 +1117,8 @@ def _api_audit(params: dict) -> dict:
 
 _AUDIT_PROJECT_REF = re.compile(r"project=([0-9a-f]{8,32})")
 _MOBILE_USER_AGENT = re.compile(r"Mobi|Android|iPhone|iPad", re.IGNORECASE)
+# Headers a tunnel or reverse proxy adds when it forwards a request.
+_PROXY_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP")
 _AUDIT_WITH_REF = re.compile(r"with=([0-9a-f,]+)")
 _AUDIT_BY_REF = re.compile(r"by=([0-9a-f]{8,32})")
 
@@ -1948,6 +1950,12 @@ def _api_connect_auto() -> dict:
     return {"wired": wired, "count": len(wired)}
 
 
+def _requests_vault_change(body: dict) -> bool:
+    """Whether a setup request asks to move the dashboard to another folder."""
+    requested = str(body.get("vault_dir") or "").strip()
+    return bool(requested) and Path(requested).expanduser() != Path(_state.vault_dir).expanduser()
+
+
 def _api_setup_complete(body: dict) -> dict:
     from . import web_auth as _web_auth
 
@@ -2521,6 +2529,46 @@ class _Handler(BaseHTTPRequestHandler):
             self._drain_request_body()
             self._send_error(403, "read-only account - write access denied")
             return False
+        return True
+
+    def _request_is_from_this_computer(self) -> bool:
+        """Whether the browser making this request runs on this computer.
+
+        Tunnels (the phone link, ngrok, Cloudflare) reach the dashboard from
+        127.0.0.1 too, so the client address alone proves nothing: the request
+        must also be addressed to a loopback name and carry no proxy headers."""
+        try:
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return False
+        except (AttributeError, IndexError, ValueError):
+            return False
+        if any(self.headers.get(name) for name in _PROXY_HEADERS):
+            return False
+        host = _host_name(self.headers.get("Host") or "")
+        if host == "localhost" or host.endswith(".localhost"):
+            return True
+        try:
+            return ipaddress.ip_address(host.strip("[]")).is_loopback
+        except ValueError:
+            return False
+
+    def _refuse_remote_vault_change(self, username: str) -> bool:
+        """Refuse switching vaults unless an administrator asks from this computer.
+
+        A switch accepts any folder on disk, so through a tunnel it would let a
+        remote visitor open another, unencrypted vault on this machine."""
+        refusal = ""
+        if not self._request_is_from_this_computer():
+            refusal = "Vaults can only be switched on the computer that runs EleSync."
+        elif _auth_enabled() and (
+            _state.user_mgr is None or not _state.user_mgr.is_admin(username)
+        ):
+            refusal = "administrator approval required"
+        if not refusal:
+            return False
+        if not self._body_read:
+            self._drain_request_body()
+        self._send_error(403, refusal)
         return True
 
     def _serve_public_api(self, path: str, query: str) -> None:
@@ -3436,7 +3484,12 @@ class _Handler(BaseHTTPRequestHandler):
 
         elif path == "/api/setup/complete":
             try:
-                result = _api_setup_complete(self._read_body())
+                setup_body = self._read_body()
+                if _requests_vault_change(setup_body) and self._refuse_remote_vault_change(
+                    username
+                ):
+                    return
+                result = _api_setup_complete(setup_body)
                 token = result.pop("session_token", None)
                 if token:
                     body_bytes = json.dumps(result).encode("utf-8")
@@ -3689,6 +3742,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._fail(e)
 
         elif path == "/api/vault/switch":
+            if self._refuse_remote_vault_change(username):
+                return
             try:
                 body = self._read_body()
 
