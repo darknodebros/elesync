@@ -18,6 +18,23 @@ Use **Refresh briefing** to apply current changes. The dashboard puts active han
 
 The briefing delta covers the bounded briefing projection. Use project search and `project_definition` for full records. Cursors stay in memory for up to 15 minutes and apply to one project view and authenticated reader. They can expire earlier if the cache fills. Keep one cursor per server connection and project.
 
+### Claude Desktop on Windows
+
+Open the project in **Projects → AI Access**, select **Claude Desktop**, set its
+permissions and click **Save access**. Choose **Generate project connection**.
+Quit Claude Desktop completely and run the generated command in PowerShell.
+Keep the vault, project ID and server name together. Restart Claude and use
+the named `elesync-project-…` connection to call `list_projects`, then
+`project_bootstrap`. A separate `elesync` entry can have broader access.
+
+If the command starts with bare `ele`, PowerShell can select an older copy.
+For the default Windows installation verify the version with
+`& "$env:LOCALAPPDATA\Programs\EleSync\command\ele.exe" --version`.
+Replace only the initial `ele` with `& "$env:LOCALAPPDATA\Programs\EleSync\command\ele.exe"`
+and run the rest of the generated command unchanged. If the project is
+missing, verify that the command came from the dashboard showing the intended
+project before retrying. Keep the existing vault and both hidden markers intact.
+
 ## Approving a procedure or job
 
 An SOP needs an owner, numbered steps, checks, and a review date. A recurring job also needs a cadence, trigger, tools, and the sign-off reviewer's dashboard admin username. An AI client with project read and write access can propose either. A signed-in dashboard admin can inspect the complete definition and approve or reject it. To change an approved record, propose a replacement with its current approved record ID. The previous record remains in history.

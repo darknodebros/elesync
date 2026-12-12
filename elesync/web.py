@@ -1821,9 +1821,17 @@ def _api_connect_client(body: dict) -> dict:
         project_arg = f" --project {_quote_cli_arg(project_id)}" if project_id else ""
         entry_name = f"elesync-project-{project_id[:8]}" if project_id else "elesync"
         name_arg = f" --name {_quote_cli_arg(entry_name)}"
-        command = (
-            f"ele --vault {_quote_cli_arg(vault)} onboard --target {target}{project_arg}{name_arg}"
-        )
+        launcher = "ele"
+        if hasattr(sys, "frozen"):
+            from .onboarding import _resolve_mcp_command
+
+            # Use this installation even when PATH contains an older copy of ele.
+            executable, args = _resolve_mcp_command()
+            if args == ["serve"]:
+                launcher = ("& " if os.name == "nt" else "") + _quote_cli_arg(executable)
+            elif os.name == "nt":
+                raise ValueError("Cannot find ele.exe. Repair the EleSync installation and retry.")
+        command = f"{launcher} --vault {_quote_cli_arg(vault)} onboard --target {target}{project_arg}{name_arg}"
         return {
             "client": client,
             "label": label,

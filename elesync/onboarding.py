@@ -146,7 +146,7 @@ def _resolve_mcp_command() -> tuple[str, list[str]]:
 
     exe = Path(sys.executable)
     # CLI binary itself — ele.exe serve
-    if exe.name.lower() in ("ele", "ele.exe"):
+    if exe.name.lower() in ("ele", "ele.exe", "ele-linux"):
         return str(exe), ["serve"]
 
     # GUI binary — look for the sibling CLI binary.  Three layouts:

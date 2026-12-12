@@ -2175,6 +2175,76 @@ class TestConnectAPI(unittest.TestCase):
             )
         self.assertIn("--allowed-host 'grok&calc.example.test'", plan["serve_command"])
 
+    def test_windows_installer_project_command_pins_cli_and_quotes_paths(self):
+        import elesync.onboarding as onboarding
+        import elesync.web as web_mod
+
+        project = "ab12cd34" * 4
+        cli = r"C:\O'Brien & Co\EleSync\command\ele.exe"
+        with (
+            mock.patch.object(web_mod.os, "name", "nt"),
+            mock.patch.object(web_mod.sys, "frozen", True, create=True),
+            mock.patch.object(web_mod._state, "vault_dir", r"C:\Demo's Vault"),
+            mock.patch.object(web_mod, "_project_service"),
+            mock.patch.object(onboarding, "_resolve_mcp_command", return_value=(cli, ["serve"])),
+        ):
+            plan = web_mod._api_connect_client({"client": "claude", "project_id": project})
+        self.assertEqual(
+            plan["command"],
+            r"& 'C:\O''Brien & Co\EleSync\command\ele.exe' --vault 'C:\Demo''s Vault' "
+            f"onboard --target claude-desktop --project '{project}' --name 'elesync-project-ab12cd34'",
+        )
+
+    def test_windows_install_missing_cli_does_not_use_path(self):
+        import elesync.onboarding as onboarding
+        import elesync.web as web_mod
+
+        with (
+            mock.patch.object(web_mod.os, "name", "nt"),
+            mock.patch.object(web_mod.sys, "frozen", True, create=True),
+            mock.patch.object(
+                onboarding,
+                "_resolve_mcp_command",
+                return_value=("EleSync.exe", ["-m", "elesync.mcp_server"]),
+            ),
+            self.assertRaisesRegex(ValueError, "ele.exe"),
+        ):
+            web_mod._api_connect_client({"client": "claude"})
+
+    def test_installer_layout_matches_claude_configuration(self):
+        import elesync.onboarding as onboarding
+        import elesync.web as web_mod
+
+        root = Path(self.tmp.name) / "EleSync Test"
+        cli = root / "command" / ("ele.exe" if os.name == "nt" else "ele")
+        cli.parent.mkdir(parents=True)
+        cli.touch()
+        gui = root / "app" / ("EleSync.exe" if os.name == "nt" else "EleSync")
+        with (
+            mock.patch.object(web_mod.sys, "frozen", True, create=True),
+            mock.patch.object(web_mod.sys, "executable", str(gui)),
+        ):
+            plan = web_mod._api_connect_client({"client": "claude"})
+            entry = onboarding.server_entry(web_mod._state.vault_dir)
+        prefix = "& " if os.name == "nt" else ""
+        self.assertTrue(
+            plan["command"].startswith(prefix + web_mod._quote_cli_arg(str(cli)) + " --vault ")
+        )
+        self.assertEqual(entry["command"], str(cli))
+        self.assertEqual(entry["args"], ["serve"])
+
+    def test_linux_release_cli_wires_serve(self):
+        import elesync.onboarding as onboarding
+
+        cli = str(Path(self.tmp.name) / "ele-linux")
+        with (
+            mock.patch.object(onboarding.sys, "frozen", True, create=True),
+            mock.patch.object(onboarding.sys, "executable", cli),
+        ):
+            entry = onboarding.server_entry(self.tmp.name, project_id="ab12cd34")
+        self.assertEqual(entry["command"], cli)
+        self.assertEqual(entry["args"], ["serve"])
+
     def test_local_connect_plan_uses_onboard_target(self):
         import elesync.web as web_mod
 
