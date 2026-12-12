@@ -1194,6 +1194,11 @@ class MemoryService(LinkServiceMixin):
         return {
             "checkpoint": self._checkpoint_details(checkpoint),
             "handled": checkpoint["handled"],
+            # Evidence may change again while stale stays true and the
+            # briefing omits a completed task. Bind acknowledgement to both.
+            "review_revision": hashlib.sha256(
+                json.dumps([project["id"], checkpoint["id"], revision, evidence_revision]).encode()
+            ).hexdigest(),
             "context_revision": revision,
             "stale": (
                 revision != checkpoint["base_revision"]

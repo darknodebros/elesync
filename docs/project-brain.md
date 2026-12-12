@@ -26,11 +26,17 @@ A readable job definition gives the operator a checklist. EleSync does not sched
 
 ## Upgrading a shared vault
 
-The first format 3 candidate is 1.24.93. Back up the whole folder, stop all clients and upgrade every writer before opening a vault with this build. Opening a format 1 or 2 manifest with review or checkpoint data upgrades it automatically. Other vaults stay compatible until the first managed proposal, checkpoint or import. The project manifest then uses format 3, including in portable backups. Restore with a compatible build. To roll back, restore a separate pre-upgrade copy. Metadata already discarded by an older build cannot be inferred.
+The first format 3 candidate is 1.24.93. Stop all clients, back up the whole folder and upgrade every writer before opening a vault with this build. Opening a format 1 or 2 manifest with review or checkpoint data upgrades it automatically. Other vaults stay compatible until the first managed proposal, checkpoint or import. The project manifest then uses format 3, including in portable backups. Restore with a compatible build. To roll back, restore a separate pre-upgrade copy. Metadata already discarded by an older build cannot be inferred.
 
 Keep **both** hidden files `.project-write.json` and `.project-write.enc` with the vault, including through sync and encryption changes. These permanent version markers contain no project data. Versions 1.24.91 and 1.24.92 check those paths before writing and may report a recovery error or show incomplete data. Close the old process and upgrade it. Removing a marker can let an old writer overwrite the manifest. See [vault recovery](vault-recovery.md) for interrupted saves.
 
 This protection depends on the older writer checking the journal under the shared vault lock. It does not cover tools that bypass the store, older software without that check, or independent folder copies racing through a sync service. It does not prevent someone with filesystem access from modifying the vault.
+
+### Verify a recovery on a separate copy
+
+Keep the stopped pre-upgrade folder untouched. Restore a portable backup with `ele --vault NEW_EMPTY_FOLDER restore BACKUP.eleb` using the compatible CLI. Check project status, linked evidence, approvals, task state and handoff history. An encrypted archive protects the file in transit. A fresh restore target is plaintext unless you provide an already encrypted vault. Restore only on protected storage. Dashboard accounts and OAuth sessions are separate from portable project data.
+
+An intact backup can repair missing review and checkpoint fields on matching records. If a local placeholder has been edited, restore to a fresh folder and reconcile the difference before switching. Project restoration can fail after memory import. For rollback, stop every writer, duplicate the untouched pre-upgrade folder into another location and open that duplicate with the old version. Verify its contents before resuming. Keep the upgraded folder separately for any work done after the backup.
 
 ## Resuming work
 

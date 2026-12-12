@@ -241,7 +241,10 @@ class TestAuthenticatedAdminAccess(AuthEnabledWebServerTestCase):
         store = web._state.store
         project = store.create_project("Handoff review")["id"]
         service = MemoryService(store)
-        step = service.create_handoff_checkpoint(project, "Check build", [], ["Verify"], [], [])
+        task = store.save_project_document(project, "Verify", "Original", "task")
+        step = service.create_handoff_checkpoint(
+            project, "Check build", [], ["Verify"], [], [task["id"]]
+        )
         path = f"/api/projects/{project}/handoffs/{step['id']}"
         endpoint = path + "/handled"
         viewer = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
@@ -251,10 +254,14 @@ class TestAuthenticatedAdminAccess(AuthEnabledWebServerTestCase):
         headers = {"X-EleSync-CSRF": before["csrf_token"]}
         self.assertEqual(_post(self.port, endpoint, before, viewer, headers)[0], 403)
         self.assertEqual(_post(self.port, endpoint, before, admin)[0], 403)
-        store.save_project_document(project, "New fact", "Build changed")
+        store.complete_project_task(project, task["id"])
         self.assertEqual(_post(self.port, endpoint, before, admin, headers)[0], 409)
         updated = _get(self.port, path, admin)[1]
         self.assertIsNone(updated["handled"])
+        self.assertTrue(updated["stale"])
+        store.update_project_document(task["id"], "Verify", "Edited while already stale", "task")
+        self.assertEqual(_post(self.port, endpoint, updated, admin, headers)[0], 409)
+        updated = _get(self.port, path, admin)[1]
         updated["actor"] = "Forged"
         status, result, response = _post(self.port, endpoint, updated, admin, headers)
         self.assertEqual(status, 200)

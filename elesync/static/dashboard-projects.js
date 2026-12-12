@@ -183,7 +183,7 @@ async function openHandoffCheckpoint(projectId, checkpointId, button, onHandled)
   button.disabled = true;
   try {
     const path = '/api/projects/' + encodeURIComponent(projectId) + '/handoffs/' + encodeURIComponent(checkpointId);
-    const { checkpoint, context_revision, stale, handled, csrf_token } = await api(path, {
+    const { checkpoint, context_revision, review_revision, stale, handled, csrf_token } = await api(path, {
       cache: 'no-store', timeoutMs: 10000,
     });
     if (!button.isConnected || !button.getClientRects().length) return;
@@ -233,7 +233,7 @@ async function openHandoffCheckpoint(projectId, checkpointId, button, onHandled)
       try {
         await api(path + '/handled', {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EleSync-CSRF': csrf_token },
-          body: JSON.stringify({ context_revision, stale }), timeoutMs: 10000,
+          body: JSON.stringify({ review_revision }), timeoutMs: 10000,
         });
         dialog.close();
         toast('Handoff marked handled');

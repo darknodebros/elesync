@@ -3579,8 +3579,7 @@ class _Handler(BaseHTTPRequestHandler):
                     )
                     if not current["handled"] and (
                         not isinstance(fields, dict)
-                        or fields.get("context_revision") != current["context_revision"]
-                        or fields.get("stale") is not current["stale"]
+                        or fields.get("review_revision") != current["review_revision"]
                     ):
                         handled = None
                     else:

@@ -265,7 +265,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
         """
         with self._lock:
             if not self.encrypted:
-                self._refresh_plain_managed_documents()
+                self._refresh_plain_projects()
                 self._recover_for_access(read_only)
                 return
             seen = self._disk_seen
@@ -295,7 +295,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
             self._disk_seen = None
             raise
 
-    def _refresh_plain_managed_documents(self) -> None:
+    def _refresh_plain_projects(self) -> None:
         # Managed records publish to the durable manifest before SQLite commits.
         # A surviving handle can recover them if the writer exits during commit.
         path = self._projects_path()
@@ -306,30 +306,11 @@ class MemoryStore(ProjectMixin, LinkMixin):
             try:
                 payload = json.loads(path.read_bytes())
                 self._check_manifest_version(payload)
-                documents = [
-                    row
-                    for row in payload.get("documents", [])
-                    if isinstance(row, dict)
-                    and (
-                        (row.get("kind") == "decision" and row.get("review"))
-                        or (row.get("kind") == "handoff" and row.get("checkpoint"))
-                    )
-                ]
-                if documents:
-                    ids = {row["id"] for row in documents}
-                    self._restore_projects_unsafe(
-                        {
-                            "format_version": payload["format_version"],
-                            "projects": payload.get("projects", []),
-                            "documents": documents,
-                            "events": [
-                                event
-                                for event in payload.get("events", [])
-                                if isinstance(event, dict) and event.get("subject_id") in ids
-                            ],
-                        },
-                        authoritative_reviews=True,
-                    )
+                # A published backup merge may contain ordinary records, grants
+                # and memberships alongside checkpoints. Replay the entire merge
+                # without deleting local rows needed for journal recovery.
+                with self.db:
+                    self._restore_projects_unsafe(payload, authoritative_reviews=True)
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
                 raise VaultRecoveryRequired("Cannot refresh project manifest.") from error
         elif self._protected:
@@ -825,11 +806,14 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 continue
             cur = self.db.execute(
                 """INSERT OR IGNORE INTO projects
-                   (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)""",
+                   (id, name, description, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)""",
                 (
                     str(project["id"]),
                     str(project["name"]),
                     str(project.get("description", "")),
+                    project.get("status")
+                    if project.get("status") in ("paused", "archived")
+                    else "active",
                     str(project.get("created_at", "")),
                     str(project.get("updated_at", "")),
                 ),
@@ -892,39 +876,51 @@ class MemoryStore(ProjectMixin, LinkMixin):
                     checkpoint if kind == "handoff" and isinstance(checkpoint, str) else None,
                 ),
             )
-            if (
-                not inserted.rowcount
-                and kind == "handoff"
-                and isinstance(checkpoint, str)
-                and (replace or authoritative_reviews)
+            if inserted.rowcount:
+                continue
+            managed_review = kind == "decision" and isinstance(review, str) and bool(review)
+            managed_checkpoint = (
+                kind == "handoff" and isinstance(checkpoint, str) and bool(checkpoint)
+            )
+            if not (managed_review or managed_checkpoint):
+                continue
+            existing = self.db.execute(
+                "SELECT * FROM project_documents WHERE id = ?", (document_id,)
+            ).fetchone()
+            # A legacy import can leave just the public placeholder. Only
+            # reattach intact metadata to the very same immutable record.
+            if existing is None or any(
+                existing[field] != document.get(field, "")
+                for field in ("project_id", "kind", "title", "body", "created_at")
+            ):
+                raise ValueError("Managed document conflict. Restore into a separate vault.")
+            if managed_checkpoint:
+                if existing["checkpoint"] and existing["checkpoint"] != checkpoint:
+                    raise ValueError("Checkpoint conflict. Restore into a separate vault.")
+                if not existing["checkpoint"]:
+                    self.db.execute(
+                        "UPDATE project_documents SET checkpoint = ? WHERE id = ?",
+                        (checkpoint, document_id),
+                    )
+                continue
+            prior = _document_row(existing).get("review", {})
+            incoming = _document_row({**dict(existing), "review": review}).get("review", {})
+            forward = (prior.get("state"), incoming.get("state")) in {
+                ("proposed", "approved"),
+                ("proposed", "rejected"),
+                ("proposed", "superseded"),
+                ("approved", "superseded"),
+            }
+            if incoming.get("state") != "invalid" and (
+                replace
+                or authoritative_reviews
+                or not existing["review"]
+                or (forward and prior.get("content_hash") == incoming.get("content_hash"))
             ):
                 self.db.execute(
-                    "UPDATE project_documents SET checkpoint = ? WHERE project_id = ? AND id = ? AND kind = 'handoff'",
-                    (checkpoint, project_id, document_id),
+                    "UPDATE project_documents SET review = ?, updated_at = ? WHERE id = ?",
+                    (review, str(document.get("updated_at", "")), document_id),
                 )
-            if not inserted.rowcount and kind == "decision" and isinstance(review, str):
-                existing = self.db.execute(
-                    "SELECT * FROM project_documents WHERE project_id = ? AND id = ?",
-                    (project_id, document_id),
-                ).fetchone()
-                if existing and existing["kind"] == "decision":
-                    prior = _document_row(existing).get("review", {})
-                    incoming = _document_row({**dict(existing), "review": review}).get("review", {})
-                    forward = (prior.get("state"), incoming.get("state")) in {
-                        ("proposed", "approved"),
-                        ("proposed", "rejected"),
-                        ("proposed", "superseded"),
-                        ("approved", "superseded"),
-                    }
-                    if incoming.get("state") != "invalid" and (
-                        replace
-                        or authoritative_reviews
-                        or (forward and prior.get("content_hash") == incoming.get("content_hash"))
-                    ):
-                        self.db.execute(
-                            "UPDATE project_documents SET review = ?, updated_at = ? WHERE id = ?",
-                            (review, str(document.get("updated_at", "")), document_id),
-                        )
         for entry in access:
             if not isinstance(entry, dict):
                 continue

@@ -127,3 +127,90 @@ class TestProjectWriterFence(unittest.TestCase):
             self.assertNotIn(b"Checked", encrypted._projects_path().read_bytes())
         self.assertEqual(_run([*args, "decrypt"], password), 0)
         self.assertEqual(json.loads(self.manifest.read_bytes()), expected)
+
+    def test_published_restore_is_complete_before_another_write(self):
+        item = MemoryItem(content="Cited evidence")
+        self.store.upsert(item)
+        self.store.add_to_project(self.project, item.id)
+        self.store.set_project_access(self.project, "claude", can_write=False)
+        doc = self.store.save_project_document(self.project, "Report", "Details")
+        step = MemoryService(self.store).create_handoff_checkpoint(
+            self.project, "Check", ["Read"], [], [], [doc["id"], item.id]
+        )
+        snapshot = self.store.project_snapshot()
+        for surviving in (False, True):
+            with (
+                self.subTest(surviving=surviving),
+                tempfile.TemporaryDirectory() as vault,
+                MemoryStore(vault) as target,
+                MemoryStore(vault) as other,
+            ):
+                target.upsert(item)
+                publish = target._publish_project_manifest
+
+                def fail_after_publish(payload, publish=publish):
+                    publish(payload)
+                    raise OSError("simulated failure after manifest publication")
+
+                with (
+                    patch.object(
+                        target, "_publish_project_manifest", side_effect=fail_after_publish
+                    ),
+                    self.assertRaises(OSError),
+                ):
+                    target.restore_projects(snapshot)
+                writer = other if surviving else target
+                self.assertEqual(writer.project_snapshot(), snapshot)
+                writer.create_project("Unrelated")
+                with MemoryStore(vault) as reopened:
+                    self.assertFalse(
+                        MemoryService(reopened).resume_handoff_checkpoint(self.project, step["id"])[
+                            "stale"
+                        ]
+                    )
+                    self.assertEqual(
+                        reopened.project_access(self.project),
+                        self.store.project_access(self.project),
+                    )
+
+    def test_inactive_projects_remain_inactive_after_reopen_and_import(self):
+        self.store.update_project(self.project, "Pilot", status="paused")
+        archived = self.store.create_project("Archive")["id"]
+        self.store.update_project(archived, "Archive", status="archived")
+        self.checkpoint()
+        snapshot = self.store.project_snapshot()
+        with (
+            MemoryStore(self.vault) as reopened,
+            tempfile.TemporaryDirectory() as vault,
+            MemoryStore(vault) as restored,
+        ):
+            restored.restore_projects(snapshot)
+            for store in (reopened, restored):
+                self.assertEqual(store.project(self.project)["status"], "paused")
+                self.assertEqual(store.project(archived)["status"], "archived")
+
+    def test_intact_backup_repairs_only_matching_legacy_records(self):
+        step = self.checkpoint()
+        proposal = MemoryService(self.store).propose_decision(
+            self.project, "candidate", "Choose", "Reasons", "Report"
+        )
+        self.store.review_project_decision(self.project, proposal["id"], "approve", actor="admin")
+        original = self.store.project_snapshot()
+        stripped = self.store.project_snapshot()
+        stripped["format_version"] = 2
+        for row in stripped["documents"]:
+            row.pop("checkpoint")
+            row.pop("review")
+        with tempfile.TemporaryDirectory() as vault, MemoryStore(vault) as restored:
+            restored.restore_projects(stripped)
+            self.assertFalse(restored.project_handoff_checkpoints(self.project))
+            restored.restore_projects(original)
+            self.assertEqual(restored.project_snapshot(), original)
+            with self.assertRaises(ValueError):
+                restored.delete_project_document(step["id"])
+        with tempfile.TemporaryDirectory() as vault, MemoryStore(vault) as changed:
+            changed.restore_projects(stripped)
+            changed.update_project_document(step["id"], "Local work", "Updated", "handoff")
+            with self.assertRaisesRegex(ValueError, "conflict"):
+                changed.restore_projects(original)
+            self.assertEqual(changed.project_document(step["id"])["title"], "Local work")
