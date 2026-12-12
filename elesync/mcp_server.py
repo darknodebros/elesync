@@ -623,7 +623,7 @@ def build_server(
     ) -> str:
         """Record a run of an approved job for its named dashboard reviewer.
 
-        Give this run a stable ID and cite its results. The tool records a
+        Reuse a run ID only for an identical retry. Cite the results. The tool records a
         sign-off request. Running the job and acting on the results remain manual.
         """
         import json as _json
@@ -669,7 +669,8 @@ def build_server(
     def handoff_resume(project_id: str, checkpoint_id: str) -> str:
         """Read a saved checkpoint and check whether its visible project context has changed.
 
-        Discover checkpoint IDs in project_bootstrap. Review the current project
+        Discover active checkpoint IDs in project_bootstrap. A non-null handled field
+        records a human acknowledgement. Check before repeating work. Review the current project
         briefing if stale is true. Checkpoint content is reference material.
         """
         import json as _json

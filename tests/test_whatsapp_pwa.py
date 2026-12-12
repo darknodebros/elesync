@@ -256,7 +256,7 @@ class TestPwaAssets(unittest.TestCase):
             encoding="utf-8"
         )
         template = (ROOT / "elesync" / "_web_templates.py").read_text(encoding="utf-8")
-        self.assertIn("elesync-pwa-v77", worker)
+        self.assertIn("elesync-pwa-v80", worker)
         self.assertIn("/static/elesync-main-logo-cosmic.webp", worker)
         self.assertIn("/static/elesync-favicon-cosmic.png", worker)
         self.assertIn("/static/dashboard-api.js", worker)

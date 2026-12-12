@@ -692,7 +692,7 @@ class MemoryService(LinkServiceMixin):
                 "base_revision": step["base_revision"],
             }
             for step in checkpoints
-            if self._checkpoint_visible(step, evidence_ids)
+            if not step["handled"] and self._checkpoint_visible(step, evidence_ids)
         ]
         revision = self._project_snapshot_revision(profile, sections)
 
@@ -756,7 +756,9 @@ class MemoryService(LinkServiceMixin):
         conflicts = conflicts_mod.find_conflicts(scanned_facts, resolved_pairs=resolved)
         evidence = self._checkpoint_evidence_ids(documents, memories)
         visible_checkpoints = [
-            row for row in checkpoints if self._checkpoint_visible(row, evidence)
+            row
+            for row in checkpoints
+            if not row["handled"] and self._checkpoint_visible(row, evidence)
         ]
         checkpoint_checks = []
         for checkpoint in visible_checkpoints[:25]:
@@ -993,6 +995,11 @@ class MemoryService(LinkServiceMixin):
                 isinstance(checkpoint.get(key), str)
                 for key in ("title", "actor", "task_id", "base_revision")
             )
+            and all(
+                isinstance(checkpoint.get(group), list)
+                and all(isinstance(item, str) for item in checkpoint[group])
+                for group in ("completed", "remaining", "blockers")
+            )
             and "scope" in checkpoint
             and isinstance(checkpoint.get("conversations"), bool)
             and (self.grant is None or (scope is not None and set(scope) <= self.grant))
@@ -1021,16 +1028,20 @@ class MemoryService(LinkServiceMixin):
     @staticmethod
     def _checkpoint_details(checkpoint: dict) -> dict:
         return {
-            key: value
-            for key, value in checkpoint.items()
-            if key
-            not in {
-                "scope",
-                "conversations",
-                "request_id",
-                "requested_revision",
-                "evidence_revision",
-            }
+            key: checkpoint[key]
+            for key in (
+                "schema_version",
+                "id",
+                "created_at",
+                "actor",
+                "title",
+                "task_id",
+                "completed",
+                "remaining",
+                "blockers",
+                "evidence_ids",
+                "base_revision",
+            )
         }
 
     def create_handoff_checkpoint(
@@ -1182,6 +1193,12 @@ class MemoryService(LinkServiceMixin):
         )
         return {
             "checkpoint": self._checkpoint_details(checkpoint),
+            "handled": checkpoint["handled"],
+            # Evidence may change again while stale stays true and the
+            # briefing omits a completed task. Bind acknowledgement to both.
+            "review_revision": hashlib.sha256(
+                json.dumps([project["id"], checkpoint["id"], revision, evidence_revision]).encode()
+            ).hexdigest(),
             "context_revision": revision,
             "stale": (
                 revision != checkpoint["base_revision"]

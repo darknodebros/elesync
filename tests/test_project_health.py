@@ -100,6 +100,30 @@ class TestProjectBrainIntegration(unittest.TestCase):
             {},
         )
 
+    def test_run_id_is_bound_to_one_outcome_even_after_rejection(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from elesync.store_projects import DecisionReviewConflict
+        from tests.test_governed_definitions import JOB
+
+        job = self.agent.propose_project_definition(
+            self.id, "job", "pilot", "Pilot", "Run tests", "Report", JOB
+        )
+        self.store.review_project_decision(self.id, job["id"], "approve", actor="admin")
+
+        def submit(outcome):
+            return self.agent.propose_job_run(self.id, job["id"], "one", outcome, "Report")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, retry = pool.map(submit, ["passed", "passed"])
+        self.assertEqual(first["id"], retry["id"])
+        with self.assertRaises(DecisionReviewConflict):
+            submit("changed")
+        self.store.review_project_decision(self.id, first["id"], "reject", actor=JOB["signoff_by"])
+        self.assertEqual(submit("passed")["review"]["state"], "rejected")
+        with self.assertRaises(DecisionReviewConflict):
+            submit("corrected")
+
     def test_job_run_signoff_is_linked_and_requires_the_named_admin(self):
         job = self.agent.propose_project_definition(
             self.id,

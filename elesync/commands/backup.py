@@ -448,8 +448,12 @@ def cmd_restore(args) -> int:
                 _err(e)
                 return 1
         result = store.import_many(items)
+        try:
+            store.restore_projects(payload.get("projects"))
+        except (ValueError, OSError) as exc:
+            _err(f"Project restoration failed. Memories may already be imported. {exc}")
+            return 1
         print(_("restored", result["added"], result["skipped_duplicates"], result["total"]))
-        store.restore_projects(payload.get("projects"))
         added = _restore_templates(store.vault_dir, payload)
         if added:
             print(_("restored_templates", added))

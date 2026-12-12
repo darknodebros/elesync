@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -52,11 +53,31 @@ def smoke(binary: Path) -> None:
                         if time.monotonic() >= deadline:
                             raise RuntimeError(f"{binary} dashboard did not start") from None
                         time.sleep(0.5)
-                for asset in ("dashboard.css", "dashboard.js"):
+                for asset in ("dashboard.css", "dashboard.js", "dashboard-projects.js"):
                     with urllib.request.urlopen(origin + "/static/" + asset, timeout=5) as response:
                         assert response.status == 200
                         assert len(response.read()) > 100, f"Missing bundled {asset}"
-                print(f"PASS: {binary.name} serves dashboard, CSS and JavaScript")
+                request = urllib.request.Request(
+                    origin + "/api/projects",
+                    data=json.dumps({"name": "Synthetic release check"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    project = json.load(response)["id"]
+                for operation in ("bootstrap", "delta", "health"):
+                    url = f"{origin}/api/projects/{project}/{operation}"
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        assert response.headers["Cache-Control"] == "no-store"
+                        data = json.load(response)
+                        if operation == "bootstrap":
+                            assert data["project"]["id"] == project and data["context_revision"]
+                        elif operation == "delta":
+                            assert data["reset"] and data["snapshot"]["project"]["id"] == project
+                        else:
+                            assert (
+                                data["project_id"] == project and data["status"] == "needs_review"
+                            )
+                print(f"PASS: {binary.name} serves dashboard and live Project Brain APIs")
             finally:
                 process.terminate()
                 try:

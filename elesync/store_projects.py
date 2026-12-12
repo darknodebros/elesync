@@ -457,6 +457,14 @@ class ProjectMixin:
                 "ORDER BY created_at DESC, id DESC",
                 (project_id,),
             ).fetchall()
+            handled = {
+                event["subject_id"]: {"by": event["actor"], "at": event["created_at"]}
+                for event in self.db.execute(
+                    "SELECT subject_id, actor, created_at FROM project_events "
+                    "WHERE project_id = ? AND event_type = 'handoff_handled' ORDER BY created_at DESC, id DESC",
+                    (project_id,),
+                )
+            }
         checkpoints = []
         for row in rows:
             try:
@@ -464,8 +472,46 @@ class ProjectMixin:
             except (TypeError, ValueError):
                 continue
             if isinstance(payload, dict) and payload.get("schema_version") == 1:
-                checkpoints.append({**payload, "id": row["id"], "created_at": row["created_at"]})
+                checkpoints.append(
+                    {
+                        **payload,
+                        "id": row["id"],
+                        "created_at": row["created_at"],
+                        "handled": handled.get(row["id"]),
+                    }
+                )
         return checkpoints
+
+    def mark_handoff_handled(self, project_id: str, checkpoint_id: str, *, actor: str) -> dict:
+        """Append a human acknowledgement without editing the saved handoff."""
+        from .models import _now
+
+        if not actor:
+            raise ValueError("A named reviewer is required.")
+        with self._lock, self._managed_document_transaction():
+            checkpoint = next(
+                (
+                    step
+                    for step in self.project_handoff_checkpoints(project_id)
+                    if step["id"] == checkpoint_id
+                ),
+                None,
+            )
+            if checkpoint is None:
+                raise ValueError("Checkpoint unavailable.")
+            if checkpoint["handled"]:
+                return checkpoint["handled"]
+            now = _now()
+            self._record_project_event_unsafe(
+                project_id,
+                "handoff_handled",
+                "Handoff marked handled",
+                subject_id=checkpoint_id,
+                actor=actor,
+                created_at=now,
+            )
+            self._write_projects_manifest_unsafe()
+            return {"by": actor, "at": now}
 
     def _active_job(self, project_id: str, job_id: str) -> dict | None:
         return next(
@@ -554,6 +600,10 @@ class ProjectMixin:
                     and all(review.get(field) == value for field, value in proposal.items())
                 ):
                     return document
+            if job_run and any(doc.get("review", {}).get("key") == key for doc in documents):
+                raise DecisionReviewConflict(
+                    "This job run ID is already recorded. Use a new ID for a different outcome."
+                )
             self._check_decision_predecessor(
                 documents, key, replaces, (definition or {}).get("kind")
             )
@@ -731,11 +781,13 @@ class ProjectMixin:
     def delete_project_document(self, document_id: str, *, actor: str = "Local user") -> bool:
         with self._lock:
             document = self.db.execute(
-                "SELECT project_id, title, kind, review FROM project_documents WHERE id = ?",
+                "SELECT project_id, title, kind, review, checkpoint FROM project_documents WHERE id = ?",
                 (document_id,),
             ).fetchone()
             if not document:
                 return False
+            if document["checkpoint"]:
+                raise ValueError("Handoff checkpoints are retained for history.")
             if document["review"]:
                 raise ValueError("Reviewed decisions and proposals are retained for history.")
             cur = self.db.execute("DELETE FROM project_documents WHERE id = ?", (document_id,))

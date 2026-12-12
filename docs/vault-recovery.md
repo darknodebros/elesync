@@ -1,5 +1,12 @@
 # Recovering a vault after an interrupted project save
 
+**Check the writer version first.** A Project Brain format 3 vault keeps
+`.project-write.json` and `.project-write.enc` permanently. Both contain a
+short, readable version 3 marker, even on an encrypted vault. **Never move
+or delete these markers.** If an older client reports a recovery error,
+stop it and reopen with a format 3 build. Only follow the journal steps
+below for an actual interrupted save.
+
 When an AI client saves a memory into a project, EleSync first writes a small
 **journal** file recording what it is about to do, then writes the note, then
 records the project membership, and finally deletes the journal. If the save is
@@ -44,10 +51,11 @@ move the journal out of the vault.
    changing anything. (Backups made from the dashboard also still work while
    the vault is read-only, if you would rather make one before stopping it.)
 3. **Find the journal** in the vault folder (it is hidden on macOS and Linux):
-   - `.project-write.json` for a normal vault
-   - `.project-write.enc` for an encrypted vault
+   - For format 3, use `.project-write-v3.json` or `.project-write-v3.enc`.
+   - For earlier formats, use `.project-write.json` or `.project-write.enc`.
+   - The `.enc` journal applies to encrypted vaults.
 4. **Look at what was being saved** (normal vaults only). Open
-   `.project-write.json` in a text editor. `item.id` is the memory's id,
+   the journal from step 3 in a text editor. `item.id` is the memory's id,
    `item.content` its text, and `project` the project id. The note is
    `notes/<item.id>.md`. An encrypted journal cannot be read by hand; skip to
    step 5 and keep the memory.
@@ -59,8 +67,10 @@ move the journal out of the vault.
 6. **Move the journal out of the vault** into your backup folder. Do not just
    rename it inside the vault folder.
 7. **Only for a manifest error:** if your backup or sync history has a good
-   `projects.json` (or `projects.json.enc`), put it back now. Otherwise leave
-   it: the vault opens without it and keeps the projects its index still knows.
+   `projects.json` (or `projects.json.enc`) of the same format, restore it
+   on a separate copy. If no good copy is available, stop here. Preserve
+   the index and all files for recovery. A damaged or unsupported manifest
+   can block opening the vault.
 8. **Rebuild the index.** For a normal vault, run:
 
    ```

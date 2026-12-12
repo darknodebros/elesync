@@ -6,6 +6,25 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.93] - Release candidate
+
+### Upgrade notice
+- Back up your vault and update every writer before opening projects with
+  reviews or structured checkpoints. EleSync upgrades those manifests to
+  format 3. Keep both hidden version markers with the vault. Versions
+  1.24.91 and 1.24.92 will refuse writes and may report a recovery error.
+  See [Project Brain](docs/project-brain.md) before migrating or rolling back.
+
+### Changed
+- Project briefing puts active handoffs, pending reviews and open tasks first.
+  Health findings open the relevant checkpoint or governed record.
+- Signed-in admins can mark a reviewed handoff handled. The original checkpoint
+  and acknowledgement remain available, and linked tasks stay unchanged.
+- Job approval checks the named sign-off account. A run ID accepts identical
+  retries and refuses a different outcome for the same job definition.
+- Backup merges roll back on failed publication. Unsupported project manifests
+  block writes and checkpoint history is protected from individual deletion.
+
 ## [1.24.92] - 2026-12-10
 
 ### Added

@@ -234,6 +234,71 @@ class TestUnauthenticatedAccess(AuthEnabledWebServerTestCase):
 
 
 class TestAuthenticatedAdminAccess(AuthEnabledWebServerTestCase):
+    def test_handled_requires_admin_csrf_and_current_view(self):
+        from elesync import web
+        from elesync.service import MemoryService
+
+        store = web._state.store
+        project = store.create_project("Handoff review")["id"]
+        service = MemoryService(store)
+        task = store.save_project_document(project, "Verify", "Original", "task")
+        step = service.create_handoff_checkpoint(
+            project, "Check build", [], ["Verify"], [], [task["id"]]
+        )
+        path = f"/api/projects/{project}/handoffs/{step['id']}"
+        endpoint = path + "/handled"
+        viewer = self._logged_in_opener(self.VIEWER_USER, self.VIEWER_PASS)
+        admin = self._logged_in_opener(self.ADMIN_USER, self.ADMIN_PASS)
+        self.assertNotIn("csrf_token", _get(self.port, path, viewer)[1])
+        before = _get(self.port, path, admin)[1]
+        headers = {"X-EleSync-CSRF": before["csrf_token"]}
+        self.assertEqual(_post(self.port, endpoint, before, viewer, headers)[0], 403)
+        self.assertEqual(_post(self.port, endpoint, before, admin)[0], 403)
+        store.complete_project_task(project, task["id"])
+        self.assertEqual(_post(self.port, endpoint, before, admin, headers)[0], 409)
+        updated = _get(self.port, path, admin)[1]
+        self.assertIsNone(updated["handled"])
+        self.assertTrue(updated["stale"])
+        store.update_project_document(task["id"], "Verify", "Edited while already stale", "task")
+        self.assertEqual(_post(self.port, endpoint, updated, admin, headers)[0], 409)
+        updated = _get(self.port, path, admin)[1]
+        updated["actor"] = "Forged"
+        status, result, response = _post(self.port, endpoint, updated, admin, headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(result["handled"]["by"], self.ADMIN_USER)
+        self.assertEqual(_post(self.port, endpoint, updated, admin, headers)[1], result)
+        self.assertNotIn("csrf_token", _get(self.port, path, admin)[1])
+
+    def test_job_approval_requires_an_eligible_reviewer(self):
+        from elesync import web
+        from elesync.service import MemoryService
+        from tests.test_governed_definitions import JOB
+
+        store = web._state.store
+        project = store.create_project("Check reviewer")["id"]
+        admin = self._logged_in_opener(self.ADMIN_USER, self.ADMIN_PASS)
+        for name in ("missing-admin", self.VIEWER_USER, self.ADMIN_USER):
+            job = MemoryService(store).propose_project_definition(
+                project,
+                "job",
+                "pilot",
+                "Pilot",
+                "Run checks",
+                "Report",
+                {**JOB, "signoff_by": name},
+            )
+            path = f"/api/projects/{project}/documents/{job['id']}/review"
+            headers = {"X-EleSync-CSRF": _get(self.port, path, admin)[1]["csrf_token"]}
+            status = _post(self.port, path, {"action": "approve"}, admin, headers)[0]
+            if name == self.ADMIN_USER:
+                self.assertEqual(status, 200)
+            else:
+                self.assertEqual(status, 409)
+                self.assertEqual(
+                    _post(self.port, path, {"action": "reject"}, admin, headers)[0], 200
+                )
+
     def test_decision_review_requires_named_admin_and_session_token(self):
         from elesync import web
         from elesync.service import MemoryService

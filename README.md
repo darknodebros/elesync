@@ -176,6 +176,18 @@ Inside a project you can:
 - Set AI read/write/conversation permissions
 - Generate a project-specific local Claude connection
 
+## Project Brain
+
+**Before upgrading a shared vault**, back up the entire folder and update every writer. Opening existing reviews or structured handoffs with 1.24.93 upgrades the project manifest. Keep both hidden compatibility markers. [Read the migration and rollback guidance](docs/project-brain.md#upgrading-a-shared-vault).
+
+Open **Projects → Project briefing** to see active handoffs, pending proposals, open tasks and approved procedures. **Project health** links directly to the records that need attention. Only a signed-in dashboard admin can approve a proposal or mark a checkpoint handled.
+
+Try this in a connected assistant with project access.
+
+> Start with project_bootstrap. Resume the active handoff using handoff_resume and check what changed. Show me the next open task and the evidence before continuing.
+
+[Project Brain guide and local release-readiness pilot](docs/project-brain.md)
+
 ## First AI connection
 
 ### Claude Desktop: local project connection
@@ -267,7 +279,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.92** (1268 tests, ~12,500 LOC). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.93** (1281 tests, release candidate). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
