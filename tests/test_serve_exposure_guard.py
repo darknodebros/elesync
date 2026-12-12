@@ -74,6 +74,7 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
     def setUp(self):
         self._env = dict(os.environ)
         os.environ.pop("ELESYNC_TOKEN", None)
+        os.environ.pop("ELESYNC_MCP_RESOURCE", None)
         patcher = mock.patch.object(cli, "_load_config", return_value={})
         self.addCleanup(patcher.stop)
         patcher.start()
@@ -129,6 +130,36 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
         self.assertEqual(rc, 0)
         build.assert_called_once()
         self.assertNotIn("Refusing to start", err)
+
+    def test_configured_oauth_resource_satisfies_the_guard(self):
+        """OAuth already gates every request in the MCP middleware, so an
+        OAuth-only deployment must not need a full-access static token too."""
+        os.environ["ELESYNC_MCP_RESOURCE"] = "https://tunnel.example.com/mcp"
+        args = _ServeArgs(allowed_host=["tunnel.example.com"])
+        with mock.patch("elesync.mcp_server.build_server") as build:
+            rc, err = self._run(args)
+        self.assertEqual(rc, 0)
+        build.assert_called_once()
+        self.assertNotIn("Refusing to start", err)
+
+    def test_invalid_oauth_resource_does_not_satisfy_the_guard(self):
+        for resource in ("http://tunnel.example.com/mcp", "https://tunnel.example.com/", ""):
+            with self.subTest(resource=resource):
+                os.environ["ELESYNC_MCP_RESOURCE"] = resource
+                args = _ServeArgs(allowed_host=["tunnel.example.com"])
+                with mock.patch("elesync.mcp_server.build_server") as build:
+                    rc, err = self._run(args)
+                self.assertEqual(rc, 2)
+                build.assert_not_called()
+                self.assertIn("ELESYNC_MCP_RESOURCE", err)
+
+    def test_oauth_does_not_lift_the_plain_http_network_bind_refusal(self):
+        os.environ["ELESYNC_MCP_RESOURCE"] = "https://tunnel.example.com/mcp"
+        args = _ServeArgs(host="0.0.0.0")
+        with mock.patch("elesync.mcp_server.build_server") as build:
+            rc, _ = self._run(args)
+        self.assertEqual(rc, 2)
+        build.assert_not_called()
 
     def test_local_only_http_is_untouched(self):
         args = _ServeArgs()

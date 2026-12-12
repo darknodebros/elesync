@@ -1846,11 +1846,8 @@ class TestConnectAuto(WebServerTestCase):
 # ---------------------------------------------------------------------------
 
 
-class TestVaultSwitch(WebServerTestCase):
-    """POST /api/vault/switch accepts the canonical ``vault_dir`` key (and a
-    ``path`` fallback), swaps the live store atomically, and leaves other read
-    endpoints working — guarding the bug where the switch closed the live store
-    out from under concurrent requests and hung the dashboard."""
+class _VaultSwitchCase(WebServerTestCase):
+    """Restores the class's vault after each test and makes throwaway targets."""
 
     def tearDown(self):
         # Restore the class's original vault so a per-test target directory can
@@ -1873,6 +1870,13 @@ class TestVaultSwitch(WebServerTestCase):
         p = Path(tmp.name)
         MemoryStore(p).close()  # materialise the vault (notes/, index.db, meta)
         return str(p)
+
+
+class TestVaultSwitch(_VaultSwitchCase):
+    """POST /api/vault/switch accepts the canonical ``vault_dir`` key (and a
+    ``path`` fallback), swaps the live store atomically, and leaves other read
+    endpoints working — guarding the bug where the switch closed the live store
+    out from under concurrent requests and hung the dashboard."""
 
     def test_switch_requires_target(self):
         code, data = _post(self.port, "/api/vault/switch", {})
@@ -1904,6 +1908,98 @@ class TestVaultSwitch(WebServerTestCase):
         code, data = _post(self.port, "/api/vault/switch", {"path": target})
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
+
+
+class TestVaultSwitchStaysOnThisComputer(_VaultSwitchCase):
+    """Switching vaults takes any folder on disk. Through a tunnel or proxy that
+    let a signed-in remote visitor point the dashboard at another, unencrypted
+    vault on this computer, so a switch must come from this computer itself."""
+
+    def _switch(self, target: str, headers: dict, path: str = "/api/vault/switch"):
+        body = json.dumps({"vault_dir": target}).encode()
+        return _raw(self.port, "POST", path, {"Content-Type": "application/json", **headers}, body)
+
+    def _assert_not_switched(self, status: int):
+        import elesync.web as web_mod
+
+        self.assertEqual(status, 403)
+        self.assertEqual(web_mod._state.vault_dir, str(Path(self.vault_tmp.name)))
+
+    def test_switch_through_an_allowed_tunnel_host_is_refused(self):
+        import os
+        from unittest.mock import patch
+
+        target = self._make_vault()
+        with patch.dict(os.environ, {"ELESYNC_ALLOWED_HOSTS": "demo.ngrok-free.dev"}):
+            status, _ = self._switch(target, {"Host": "demo.ngrok-free.dev"})
+        self._assert_not_switched(status)
+
+    def test_switch_through_the_phone_link_is_refused(self):
+        from unittest.mock import patch
+
+        import elesync.web as web_mod
+
+        target = self._make_vault()
+        tunnel = {"active": True, "url": "https://abc123.lhr.life", "error": None}
+        with patch.object(web_mod._state.tunnel_manager, "status", return_value=tunnel):
+            status, _ = self._switch(target, {"Host": "abc123.lhr.life"})
+        self._assert_not_switched(status)
+
+    def test_switch_forwarded_by_a_proxy_is_refused(self):
+        # A tunnel can rewrite Host to localhost; it still says who it forwarded.
+        target = self._make_vault()
+        for header in (
+            {"X-Forwarded-For": "203.0.113.9"},
+            {"X-Forwarded-Host": "demo.ngrok-free.dev"},
+            {"Forwarded": "for=203.0.113.9;proto=https"},
+        ):
+            with self.subTest(header=header):
+                status, _ = self._switch(target, {"Host": f"127.0.0.1:{self.port}", **header})
+                self._assert_not_switched(status)
+
+    def test_setup_cannot_move_the_vault_from_a_tunnel(self):
+        import os
+        from unittest.mock import patch
+
+        parent = tempfile.TemporaryDirectory()
+        self.addCleanup(parent.cleanup)
+        target = Path(parent.name) / "created-remotely"
+        with patch.dict(os.environ, {"ELESYNC_ALLOWED_HOSTS": "demo.ngrok-free.dev"}):
+            status, _ = self._switch(
+                str(target), {"Host": "demo.ngrok-free.dev"}, path="/api/setup/complete"
+            )
+        self._assert_not_switched(status)
+        self.assertFalse(target.exists())
+
+    def test_local_switch_by_a_signed_in_admin_still_works(self):
+        import shutil
+
+        import elesync.web as web_mod
+        import elesync.web_auth as web_auth
+
+        auth_dir = web_mod.web_auth_dir(self.vault_tmp.name)
+
+        def fresh_managers():
+            shutil.rmtree(auth_dir, ignore_errors=True)
+            web_mod._state.user_mgr = web_auth.UserManager(auth_dir)
+            web_mod._state.session_mgr = web_auth.SessionManager(
+                auth_dir, require_existing_user=True
+            )
+
+        fresh_managers()
+        self.addCleanup(fresh_managers)  # later tests expect a dashboard with no password
+        web_mod._state.user_mgr.add_user("owner", "correct-horse", role="admin")
+        cookie = (
+            f"{web_mod.SESSION_COOKIE_NAME}={web_mod._state.session_mgr.create_session('owner')}"
+        )
+
+        target = self._make_vault()
+        # The target vault has no users yet; give it the same owner so the swap
+        # keeps the dashboard protected.
+        web_auth.UserManager(web_mod.web_auth_dir(target)).add_user("owner", "correct-horse")
+        status, _ = self._switch(target, {"Host": f"127.0.0.1:{self.port}", "Cookie": cookie})
+        self.assertEqual(status, 200)
+        self.assertEqual(web_mod._state.vault_dir, target)
 
 
 # ---------------------------------------------------------------------------

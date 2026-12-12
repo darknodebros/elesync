@@ -1019,12 +1019,16 @@ def cmd_serve(args) -> int:
     # merely a read leak -- it is anonymous write and delete access to the vault.
     if transport in ("http", "sse"):
         from . import auth as _auth_mod
+        from . import oauth as _oauth_mod
 
         reasons = public_exposure_reasons(host, allowed_hosts)
         if reasons:
             token = _auth_mod.get_configured_token(_load_config())
             mtls = _auth_mod.get_mtls_config(_load_config())
-            if not token and not mtls:
+            # A valid OAuth resource switches on the MCP auth middleware, which
+            # then refuses every request without a token issued for it.
+            oauth_ready = bool(_oauth_mod.configured_resource())
+            if not token and not mtls and not oauth_ready:
                 detail = "\n".join(f"      - {r}" for r in reasons)
                 print(
                     "❌  Refusing to start: this server would be reachable off this "
@@ -1034,6 +1038,7 @@ def cmd_serve(args) -> int:
                     "reaches it can read, write and delete your vault.\n\n"
                     "    Fix it:  ele auth generate-token   (Bearer token)\n"
                     "         or  ele auth setup-mtls        (mutual TLS)\n"
+                    "         or  set ELESYNC_MCP_RESOURCE=https://<public-host>/mcp  (OAuth sign-in)\n"
                     "    Or override deliberately:  ele serve ... --insecure",
                     file=sys.stderr,
                 )
