@@ -6,6 +6,16 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.96] - 2026-12-14
+
+### Fixed
+
+- The packaged dashboard now generates Claude Desktop setup commands using the bundled CLI so an older installation on PATH cannot take precedence. On Windows, a missing bundled CLI prompts you to repair the installation.
+
+### Changed
+
+- Updated development dependencies to Ruff 0.17.7 and httpx2 2.18.1.
+
 ## [1.24.95] - 2026-12-14
 
 ### Changed
