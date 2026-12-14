@@ -654,6 +654,7 @@ semantic = [
 ci = [
     { name = "build" },
     { name = "pip" },
+    { name = "pip-audit" },
     { name = "setuptools" },
     { name = "twine" },
     { name = "wheel" },
@@ -686,6 +687,7 @@ provides-extras = ["semantic", "dev"]
 ci = [
     { name = "build" },
     { name = "pip", specifier = "==26.3.1" },
+    { name = "pip-audit", specifier = "==2.10.1" },
     { name = "setuptools" },
     { name = "twine" },
     { name = "wheel" },
