@@ -6,6 +6,12 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.95] - 2026-12-14
+
+### Changed
+
+- Updated pip to 26.3.1 in CI and release builds. Both dependency audits still use pip-audit 2.10.1.
+
 ## [1.24.94] - 2026-12-12
 
 ### Security
