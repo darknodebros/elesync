@@ -279,7 +279,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.24.96** (1298 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.24.96** (1299 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

@@ -97,6 +97,42 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
         build.assert_not_called()
         self.assertIn("Refusing to start", err)
         self.assertIn("ele auth generate-token", err)
+        self.assertIn("--allowed-host canopener-stand-thirty.ngrok-free.dev", err)
+
+    def test_july_exposure_diagnostics_and_safe_guidance(self):
+        for transport in ("http", "sse"):
+            with (
+                self.subTest(transport=transport),
+                mock.patch("elesync.mcp_server.build_server") as build,
+            ):
+                args = _ServeArgs(
+                    transport=transport,
+                    host="0",
+                    allowed_host=["[::1]:8000", "public.example:443"],
+                    insecure=True,
+                )
+                with mock.patch.dict(os.environ, {"ELESYNC_MCP_RESOURCE": ""}):
+                    rc, err = self._run(args)
+                self.assertEqual(rc, 2)
+                build.assert_not_called()
+                self.assertIn("bound to 0,", err)
+                self.assertIn("--allowed-host public.example:443", err)
+                self.assertNotIn("[::1]:8000", err)
+                args.host = "127.0.0.1"
+                with (
+                    mock.patch.dict(
+                        os.environ, {"ELESYNC_MCP_RESOURCE": "https://public.example/mcp"}
+                    ),
+                    redirect_stdout(io.StringIO()) as out,
+                ):
+                    self.assertEqual(cli.cmd_serve(args), 0)
+                for detail in (
+                    "--allowed-host",
+                    "OAuth",
+                    "ELESYNC_PROJECT_ID",
+                    "ELESYNC_PROJECT_PROVIDER",
+                ):
+                    self.assertIn(detail, out.getvalue())
 
     def test_refuses_non_loopback_bind(self):
         args = _ServeArgs(host="0.0.0.0")

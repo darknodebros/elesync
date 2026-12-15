@@ -914,7 +914,7 @@ def main() -> None:  # pragma: no cover
         else None
     )
     # Both installed commands must enforce the same public-exposure guard.
-    # Keep stdio and private loopback operation available without credentials.
+    # Only stdio can operate without network credentials.
     from .cli import cmd_serve
 
     args.allowed_host = allowed_hosts

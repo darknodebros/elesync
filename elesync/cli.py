@@ -977,7 +977,7 @@ def cmd_connect_chatgpt(args) -> int:
     return cmd_connect_remote(args)
 
 
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "[::1]", "localhost", "0"})
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "[::1]", "localhost"})
 
 
 def _normalize_allowed_host(value: str) -> str:
@@ -1028,8 +1028,10 @@ def cmd_serve(args) -> int:
             for key in ("ELESYNC_PROJECT_ID", "ELESYNC_PROJECT_PROVIDER")
         )
         if not (token and scoped) and not _oauth_mod.configured_resource():
+            reasons = public_exposure_reasons(host, allowed_hosts)
+            detail = "".join(f"  - {reason}\n" for reason in reasons)
             _err(
-                "Refusing to start HTTP/SSE without scoped authentication. "
+                f"Refusing to start HTTP/SSE without scoped authentication.\n{detail}"
                 "Set ELESYNC_MCP_RESOURCE=https://<public-host>/mcp for OAuth, "
                 "or run ele auth generate-token and set ELESYNC_PROJECT_ID and "
                 "ELESYNC_PROJECT_PROVIDER for an active project grant."
@@ -1063,18 +1065,15 @@ def cmd_serve(args) -> int:
     url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
     if transport == "stdio":
         server.run()
-    elif transport == "http":
-        print(f"🌐  EleSync MCP server (Streamable HTTP) → {scheme}://{url_host}:{port}/mcp")
-        print("    Point a remote MCP client (e.g. ChatGPT Developer Mode) at that URL.")
+    else:
+        endpoint = "mcp" if transport == "http" else "sse"
+        print(f"🌐  EleSync MCP server → {scheme}://{url_host}:{port}/{endpoint}")
         print(
-            f"    For clients off this machine, tunnel it (e.g. `ngrok http {port}`) "
-            "and pass --allowed-host <public-hostname>."
+            "    Before opening a tunnel, pass --allowed-host <public-hostname> and use HTTPS. "
+            "Require project OAuth or a bearer token (ele auth generate-token) bound to "
+            "ELESYNC_PROJECT_ID and ELESYNC_PROJECT_PROVIDER."
         )
-        print("    A tunnel makes this URL public: set a token first (ele auth generate-token).")
-        server.run(transport="streamable-http")
-    else:  # sse
-        print(f"🌐  EleSync MCP server (SSE, legacy) → {scheme}://{url_host}:{port}/sse")
-        server.run(transport="sse")
+        server.run(transport="streamable-http" if transport == "http" else "sse")
     return 0
 
 
