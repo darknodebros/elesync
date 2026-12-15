@@ -143,11 +143,27 @@ class UserManager:
         if self.users_file.exists():
             try:
                 data = json.loads(self.users_file.read_text(encoding="utf-8"))
-                self.users = data.get("users", {})
-            except (json.JSONDecodeError, OSError):
+                users = data.get("users", {})
+                if not isinstance(users, dict) or not all(
+                    name
+                    and isinstance(row, dict)
+                    and isinstance(row.get("password_hash"), str)
+                    and row["password_hash"]
+                    and row.get("role") in ("admin", "viewer")
+                    for name, row in users.items()
+                ):
+                    raise ValueError("Invalid dashboard accounts")
+                self.users = users
+            except (ValueError, AttributeError, OSError):
                 self.users = {}
         else:
             self.users = {}
+
+    def refresh(self) -> bool:
+        """Observe CLI edits under the same lock as dashboard writes."""
+        with self._lock:
+            self._load_users()
+            return bool(self.users)
 
     def _save_users(self) -> None:
         """Save users to disk (atomic write). Caller must hold self._lock."""
@@ -193,6 +209,7 @@ class UserManager:
             created_at = existing.get("created_at") if existing else now_iso
             self.users[username] = {
                 "password_hash": hashed,
+                "generation": secrets.token_hex(16),
                 "role": role,
                 "guest": guest,
                 "created_at": created_at,
@@ -253,14 +270,14 @@ class UserManager:
         """Check if user is an admin. Always returns bool, never None."""
         with self._lock:
             user = self.users.get(username)
-        return bool(user) and user.get("role") == "admin"
+        return user is not None and user.get("role") == "admin"
 
     def is_guest_or_viewer(self, username: str) -> bool:
         """Check if user is read-only (guest or viewer role). Always
         returns bool, never None."""
         with self._lock:
             user = self.users.get(username)
-        return bool(user) and (bool(user.get("guest")) or user.get("role") == "viewer")
+        return user is not None and (bool(user.get("guest")) or user.get("role") == "viewer")
 
 
 # A bcrypt hash of an arbitrary fixed password, used only to burn a
@@ -332,19 +349,14 @@ class SessionManager:
         for token_hash in expired:
             del self.sessions[token_hash]
 
-    def _username_exists(self, username: str) -> bool:
-        """Check web_users.json directly for a username. Used by
-        create_session() when require_existing_user=True - deliberately
-        reads the file rather than taking a UserManager dependency, so
-        SessionManager stays usable standalone."""
-        users_file = self.config_dir / "web_users.json"
-        if not users_file.exists():
-            return False
+    def _user_generation(self, username: str) -> str | None:
+        """Invalidate cookies on account removal, replacement or password reset."""
         try:
-            data = json.loads(users_file.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            return False
-        return username in data.get("users", {})
+            data = json.loads((self.config_dir / "web_users.json").read_text(encoding="utf-8"))
+            user = data["users"][username]
+            return user.get("generation", "legacy")
+        except (ValueError, KeyError, TypeError, AttributeError, OSError):
+            return None
 
     def create_session(self, username: str) -> str:
         """Create a new session for a user. Returns the raw session token -
@@ -354,7 +366,8 @@ class SessionManager:
         Raises ValueError if require_existing_user is set and username
         isn't a real, current entry in web_users.json.
         """
-        if self.require_existing_user and not self._username_exists(username):
+        generation = self._user_generation(username) if self.require_existing_user else None
+        if self.require_existing_user and not generation:
             raise ValueError(f"User '{username}' not found")
 
         token = generate_session_token()
@@ -362,6 +375,7 @@ class SessionManager:
         with self._lock:
             self.sessions[_hash_token(token)] = {
                 "username": username,
+                "generation": generation,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "expires_at": expires_at.isoformat(),
             }
@@ -379,6 +393,10 @@ class SessionManager:
             if session is None:
                 return None
             expires_at = datetime.fromisoformat(session["expires_at"])
+            if self.require_existing_user:
+                current = self._user_generation(session["username"])
+                if not current or current != session.get("generation", "legacy"):
+                    return None
             if expires_at > datetime.now(timezone.utc):
                 return session["username"]
             return None

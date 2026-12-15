@@ -85,7 +85,11 @@ class _ServerState:
         self.port = 8917
         from .tunnel import TunnelManager
 
-        self.tunnel_manager = TunnelManager()
+        self.tunnel_manager = TunnelManager(self.refresh_auth)
+
+    def refresh_auth(self) -> bool:
+        manager = self.user_mgr
+        return manager is not None and self.session_mgr is not None and manager.refresh()
 
 
 _state = _ServerState()
@@ -1891,6 +1895,7 @@ def _api_connect_client(body: dict) -> dict:
         "serve_command": serve_command,
         "local_target": f"http://127.0.0.1:{port}",
         "steps": [
+            "Set ELESYNC_PROJECT_ID and ELESYNC_PROJECT_PROVIDER to an active project grant.",
             f"Run: {serve_command}",
             f"Point your tunnel or reverse proxy at http://127.0.0.1:{port}.",
             f"In {label}, add a custom MCP connector using {connector_url}.",
@@ -2095,6 +2100,7 @@ def _api_vault_switch(body: dict) -> dict:
         _state.session_mgr = new_session_mgr
         _state.whatsapp_previews = {}
 
+    _state.tunnel_manager.stop()
     if old_store is not None:
         _retire_store(old_store)
 
@@ -2184,6 +2190,24 @@ class _Handler(BaseHTTPRequestHandler):
     def _proxy_mcp(self, body: bytes = b"") -> None:
         import http.client
 
+        from .oauth import configured_resource
+
+        # Do not forward anonymous traffic to a missing or legacy upstream.
+        credentials = self.headers.get_all("Authorization", [])
+        if (
+            len(credentials) != 1
+            or not credentials[0].startswith("Bearer ")
+            or not credentials[0][7:].strip()
+        ):
+            resource = configured_resource()
+            challenge = "Bearer"
+            if resource:
+                challenge += f' resource_metadata="{resource.removesuffix("/mcp")}/.well-known/oauth-protected-resource/mcp"'
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", challenge)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         upstream_port = int(os.environ.get("ELESYNC_MCP_UPSTREAM_PORT", "8000"))
         headers = {
             key: value
@@ -2413,7 +2437,9 @@ class _Handler(BaseHTTPRequestHandler):
         if not token:
             return None
         assert _state.session_mgr is not None  # guaranteed by the _auth_enabled() check above
-        return _state.session_mgr.validate_session(token)
+        username = _state.session_mgr.validate_session(token)
+        manager = _state.user_mgr
+        return username if username and manager and manager.get_user(username) else None
 
     def _drain_request_body(self) -> None:
         """Read and discard any unread request body before responding.
@@ -2461,6 +2487,15 @@ class _Handler(BaseHTTPRequestHandler):
     def _refuse_foreign_host(self) -> bool:
         """Refuse a request addressed to a name this dashboard doesn't answer to
         (DNS rebinding); see ``_host_allowed``."""
+        enabled = _state.refresh_auth()
+        if not enabled:
+            active = _state.tunnel_manager.status().get("active")
+            if active:
+                _state.tunnel_manager.stop()
+            if active or not self._request_is_from_this_computer():
+                self._drain_request_body()
+                self._send_error(403, "Remote access requires dashboard authentication")
+                return True
         if _host_allowed(self.headers.get("Host")):
             return False
         self._drain_request_body()
@@ -2494,7 +2529,7 @@ class _Handler(BaseHTTPRequestHandler):
         """Gate for API routes. Returns the authenticated username, or
         sends a 401 and returns None - callers must check for None and
         stop processing the request when they get it back."""
-        if not _auth_enabled():
+        if not _auth_enabled() and self._request_is_from_this_computer():
             return "__no_auth_configured__"
         username = self._current_session_user()
         if username is None:
@@ -2530,10 +2565,14 @@ class _Handler(BaseHTTPRequestHandler):
         """Gate for mutating routes (POST/PUT/DELETE). Returns True if the
         request may proceed, or sends a 403 and returns False for a
         viewer/guest account. Always True when auth isn't configured."""
-        if not _auth_enabled() or username == "__no_auth_configured__":
+        if (
+            username == "__no_auth_configured__"
+            and not _auth_enabled()
+            and self._request_is_from_this_computer()
+        ):
             return True
-        assert _state.user_mgr is not None  # guaranteed by the _auth_enabled() check above
-        if _state.user_mgr.is_guest_or_viewer(username):
+        manager = _state.user_mgr
+        if not manager or not manager.is_admin(username) or manager.is_guest_or_viewer(username):
             self._drain_request_body()
             self._send_error(403, "read-only account - write access denied")
             return False
@@ -2550,7 +2589,9 @@ class _Handler(BaseHTTPRequestHandler):
                 return False
         except (AttributeError, IndexError, ValueError):
             return False
-        if any(self.headers.get(name) for name in _PROXY_HEADERS):
+        if any(name in self.headers for name in _PROXY_HEADERS) or any(
+            key.lower().startswith("x-forwarded-") for key in self.headers
+        ):
             return False
         host = _host_name(self.headers.get("Host") or "")
         if host == "localhost" or host.endswith(".localhost"):
@@ -4043,13 +4084,12 @@ def serve(
         web_auth_dir(vault_path), require_existing_user=True
     )
 
-    if not is_loopback and not _auth_enabled() and not allow_insecure_network:
+    if not is_loopback and not _auth_enabled():
         _state.store.close()
         _state.store = None
         raise ValueError(
             "Refusing to expose the Web UI without authentication. "
-            "Run `ele web adduser <username>`, bind to 127.0.0.1, or explicitly "
-            "pass --allow-insecure-network."
+            "Run `ele web adduser <username>` or bind to 127.0.0.1."
         )
 
     _state.port = port
@@ -4080,16 +4120,6 @@ def serve(
 
     print(_("web_vault", _state.vault_dir))
 
-    # Warn if binding to non-loopback without auth
-    if not is_loopback and not _auth_enabled():
-        print(
-            "⚠️   WARNING: Web UI is accessible to the entire network without authentication.",
-            file=sys.stderr,
-        )
-        print(
-            "     Use `ele web adduser <username>` to enable login protection, or bind to 127.0.0.1",
-            file=sys.stderr,
-        )
     if not is_loopback and not (tls_cert and tls_key):
         print(
             "⚠️   WARNING: Web UI is served over plain HTTP — session cookies travel in cleartext.",
@@ -4120,6 +4150,7 @@ def serve(
         pass
 
     finally:
+        _state.tunnel_manager.stop()
         server.server_close()
         _get_store().close()
 

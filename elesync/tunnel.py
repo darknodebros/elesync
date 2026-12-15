@@ -15,7 +15,8 @@ TUNNEL_URL_RE = re.compile(
 
 
 class TunnelManager:
-    def __init__(self):
+    def __init__(self, authenticated=None):
+        self._authenticated = authenticated
         self.process = None
         self.public_url = None
         self.error = None
@@ -28,6 +29,23 @@ class TunnelManager:
     def is_ssh_available(self):
         return shutil.which("ssh") is not None
 
+    def _permitted(self):
+        try:
+            return self._authenticated is not None and bool(self._authenticated())
+        except Exception:
+            return False
+
+    def _watch_auth(self, process):
+        # A separate CLI process can remove the last account while idle.
+        while True:
+            time.sleep(0.5)
+            with self.lock:
+                if self.process is not process or process.poll() is not None:
+                    return
+                if not self._permitted():
+                    self.stop()
+                    return
+
     def start(self, port):
         with self.lock:
             if self.process:
@@ -37,6 +55,9 @@ class TunnelManager:
             self.error = None
             self.last_output = ""
 
+            if not self._permitted():
+                self.error = "Dashboard authentication required."
+                return False
             if not self.is_ssh_available():
                 self.error = (
                     "EleSync cannot create the automatic connection because SSH is not installed."
@@ -85,7 +106,11 @@ class TunnelManager:
             # Wait for URL (up to 10 seconds)
             start_time = time.time()
             while time.time() - start_time < 10:
+                if not self._permitted():
+                    self.stop()
+                    return False
                 if self.public_url:
+                    threading.Thread(target=self._watch_auth, args=(process,), daemon=True).start()
                     return True
                 if self.error:
                     self._stop_process()

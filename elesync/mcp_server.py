@@ -298,25 +298,18 @@ def build_server(
         )
 
     # ── Bearer token auth middleware ────────────────────────────────────
-    # When a token is configured, every HTTP/SSE request must carry:
-    #   Authorization: Bearer <token>
-    # Rejections are logged WITHOUT including the token value.
-    # Imported unconditionally: needed by the config-lookup path below *and*
-    # by the Bearer-auth middleware further down when a caller passes
-    # `auth_token` directly (skipping the config-lookup branch entirely).
-    # A previous "lint cleanup" removed this import from the second site as
-    # a seeming duplicate, which left `_auth_mod` undefined -> NameError the
-    # first time a request hit the middleware on that code path.
+    # HTTP and SSE may be forwarded even when bound to loopback.
+    # Always install the gate. Stdio does not use either ASGI app.
     from . import auth as _auth_mod
     from .cli import _load_config as _lc
 
     _loaded_config = _lc()
-    _auth_token = auth_token or _auth_mod.get_configured_token(_loaded_config)
 
     mcp = FastMCP("elesync", host=host, port=port, transport_security=transport_security)
     _oauth_file_exists = (Path(vault_dir) / ".oauth.json").exists()
 
-    if _auth_token or _oauth_file_exists or "ELESYNC_MCP_RESOURCE" in os.environ:
+    def _install_http_auth():
+        import hashlib
         import logging
 
         _auth_logger = logging.getLogger("elesync.auth")
@@ -331,6 +324,8 @@ def build_server(
 
         try:
             # FastMCP exposes the underlying Starlette app via .app for middleware.
+            from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+            from mcp.server.auth.provider import AccessToken
             from starlette.middleware.base import BaseHTTPMiddleware
             from starlette.responses import JSONResponse
 
@@ -359,21 +354,39 @@ def build_server(
                     provided = auth_header[len("Bearer ") :]
                     access = None
                     current_token = auth_token or _auth_mod.get_configured_token(_lc())
-                    if current_token and _auth_mod.verify_token(provided, current_token):
-                        pass
-                    else:
-                        access = oauth.validate_token(
-                            vault_dir, provided, oauth.configured_resource()
+                    if not provided or len(request.headers.getlist("authorization")) != 1:
+                        return JSONResponse(
+                            {"error": "Unauthorized"}, status_code=401, headers=challenge
                         )
-                        if access is None:
-                            _auth_logger.warning(
-                                "Auth failure: invalid token from %s %s",
-                                request.client.host if request.client else "unknown",
-                                request.url.path,
-                            )
+                    if current_token and _auth_mod.verify_token(provided, current_token):
+                        bound_id, provider = project_id, project_provider
+                    else:
+                        access = (
+                            oauth.validate_token(vault_dir, provided, resource)
+                            if resource
+                            else None
+                        )
+                        if not access or not access.get("permissions"):
                             return JSONResponse(
                                 {"error": "Unauthorized"}, status_code=401, headers=challenge
                             )
+                        bound_id, provider = access.get("project_id"), access.get("provider")
+                    try:
+                        if not bound_id or not provider:
+                            raise PermissionError
+                        if access is None:
+                            bound_id = _bound_project_id()
+                        if not bound_id:
+                            raise PermissionError
+                        connection_permissions(store, bound_id, provider)
+                    except PermissionError:
+                        return JSONResponse({"error": "Forbidden"}, status_code=403)
+                    # Bind SDK sessions to this credential on both transports.
+                    # Another valid token must not inherit the original session.
+                    identity = hashlib.sha256(provided.encode()).hexdigest()
+                    request.scope["user"] = AuthenticatedUser(
+                        AccessToken(token=identity, client_id=identity, scopes=[bound_id])
+                    )
                     marker = oauth_context.set(
                         ("oauth" if access is not None else "bearer", provided)
                     )
@@ -417,6 +430,8 @@ def build_server(
         except ImportError as exc:
             store.close()
             raise RuntimeError("Cannot start MCP server without authentication middleware") from exc
+
+    _install_http_auth()
 
     # ── mTLS transport encryption ─────────────────────────────────────────
     # When mTLS is configured, override the uvicorn.Config that FastMCP

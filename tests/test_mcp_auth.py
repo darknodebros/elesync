@@ -45,6 +45,19 @@ class TestBearerAuthEnforced(unittest.TestCase):
         self.vault_dir = self._tmp.name
         self.token = "s3cr3t-test-token"
         self._built_stores = []
+        from elesync.project_service import ProjectService
+        from elesync.store import MemoryStore
+
+        with MemoryStore(self.vault_dir) as store:
+            projects = ProjectService(store)
+            self.project_id = projects.create("Synthetic")["id"]
+            projects.set_access(self.project_id, "claude", True, False, False)
+        env = patch.dict(
+            os.environ,
+            {"ELESYNC_PROJECT_ID": self.project_id, "ELESYNC_PROJECT_PROVIDER": "claude"},
+        )
+        env.start()
+        self.addCleanup(env.stop)
 
     def tearDown(self):
         # Close every store this test built *before* cleaning up the temp
@@ -82,10 +95,10 @@ class TestBearerAuthEnforced(unittest.TestCase):
                     "/missing", headers={"Authorization": "Bearer " + token}
                 ).status_code
 
-            self.assertNotEqual(check("first"), 401)
+            self.assertEqual(check("first"), 404)
             config["http"]["auth"]["token"] = "second"
             self.assertEqual(check("first"), 401)
-            self.assertNotEqual(check("second"), 401)
+            self.assertEqual(check("second"), 404)
             config["http"]["auth"].pop("token")
             self.assertEqual(check("second"), 401)
             self.assertEqual(check("first"), 401)
@@ -130,7 +143,7 @@ class TestBearerAuthEnforced(unittest.TestCase):
         )
         # Middleware must let it through -- routing then 404s on the bogus
         # path, which is fine; a 401 here would mean auth is still broken.
-        self.assertNotEqual(resp.status_code, 401, resp.text)
+        self.assertEqual(resp.status_code, 404, resp.text)
 
     def test_sse_app_also_enforces_auth(self):
         # The bug affected both streamable_http_app() and sse_app() --
@@ -141,27 +154,30 @@ class TestBearerAuthEnforced(unittest.TestCase):
         resp = client.get("/definitely-not-a-real-path")
         self.assertEqual(resp.status_code, 401, resp.text)
 
-    def test_no_token_configured_means_no_middleware_gate(self):
-        # Sanity check on the other branch: when no token is configured at
-        # all (the common local/stdio case), requests must not be gated --
-        # confirms this test suite isn't just checking for permanent 401.
-        #
-        # auth_token=None makes build_server fall back to resolving a token
-        # from ELESYNC_TOKEN and then from the real user config.json. So this
-        # test has to isolate both, or it fails on any machine where the user
-        # has actually run `ele auth generate-token` -- which is exactly what
-        # the #94 remediation tells them to do. An assertion that breaks
-        # because the developer followed the docs is worse than no assertion.
+    def test_unscoped_bearer_is_denied(self):
+        os.environ.pop("ELESYNC_PROJECT_ID")
+        server = self._build()
+        for app in (server.streamable_http_app(), server.sse_app()):
+            client = TestClient(app)
+            self.assertEqual(
+                client.get("/mcp", headers={"Authorization": "Bearer " + self.token}).status_code,
+                403,
+            )
+
+    def test_no_token_configured_denies_even_after_restart(self):
         with (
             patch.dict(os.environ, {}, clear=False) as env,
             patch("elesync.cli._load_config", return_value={}),
         ):
             env.pop("ELESYNC_TOKEN", None)
-            mcp = self._build(auth_token=None)
-            app = mcp.streamable_http_app()
-            client = TestClient(app, raise_server_exceptions=False)
-            resp = client.get("/definitely-not-a-real-path")
-            self.assertNotEqual(resp.status_code, 401, resp.text)
+            env.pop("ELESYNC_MCP_RESOURCE", None)
+            for _ in range(2):
+                mcp = self._build(auth_token=None)
+                for app in (mcp.streamable_http_app(), mcp.sse_app()):
+                    client = TestClient(app)
+                    for headers in ({}, {"Authorization": "Bearer revoked"}):
+                        self.assertEqual(client.get("/mcp", headers=headers).status_code, 401)
+                self._built_stores.pop().close()
 
     def test_a_configured_token_gates_even_without_an_explicit_argument(self):
         """The resolution path itself: config token -> middleware active.
@@ -181,7 +197,7 @@ class TestBearerAuthEnforced(unittest.TestCase):
             client = TestClient(mcp.streamable_http_app(), raise_server_exceptions=False)
             self.assertEqual(client.get("/nope").status_code, 401)
             ok = client.get("/nope", headers={"Authorization": "Bearer from-config"})
-            self.assertNotEqual(ok.status_code, 401, ok.text)
+            self.assertEqual(ok.status_code, 404, ok.text)
 
 
 if __name__ == "__main__":

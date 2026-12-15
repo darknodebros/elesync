@@ -345,7 +345,8 @@ class TestStaticRoutes(WebServerTestCase):
             web_mod._state.tunnel_manager = original_manager
 
         self.assertEqual(code, 403)
-        self.assertIn("Protect the dashboard", data["error"])
+        self.assertIn("authentication", data["error"])
+        manager.stop.assert_called_once()
         manager.start.assert_not_called()
 
     def test_companion_ui_never_offers_loopback_as_a_phone_address(self):
@@ -2744,13 +2745,12 @@ class TestRequestGuards(WebServerTestCase):
         for host in (
             f"localhost:{self.port}",
             f"127.0.0.1:{self.port}",
-            "192.168.1.20:7477",
             "[::1]:7477",
         ):
             status, _ = _raw(self.port, "GET", "/api/vault", {"Host": host})
             self.assertEqual(status, 200, host)
 
-    def test_listed_names_and_the_active_phone_link_are_allowed(self):
+    def test_listed_names_and_phone_link_still_require_login(self):
         import os
         from unittest.mock import patch
 
@@ -2758,11 +2758,11 @@ class TestRequestGuards(WebServerTestCase):
 
         with patch.dict(os.environ, {"ELESYNC_ALLOWED_HOSTS": "vault.example.org"}):
             status, _ = _raw(self.port, "GET", "/api/vault", {"Host": "vault.example.org"})
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 403)
         tunnel = {"active": True, "url": "https://abc123.lhr.life", "error": None}
         with patch.object(web_mod._state.tunnel_manager, "status", return_value=tunnel):
             status, _ = _raw(self.port, "GET", "/api/vault", {"Host": "abc123.lhr.life"})
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 403)
         status, _ = _raw(self.port, "GET", "/api/vault", {"Host": "abc123.lhr.life"})
         self.assertEqual(status, 403)
 

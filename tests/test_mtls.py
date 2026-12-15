@@ -207,16 +207,15 @@ class TestBuildServerMtlsWiring(unittest.TestCase):
 
 
 class TestServeExposureGuardMtls(unittest.TestCase):
-    """The cmd_serve exposure guard accepts mTLS as valid authentication."""
+    """mTLS protects transport but cannot grant project access."""
 
-    def test_mtls_satisfies_guard(self):
+    def test_mtls_requires_scoped_authorization(self):
         from elesync.cli import public_exposure_reasons
 
-        # A non-loopback host with mTLS configured should not trigger refusal.
+        # A non-loopback listener still needs scoped credentials.
         reasons = public_exposure_reasons("0.0.0.0", ["tunnel.example.com"])
         self.assertTrue(reasons, "guard should detect exposure")
 
-        # But with mTLS configured, cmd_serve should proceed.
         import elesync.cli as cli
 
         with (
@@ -244,7 +243,10 @@ class TestServeExposureGuardMtls(unittest.TestCase):
             args.allowed_host = ["tunnel.example.com"]
             args.insecure = False
             result = cli.cmd_serve(args)
-            self.assertEqual(result, 0, "mTLS should satisfy the exposure guard")
+            self.assertEqual(result, cli.EXIT_PRECONDITION)
+            mock_build.assert_not_called()
+            os.environ["ELESYNC_MCP_RESOURCE"] = "https://tunnel.example.com/mcp"
+            self.assertEqual(cli.cmd_serve(args), 0)
             mock_server.run.assert_called_once()
 
 

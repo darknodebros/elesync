@@ -59,7 +59,8 @@ class TestTunnelUrlRecognition(unittest.TestCase):
         self.assertIsNone(TUNNEL_URL_RE.search("ready: http://elephant.localhost.run"))
 
     def test_tunnel_uses_host_verification_without_interactive_prompts(self):
-        manager = TunnelManager()
+        manager = TunnelManager(lambda: True)
+        self.addCleanup(manager.stop)
         process = _RunningTunnelProcess()
         with (
             patch.object(manager, "is_ssh_available", return_value=True),
@@ -75,7 +76,7 @@ class TestTunnelUrlRecognition(unittest.TestCase):
         self.assertNotIn("StrictHostKeyChecking=no", command)
 
     def test_output_reader_tolerates_tunnel_being_stopped(self):
-        manager = TunnelManager()
+        manager = TunnelManager(lambda: True)
         process = _StoppedTunnelProcess()
         manager.process = process
         manager.stop()

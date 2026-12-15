@@ -500,8 +500,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--insecure",
         action="store_true",
         help=(
-            "Allow an off-machine http/sse transport without authentication or TLS. "
-            "Anyone who reaches the URL can read, write and delete the vault."
+            "Allow an off-machine http/sse transport without TLS. "
+            "Scoped authentication is still required."
         ),
     )
     pv.set_defaults(func=cmd_serve)
@@ -761,7 +761,7 @@ def build_parser() -> argparse.ArgumentParser:
     pweb.add_argument(
         "--allow-insecure-network",
         action="store_true",
-        help="Allow a non-loopback Web UI without authentication or TLS (unsafe)",
+        help="Allow a non-loopback Web UI without TLS (authentication still required)",
     )
     pweb.add_argument(
         "--tls-cert",

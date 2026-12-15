@@ -95,13 +95,15 @@ class TestStandaloneExposureGuard(unittest.TestCase):
         build.assert_not_called()
 
     def test_authenticated_network_and_private_transports_still_start(self):
+        scoped = {
+            "ELESYNC_TOKEN": "test",
+            "ELESYNC_PROJECT_ID": "project",
+            "ELESYNC_PROJECT_PROVIDER": "claude",
+        }
         cases = [
-            (
-                ["--transport", "http", "--allowed-host", "public.example"],
-                {"ELESYNC_TOKEN": "test"},
-            ),
-            (["--transport", "sse", "--allowed-host", "public.example"], {"ELESYNC_TOKEN": "test"}),
-            (["--transport", "http"], {}),
+            (["--transport", "http", "--allowed-host", "public.example"], scoped),
+            (["--transport", "sse", "--allowed-host", "public.example"], scoped),
+            (["--transport", "http"], scoped),
             (["--transport", "stdio"], {}),
         ]
         for args, env in cases:
@@ -831,7 +833,13 @@ class TestOAuthGrantReductions(unittest.TestCase):
 
         with mock.patch.dict(
             os.environ,
-            home_only_env({"ELESYNC_MCP_RESOURCE": "https://server.example/mcp"}),
+            home_only_env(
+                {
+                    "ELESYNC_MCP_RESOURCE": "https://server.example/mcp",
+                    "ELESYNC_PROJECT_ID": self.project["id"],
+                    "ELESYNC_PROJECT_PROVIDER": "chatgpt",
+                }
+            ),
             clear=True,
         ):
             server = mcp_server.build_server(str(self.vault), auth_token="owner-test-token")
@@ -923,10 +931,9 @@ class TestOAuthGrantReductions(unittest.TestCase):
                 check=True,
                 timeout=30,
             )
+            self.assertEqual(client.post("/mcp", headers=headers).status_code, 401)
             headers["Authorization"] = "Bearer owner-test-token"
-            response = rpc("tools/call", bootstrap, 5)
-            self.assertTrue(response["result"].get("isError"), response)
-            self.assertIn("revoked", response["result"]["content"][0]["text"])
+            self.assertEqual(client.post("/mcp", headers=headers, json=bootstrap).status_code, 404)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ class _RunningProcess:
 
 class TestTunnelLifecycle(unittest.TestCase):
     def test_start_replaces_existing_process_without_locking_status(self):
-        manager = TunnelManager()
+        manager = TunnelManager(lambda: True)
         previous = _RunningProcess()
         manager.process = previous
 
@@ -35,7 +35,7 @@ class TestTunnelLifecycle(unittest.TestCase):
         self.assertIn("SSH", manager.status()["error"])
 
     def test_disconnect_waits_and_kills_unresponsive_process(self):
-        manager = TunnelManager()
+        manager = TunnelManager(lambda: True)
         process = Mock()
         process.poll.return_value = None
         process.wait.side_effect = [subprocess.TimeoutExpired("ssh", 3), 0]
@@ -50,7 +50,7 @@ class TestTunnelLifecycle(unittest.TestCase):
     def test_launch_flags_and_captured_output_on_each_platform(self):
         for platform, flags in [("win32", 0x08000000), ("linux", 0)]:
             with self.subTest(platform=platform):
-                manager = TunnelManager()
+                manager = TunnelManager(lambda: True)
                 process = Mock()
                 process.poll.return_value = None
                 process.stdout = iter(["ready https://test.lhr.life\n"])
@@ -72,7 +72,7 @@ class TestTunnelLifecycle(unittest.TestCase):
                 manager.stop()
 
     def test_failed_start_reaps_process_and_preserves_error(self):
-        manager = TunnelManager()
+        manager = TunnelManager(lambda: True)
         process = Mock()
         process.poll.return_value = 1
         process.stdout = iter([])

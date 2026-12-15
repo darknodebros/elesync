@@ -394,6 +394,20 @@ EleSync will print:
 - the Bearer token the AI client must use;
 - the `ele serve --transport http ...` command to keep running on your computer.
 
+Before running the generated server command, set `ELESYNC_PROJECT_ID` to the project ID
+and `ELESYNC_PROJECT_PROVIDER` to the provider with an active grant in Projects → AI Access.
+For instance, in PowerShell, replace the placeholder with your full project ID.
+
+```powershell
+$env:ELESYNC_PROJECT_ID = "<project-id>"
+$env:ELESYNC_PROJECT_PROVIDER = "chatgpt"
+```
+
+A static token is shared by clients using the same configuration. Use project-scoped
+OAuth for independent client grants. Removing or rotating a static token requires
+reconnecting MCP sessions. Neither mTLS nor `--insecure` waives authorization.
+Local stdio clients are unchanged.
+
 Remote/custom connectors need a reachable HTTPS address, so use a tunnel or reverse proxy that points back to the local EleSync server.
 
 For Cursor or Claude Desktop:
@@ -636,9 +650,7 @@ environment variable takes precedence; removing the stored token does not revoke
 a token held in a running process's environment. Likewise, an `auth_token`
 passed directly to `build_server` remains valid for that server's lifetime.
 Stop the affected server and remove or rotate these credentials in its launch
-environment or application configuration. A server started without bearer or
-OAuth authentication does not become authenticated automatically when a token
-is subsequently added; restart it after configuring authentication. mTLS and
+environment or application configuration. HTTP and SSE refuse startup without scoped credentials or an OAuth resource. mTLS and
 OAuth grant revocation are independent of the stored bearer token.
 
 For a new mTLS certificate, use `ele auth setup-mtls --host NAME` and repeat
@@ -660,3 +672,16 @@ Upgrading from 1.24.81 or earlier? Tokens issued before 1.24.82 must be
 replaced: reconnect each client after setting the variable. See
 [docs/oauth-private-migration.md](docs/oauth-private-migration.md) for every
 step and a troubleshooting table.
+
+
+### Dashboard access
+
+Direct loopback use can omit dashboard login. Create a user with
+`ele web adduser <username>` before enabling a phone tunnel. Removing the last
+account stops the integrated tunnel even when idle. A password reset invalidates
+existing dashboard sessions for that account. The network override only affects TLS.
+
+For a separate reverse proxy, configure dashboard login first and preserve the
+external Host or set forwarding headers. A proxy that strips all forwarding
+headers and rewrites Host to localhost is indistinguishable from a local client.
+EleSync cannot stop independently launched proxies.

@@ -726,11 +726,11 @@ def cmd_auth_status(args) -> int:
         return 0
     mtls = _auth_mod.get_mtls_config(cfg)
     if mtls:
-        print(f"🔐  mTLS auth: ENABLED (CA: {mtls['ca_cert']})")
+        print(f"🔐  mTLS: ENABLED (CA: {mtls['ca_cert']}). Scoped MCP credentials still required.")
         return 0
-    print("🔓  Bearer token auth: DISABLED — http/sse transports are unauthenticated.")
+    print("Bearer token auth: DISABLED — HTTP/SSE requires scoped OAuth or a scoped token.")
     print("    Enable it with: ele auth generate-token")
-    print("    Or use mTLS:     ele auth setup-mtls")
+    print("    Set ELESYNC_PROJECT_ID and ELESYNC_PROJECT_PROVIDER for bearer access.")
     return 0
 
 
@@ -957,7 +957,8 @@ def cmd_connect_remote(args) -> int:
         print("1. Existing Bearer token will be used.")
     print("   Copy this token now:")
     print(f"   {token}\n")
-    print("2. Start EleSync's MCP HTTP server:")
+    print("2. Set ELESYNC_PROJECT_ID and ELESYNC_PROJECT_PROVIDER to an active project grant.")
+    print("   Start EleSync's MCP HTTP server:")
     print(f"   {serve_cmd}\n")
     print("3. If you are using a tunnel or reverse proxy, point it at:")
     print(f"   http://127.0.0.1:{port}\n")
@@ -1021,33 +1022,19 @@ def cmd_serve(args) -> int:
         from . import auth as _auth_mod
         from . import oauth as _oauth_mod
 
-        reasons = public_exposure_reasons(host, allowed_hosts)
-        if reasons:
-            token = _auth_mod.get_configured_token(_load_config())
-            mtls = _auth_mod.get_mtls_config(_load_config())
-            # A valid OAuth resource switches on the MCP auth middleware, which
-            # then refuses every request without a token issued for it.
-            oauth_ready = bool(_oauth_mod.configured_resource())
-            if not token and not mtls and not oauth_ready:
-                detail = "\n".join(f"      - {r}" for r in reasons)
-                print(
-                    "❌  Refusing to start: this server would be reachable off this "
-                    "machine with no authentication.\n"
-                    f"{detail}\n"
-                    "    The MCP transport exposes remember and forget, so anyone who "
-                    "reaches it can read, write and delete your vault.\n\n"
-                    "    Fix it:  ele auth generate-token   (Bearer token)\n"
-                    "         or  ele auth setup-mtls        (mutual TLS)\n"
-                    "         or  set ELESYNC_MCP_RESOURCE=https://<public-host>/mcp  (OAuth sign-in)\n"
-                    "    Or override deliberately:  ele serve ... --insecure",
-                    file=sys.stderr,
-                )
-                if not getattr(args, "insecure", False):
-                    return EXIT_PRECONDITION
-                print(
-                    "\n⚠️  --insecure given: starting anyway with NO authentication.",
-                    file=sys.stderr,
-                )
+        token = _auth_mod.get_configured_token(_load_config())
+        scoped = all(
+            os.environ.get(key, "").strip()
+            for key in ("ELESYNC_PROJECT_ID", "ELESYNC_PROJECT_PROVIDER")
+        )
+        if not (token and scoped) and not _oauth_mod.configured_resource():
+            _err(
+                "Refusing to start HTTP/SSE without scoped authentication. "
+                "Set ELESYNC_MCP_RESOURCE=https://<public-host>/mcp for OAuth, "
+                "or run ele auth generate-token and set ELESYNC_PROJECT_ID and "
+                "ELESYNC_PROJECT_PROVIDER for an active project grant."
+            )
+            return EXIT_PRECONDITION
         if host.strip().lower() not in _LOOPBACK_HOSTS and not _auth_mod.get_mtls_config(
             _load_config()
         ):

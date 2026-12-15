@@ -6,6 +6,11 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Require dashboard login for network access and shut down managed tunnels on loss of authentication. Reload account changes and reject stale session cookies.
+- Require project-scoped credentials for HTTP and SSE MCP on every interface. Existing bearer deployments must configure a project and provider grant as described in SETUP.md.
+
 ## [1.24.96] - 2026-12-14
 
 ### Fixed

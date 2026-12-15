@@ -105,16 +105,17 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
         self.assertEqual(rc, 2)
         build.assert_not_called()
 
-    def test_insecure_override_starts_but_warns(self):
+    def test_insecure_cannot_disable_auth(self):
         args = _ServeArgs(allowed_host=["tunnel.example.com"], insecure=True)
         with mock.patch("elesync.mcp_server.build_server") as build:
             rc, err = self._run(args)
-        self.assertEqual(rc, 0)
-        build.assert_called_once()
-        self.assertIn("NO authentication", err)
+        self.assertEqual(rc, 2)
+        build.assert_not_called()
+        self.assertIn("Refusing to start", err)
 
     def test_configured_token_allows_exposure_without_override(self):
         cli._load_config.return_value = {"http": {"auth": {"token": "s3cret"}}}
+        os.environ.update(ELESYNC_PROJECT_ID="test", ELESYNC_PROJECT_PROVIDER="claude")
         args = _ServeArgs(allowed_host=["tunnel.example.com"])
         with mock.patch("elesync.mcp_server.build_server") as build:
             rc, err = self._run(args)
@@ -124,6 +125,7 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
 
     def test_env_token_also_satisfies_the_guard(self):
         os.environ["ELESYNC_TOKEN"] = "from-env"
+        os.environ.update(ELESYNC_PROJECT_ID="test", ELESYNC_PROJECT_PROVIDER="claude")
         args = _ServeArgs(allowed_host=["tunnel.example.com"])
         with mock.patch("elesync.mcp_server.build_server") as build:
             rc, err = self._run(args)
@@ -161,13 +163,13 @@ class TestServeRefusesUnauthenticatedExposure(unittest.TestCase):
         self.assertEqual(rc, 2)
         build.assert_not_called()
 
-    def test_local_only_http_is_untouched(self):
+    def test_loopback_http_also_requires_credentials(self):
         args = _ServeArgs()
         with mock.patch("elesync.mcp_server.build_server") as build:
             rc, err = self._run(args)
-        self.assertEqual(rc, 0)
-        build.assert_called_once()
-        self.assertNotIn("Refusing to start", err)
+        self.assertEqual(rc, 2)
+        build.assert_not_called()
+        self.assertIn("Refusing to start", err)
 
     def test_stdio_transport_is_never_gated(self):
         args = _ServeArgs(transport="stdio", host="0.0.0.0")
