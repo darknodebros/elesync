@@ -6,9 +6,12 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.97] - 2026-12-15
+
 ### Security
 
 - Require dashboard login for network access and shut down managed tunnels on loss of authentication. Reload account changes and reject stale session cookies.
+- Report public bind addresses and tunnel hostnames when refusing startup. The `--insecure` flag cannot disable authentication.
 - Require project-scoped credentials for HTTP and SSE MCP on every interface. Existing bearer deployments must configure a project and provider grant as described in SETUP.md.
 
 ## [1.24.96] - 2026-12-14
