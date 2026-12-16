@@ -11,6 +11,10 @@ necessary.
 Historical open-source releases may no longer receive active security
 maintenance.
 
+## Published advisories
+
+- [CVE-2026-86001 — historical dashboard path traversal](docs/security/CVE-2026-86001.md): High (CVSS 7.5), affects versions 1.7.4 to before 1.15.1; patched in 1.15.1. Public beta 1.24.97 is outside the affected range.
+
 ## Reporting a Vulnerability
 
 Please do not disclose suspected security vulnerabilities publicly.
