@@ -927,6 +927,16 @@
     </section>
 
     <!-- Commands -->
+    <section id="security-advisory">
+      <h2>Security advisory &amp; development update</h2>
+      <p><strong>17 December 2026 — CVE-2026-86001: historical vulnerability, patched.</strong></p>
+      <p>The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; public beta 1.24.97 is outside the affected range.</p>
+      <p>Users of affected versions should <a href="https://github.com/darknodebros/EleSync/releases/latest">upgrade to the latest supported release</a>. See the <a href="https://www.cve.org/CVERecord?id=CVE-2026-86001">official CVE record</a> and our <a href="https://github.com/darknodebros/EleSync/blob/master/docs/security/CVE-2026-86001.md">full security advisory</a>.</p>
+      <h3>Recent engineering progress</h3>
+      <p>Recent releases strengthened OAuth and project authorization, added manifest compatibility protection and backup rollback, restricted remote vault switching, and corrected bundled Claude Desktop setup. Maintainer-reported CI, dependency security audits and active-session authorization tests for 1.24.97 passed.</p>
+      <p>EleSync Connect is in development: automatic HTTP/SSE setup and local authentication and revocation diagnostics have passed. Final packaged connector tests and dashboard/PWA upgrade verification remain pending. Windows code signing remains outstanding. The existing public beta is available; the new Connect release is not yet qualified.</p>
+      <p>Report suspected vulnerabilities privately to <a href="mailto:hello@elesync.dev">hello@elesync.dev</a>. Read our <a href="https://github.com/darknodebros/EleSync/blob/master/SECURITY.md">security policy</a>.</p>
+    </section>
     <section id="commands">
       <div class="wrap">
         <div class="head">
