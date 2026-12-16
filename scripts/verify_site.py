@@ -4,8 +4,8 @@ Two checks share this file so CI, the tests and the Pages deployment agree:
 
 * ``check_source`` -- the page stays self-contained (no scripts, no external
   resources; the only files it loads are its own demo video and poster) and
-  links only to the official repository, including its latest release page so
-  visitors can get the beta.
+  links only to the official repository and approved advisory destinations.
+  A download link to the latest release is required.
 * ``verify`` -- the deployed HTML and content type match this source commit.
 """
 
@@ -19,6 +19,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 OFFICIAL_REPO = "https://github.com/darknodebros/elesync"
 DOWNLOAD_URL = f"{OFFICIAL_REPO}/releases/latest"
+
+# Match the advisory's repository spelling without relaxing other URLs.
+ADVISORY_REPO = "https://github.com/darknodebros/EleSync"
+ADVISORY_LINKS = {
+    f"{ADVISORY_REPO}/releases/latest",
+    f"{ADVISORY_REPO}/blob/master/docs/security/CVE-2026-86001.md",
+    f"{ADVISORY_REPO}/blob/master/SECURITY.md",
+    "https://www.cve.org/CVERecord?id=CVE-2026-86001",
+    "mailto:hello@elesync.dev",
+}
 
 # The only files the page may load: the demo video and its poster, served from
 # this same site (pages.yml copies them next to index.html). Nothing external.
@@ -48,16 +58,18 @@ def check_source(html: str) -> list[str]:
         errors.append(f"index.html must set og:image to {SHARE_IMAGE} for link previews")
     if re.search(r"<link\b", html, re.IGNORECASE):
         errors.append("index.html must not load stylesheets or other <link> resources")
-    links = re.findall(r'\bhref\s*=\s*"([^"]*)"', html, re.IGNORECASE)
+    attrs = re.findall(r"\bhref\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", html, re.I)
+    links = [value[1:-1] if value.startswith(("'", '"')) else value for value in attrs]
     # In-page anchors (#install) stay on this page, so they are not foreign links.
     stray = [
         link
         for link in links
-        if not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)
+        if link not in ADVISORY_LINKS
+        and not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)
         and not re.fullmatch(r"#[A-Za-z][\w-]*", link)
     ]
     if stray:
-        errors.append(f"index.html may link only to {OFFICIAL_REPO}: {stray}")
+        errors.append(f"index.html contains unapproved links: {stray}")
     if DOWNLOAD_URL not in links:
         errors.append(f"index.html must link to the latest release: {DOWNLOAD_URL}")
     if "beta" not in html.lower():
@@ -89,7 +101,7 @@ def main() -> None:
         errors = check_source(args.check_source.read_text(encoding="utf-8"))
         if errors:
             raise SystemExit("\n".join(errors))
-        print("Landing page OK: self-contained, links only to the official repository.")
+        print("Landing page OK: self-contained, only approved links.")
         return
     if not (args.body and args.headers):
         parser.error("--body and --headers are required unless --check-source is given")

@@ -305,6 +305,38 @@ class TestLandingPage(unittest.TestCase):
         cls.verify_site = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.verify_site)
 
+    def test_advisory_destinations_are_exact(self):
+        repo = "https://github.com/darknodebros/EleSync"
+        record = "https://www.cve.org/CVERecord?id=CVE-2026-86001"
+        contact = "mailto:hello@elesync.dev"
+        approved = (
+            f"{repo}/releases/latest",
+            f"{repo}/blob/master/docs/security/CVE-2026-86001.md",
+            f"{repo}/blob/master/SECURITY.md",
+            record,
+            contact,
+        )
+        for url in approved:
+            with self.subTest(url=url):
+                self.assertIn(f'href="{url}"', self.html)
+                self.assertEqual(self.verify_site.check_source(f'<a href="{url}">' + self.html), [])
+
+        for url in (
+            f"{repo}/releases/latest?redirect=evil",
+            f"{repo}/blob/main/SECURITY.md",
+            f"{repo}/blob/master/docs/security/CVE-2026-86002.md",
+            f"{repo}-fork/releases/latest",
+            record.replace("86001", "86002"),
+            record.replace("cve.org", "cve.org.example"),
+            f"{record}&extra=1",
+            f"{contact}?bcc=other@example.com",
+            "mailto:other@elesync.dev",
+        ):
+            for quote in ('"', "'", ""):
+                with self.subTest(url=url, quote=quote):
+                    html = self.html + f"<a href={quote}{url}{quote}>link</a>"
+                    self.assertTrue(self.verify_site.check_source(html))
+
     def test_page_passes_the_source_check(self):
         self.assertEqual(self.verify_site.check_source(self.html), [])
 
