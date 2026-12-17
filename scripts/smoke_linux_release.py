@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -53,10 +54,21 @@ def smoke(binary: Path) -> None:
                         if time.monotonic() >= deadline:
                             raise RuntimeError(f"{binary} dashboard did not start") from None
                         time.sleep(0.5)
-                for asset in ("dashboard.css", "dashboard.js", "dashboard-projects.js"):
-                    with urllib.request.urlopen(origin + "/static/" + asset, timeout=5) as response:
+                with urllib.request.urlopen(origin + "/service-worker.js", timeout=5) as response:
+                    worker = response.read().decode()
+                assets = set(re.findall(r"['\"](/static/[^'\"]+)['\"]", worker))
+                assert {"/static/dashboard-connect.js", "/static/dashboard-pwa.js"} <= assets
+                with urllib.request.urlopen(
+                    origin + "/static/manifest.json", timeout=5
+                ) as response:
+                    manifest = json.load(response)
+                    assert manifest["share_target"]["action"] == "/share-target"
+                    assets.update(icon["src"] for icon in manifest["icons"])
+                for asset in sorted(assets):
+                    with urllib.request.urlopen(origin + asset, timeout=5) as response:
                         assert response.status == 200
                         assert len(response.read()) > 100, f"Missing bundled {asset}"
+                print(f"PASS {binary.name} served {len(assets)} PWA assets and icons")
                 request = urllib.request.Request(
                     origin + "/api/projects",
                     data=json.dumps({"name": "Synthetic release check"}).encode(),
