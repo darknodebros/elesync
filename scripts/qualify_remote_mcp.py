@@ -164,6 +164,8 @@ def main():
                 assert len(annotations) == 23
                 assert annotations["recall"]["readOnlyHint"]
                 assert annotations["remember"]["destructiveHint"]
+                for name in ("job_run_propose", "decision_propose", "project_definition_propose"):
+                    assert annotations[name]["idempotentHint"]
                 assert not annotations["save_project_document"]["idempotentHint"]
                 print("PASS annotated MCP tool discovery")
 

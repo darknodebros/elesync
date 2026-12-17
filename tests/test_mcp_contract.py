@@ -152,7 +152,13 @@ class TestMCPContract(unittest.TestCase):
             "handoff_create",
             "save_project_document",
         }
-        repeatable = {"forget", "link_memories", "job_run_propose"}
+        repeatable = {
+            "forget",
+            "link_memories",
+            "job_run_propose",
+            "decision_propose",
+            "project_definition_propose",
+        }
         for tool in asyncio.run(self.server.list_tools()):
             with self.subTest(tool=tool.name):
                 hints = tool.annotations

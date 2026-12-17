@@ -614,7 +614,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_definition(project_id, definition_id))
 
-    @mcp.tool(annotations=append_hint)
+    @mcp.tool(annotations=retryable_hint)
     def project_definition_propose(
         project_id: str,
         kind: str,
@@ -710,7 +710,7 @@ def build_server(
 
         return _json.dumps(_active_service().resume_handoff_checkpoint(project_id, checkpoint_id))
 
-    @mcp.tool(annotations=append_hint)
+    @mcp.tool(annotations=retryable_hint)
     def decision_propose(
         project_id: str,
         key: str,
