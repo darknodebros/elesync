@@ -73,9 +73,7 @@ def main():
         token_readonly = issue(b, "chatgpt", writable=False)
         proc = subprocess.Popen(
             [
-                sys.executable,
-                "-m",
-                "elesync",
+                *([sys.argv[1]] if len(sys.argv) > 1 else [sys.executable, "-m", "elesync"]),
                 "--vault",
                 str(vault),
                 "serve",
@@ -84,8 +82,8 @@ def main():
                 "--port",
                 str(port),
             ],
+            env={**os.environ, "ELESYNC_PROJECT_ID": a, "ELESYNC_PROJECT_PROVIDER": "claude"},
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
         )
         try:
             for _ in range(100):
@@ -148,8 +146,7 @@ def main():
                 assert "amber kiwi" in aa and "violet mango" not in aa, aa
                 assert "violet mango" in bb and "amber kiwi" not in bb, bb
 
-                def brain(token, session, name, *, denied=False, **args):
-                    response = call(token, session, name, {"project_id": b, **args})
+                def rpc_result(response):
                     assert response.status_code == 200
                     data = (
                         next(
@@ -160,10 +157,22 @@ def main():
                         if response.headers["content-type"].startswith("text/event-stream")
                         else response.text
                     )
-                    result = json.loads(data)["result"]
+                    return json.loads(data)["result"]
+
+                listed = rpc_result(request(token_b, "tools/list", {}, sb))
+                annotations = {tool["name"]: tool["annotations"] for tool in listed["tools"]}
+                assert len(annotations) == 23
+                assert annotations["recall"]["readOnlyHint"]
+                assert annotations["remember"]["destructiveHint"]
+                assert not annotations["save_project_document"]["idempotentHint"]
+                print("PASS annotated MCP tool discovery")
+
+                def brain(token, session, name, *, denied=False, **args):
+                    response = call(token, session, name, {"project_id": b, **args})
+                    result = rpc_result(response)
                     assert bool(result.get("isError")) == denied, name
                     if denied:
-                        assert "Synthetic checkpoint" not in data
+                        assert "Synthetic checkpoint" not in response.text
                         return None
                     return json.loads(result["content"][0]["text"])
 
@@ -194,6 +203,14 @@ def main():
                     for finding in brain(token_readonly, sr, "context_health")["findings"]
                 )
                 print("PASS Project Brain OAuth handoff, scoped deltas and health")
+                assert call(token_a, sb, "memory_status").status_code in (403, 404)
+                with MemoryStore(vault) as store:
+                    ProjectService(store).set_access(a, "claude", True, False, False)
+                for token, session in [(token_a, sa), (bearer, sc)]:
+                    denied = call(token, session, "remember", {"content": "blocked reduction"})
+                    assert "read-only access" in denied.text, denied.text
+                    assert "amber kiwi" in call(token, session, "recall", {"query": "unique"}).text
+                print("PASS session binding and live OAuth and bearer write reduction")
                 assert oauth.revoke_token(vault, token_a)
                 assert call(token_a, sa, "memory_status").status_code == 401
                 assert request(token_a, "initialize", {}).status_code == 401

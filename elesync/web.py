@@ -1819,6 +1819,25 @@ def _api_connect_client(body: dict) -> dict:
     client = (body.get("client") or "").strip().lower()
     vault = os.path.expanduser(_state.vault_dir)
 
+    if "auth" in body:
+        if body["auth"] != "oauth" or client not in ("chatgpt", "claude"):
+            raise ValueError("unsupported connector authentication")
+        resource = _require_oauth_resource(None)
+        label = "ChatGPT" if client == "chatgpt" else "Claude"
+        return {
+            "kind": "oauth",
+            "client": client,
+            "label": label,
+            "server_url": resource,
+            "steps": [
+                f"Enable {label} access for one project in EleSync. Start with read access.",
+                f"In {label}, add the server URL as a custom MCP connector with OAuth.",
+                "Check the redirect address and select the matching project and provider "
+                "on the EleSync consent screen. Cancel if the permissions are unexpected.",
+                "Ask the assistant to list projects and verify only the approved project appears.",
+            ],
+        }
+
     if client in _LOCAL_CONNECT_CLIENTS:
         label, target = _LOCAL_CONNECT_CLIENTS[client]
         project_id = str(body.get("project_id") or "").strip()

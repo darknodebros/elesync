@@ -481,7 +481,25 @@ def build_server(
             if getattr(mcp, _runner_name, None) is not None:
                 setattr(mcp, _runner_name, _make_ssl_runner(_app_builder_name))
 
-    @mcp.tool()
+    from mcp.types import ToolAnnotations
+
+    # Describe the broadest effect across arguments and grants. In particular,
+    # remember can supersede, links can be removed and handoff IDs are optional.
+    def hints(*, read=False, destructive=False, repeatable=False):
+        return ToolAnnotations(
+            readOnlyHint=read,
+            destructiveHint=destructive,
+            idempotentHint=repeatable,
+            openWorldHint=False,
+        )
+
+    read_hint = hints(read=True, repeatable=True)
+    append_hint = hints()
+    retryable_hint = hints(repeatable=True)
+    replace_hint = hints(destructive=True)
+    remove_hint = hints(destructive=True, repeatable=True)
+
+    @mcp.tool(annotations=read_hint)
     def recall(
         query: str,
         limit: int = 8,
@@ -501,13 +519,13 @@ def build_server(
             query, limit=limit, source=source, type=type, semantic_weight=sw
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def list_projects() -> str:
         """List the user's EleSync projects and their short ids. Use this before
         `recall_project` when the user refers to a project by name."""
         return _active_service().list_projects()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def recall_project(project_id: str, query: str, limit: int = 8) -> str:
         """Search durable documents, chats, and memories in one EleSync project.
         `project_id` accepts the unique short id from `list_projects` or the full
@@ -515,7 +533,7 @@ def build_server(
         project-specific work."""
         return _active_service().recall_project(project_id, query, limit=limit)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_context(
         project_id: str,
         query: str = "",
@@ -548,7 +566,7 @@ def build_server(
             indent=2,
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_bootstrap(project_id: str) -> str:
         """Read this briefing at the start of work on a project.
 
@@ -561,7 +579,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_bootstrap(project_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def context_delta(project_id: str, cursor: str = "") -> str:
         """Synchronize the authorized project briefing incrementally.
 
@@ -574,7 +592,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_delta(project_id, cursor))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def context_health(project_id: str) -> str:
         """Check visible project instructions, review dates, conflicts, and handoffs.
 
@@ -585,7 +603,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_health(project_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_definition(project_id: str, definition_id: str) -> str:
         """Read the complete SOP or recurring job and its human approval state.
 
@@ -596,7 +614,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_definition(project_id, definition_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def project_definition_propose(
         project_id: str,
         kind: str,
@@ -628,7 +646,7 @@ def build_server(
         )
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=retryable_hint)
     def job_run_propose(
         project_id: str,
         job_id: str,
@@ -646,7 +664,7 @@ def build_server(
         document = _active_service().propose_job_run(project_id, job_id, run_id, summary, evidence)
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def handoff_create(
         project_id: str,
         title: str,
@@ -680,7 +698,7 @@ def build_server(
             )
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def handoff_resume(project_id: str, checkpoint_id: str) -> str:
         """Read a saved checkpoint and check whether its visible project context has changed.
 
@@ -692,7 +710,7 @@ def build_server(
 
         return _json.dumps(_active_service().resume_handoff_checkpoint(project_id, checkpoint_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def decision_propose(
         project_id: str,
         key: str,
@@ -714,7 +732,7 @@ def build_server(
         )
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def save_project_document(
         project_id: str,
         title: str,
@@ -737,7 +755,7 @@ def build_server(
             f"Saved {kind} document '{document['title']}' to project {document['project_id'][:8]}."
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=replace_hint)
     def remember(
         content: str,
         type: str = "note",
@@ -774,31 +792,31 @@ def build_server(
             fields=fields,
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=remove_hint)
     def forget(memory_id: str) -> str:
         """Delete a memory by id (full or 8-char prefix shown by recall)."""
         return _active_service().forget(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def memory_status() -> str:
         """Summary of what's in the vault: totals by source and type (limited to the
         memories this client's scope can see)."""
         return _active_service().status()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def list_scopes() -> str:
         """List the memory scope compartments this client can see, with how many
         memories each holds. `general` is the default, everyone-can-see bucket."""
         return _active_service().scope_summary()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def find_conflicts() -> str:
         """Surface facts in the vault that look like they're about the same thing but
         disagree (e.g. two different stated locations), each with its source and date.
         Use this to spot stale/contradictory memory and confirm with the user."""
         return _active_service().conflicts()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def history(memory_id: str) -> str:
         """Show the supersession history of a memory (id or 8-char prefix): every
         version that led to or replaced it, oldest first, with when each changed.
@@ -807,7 +825,7 @@ def build_server(
         resolving a conflict)."""
         return _active_service().history(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=remove_hint)
     def link_memories(
         source_id: str, target_id: str, relation: str = "related", remove: bool = False
     ) -> str:
@@ -819,14 +837,14 @@ def build_server(
         `remember(..., supersedes=...)` instead when a memory replaces another."""
         return _active_service().link_memories(source_id, target_id, relation, remove)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def related_memories(memory_id: str) -> str:
         """List the memories directly linked to or from a memory (id or 8-char
         prefix), with each link's relation and direction. Use it after `recall`
         to follow why something was decided or what depends on it."""
         return _active_service().related_memories(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def audit_log(last: int = 50, operation: str = "", client: str = "") -> str:
         """View the audit trail of operations on this vault.  Shows who did what
         and when — useful for reviewing which AI clients are reading or writing

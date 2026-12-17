@@ -143,6 +143,26 @@ class TestMCPContract(unittest.TestCase):
         tools = asyncio.run(self.server.list_tools())
         self.assertEqual(sorted(t.name for t in tools), sorted(CONTRACT))
 
+    def test_tool_effects(self) -> None:
+        destructive = {"forget", "remember", "link_memories"}
+        writes = destructive | {
+            "decision_propose",
+            "project_definition_propose",
+            "job_run_propose",
+            "handoff_create",
+            "save_project_document",
+        }
+        repeatable = {"forget", "link_memories", "job_run_propose"}
+        for tool in asyncio.run(self.server.list_tools()):
+            with self.subTest(tool=tool.name):
+                hints = tool.annotations
+                self.assertIs(hints.readOnlyHint, tool.name not in writes)
+                self.assertIs(hints.destructiveHint, tool.name in destructive)
+                self.assertIs(
+                    hints.idempotentHint, tool.name not in writes or tool.name in repeatable
+                )
+                self.assertIs(hints.openWorldHint, False)
+
     def test_tool_parameters_are_locked(self) -> None:
         tools = {t.name: t for t in asyncio.run(self.server.list_tools())}
         for name, params in CONTRACT.items():
