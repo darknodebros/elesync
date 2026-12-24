@@ -107,9 +107,19 @@ html[data-theme="cosmic"] .cc-knowledge-metrics strong { font-family: var(--mono
 
 /* The active-project panel keeps the elephant, without the cyan halo or the pulsing glow. */
 html[data-theme="cosmic"] .cc-command-grid .cc-active-project {
-  background: var(--surface); border-color: var(--border2); box-shadow: none;
+  background: linear-gradient(105deg, rgb(var(--bg-rgb) / .86) 0%, rgb(var(--bg-rgb) / .44) 50%, rgb(var(--bg-rgb) / .14) 100%);
+  border-color: var(--border2); box-shadow: none;
 }
-html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after { animation: none; filter: none; opacity: .9; }
+html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after {
+  animation: none; filter: none; opacity: .9;
+  background-image: url('/static/elesync-main-logo-cosmic.webp');
+}
+@media (max-width:700px) {
+  html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after { opacity: .34; }
+}
+html[data-theme="cosmic"] .pairing-logo {
+  content: url('/static/elesync-ui-elephant-v2-cosmic.webp');
+}
 html[data-theme="cosmic"] .graph-stage { background: var(--bg); border-color: var(--border); box-shadow: none; }
 html[data-theme="cosmic"] .graph-legend,
 html[data-theme="cosmic"] .graph-controls-toggle { background: rgb(var(--bg-rgb) / .9); border-color: var(--border); }

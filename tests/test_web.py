@@ -233,6 +233,7 @@ class TestStaticRoutes(WebServerTestCase):
             self.assertIn("<html", body.lower())
             self.assertIn('id="workspace-heading"', body)
             self.assertIn('id="overview-active-project"', body)
+            self.assertIn('<canvas id="home-graph"', body)
             self.assertIn('id="overview-collaborators"', body)
             self.assertIn('id="workspace-projects-heading"', body)
             self.assertIn('class="pairing-page"', body)
@@ -271,9 +272,26 @@ class TestStaticRoutes(WebServerTestCase):
         self.assertIn("async function api(", api_script)
 
     def test_pwa_assets_are_served(self):
-        for path in ("/static/manifest.json", "/service-worker.js", "/static/dashboard-pwa.js"):
+        expected = {
+            "/static/manifest.json": "application/manifest+json",
+            "/service-worker.js": "text/javascript",
+            "/static/dashboard-pwa.js": "text/javascript",
+            "/static/elesync-icon-192.png": "image/png",
+            "/static/elesync-icon-512.png": "image/png",
+            "/static/elesync-icon-192-maskable.png": "image/png",
+            "/static/elesync-icon-512-maskable.png": "image/png",
+        }
+        for path, content_type in expected.items():
             with self.subTest(path=path), urlopen(_url(self.port, path), timeout=5) as r:
                 self.assertEqual(r.status, 200)
+                self.assertIn(content_type, r.headers.get("Content-Type", ""))
+                if path == "/service-worker.js":
+                    self.assertEqual(r.headers.get("Service-Worker-Allowed"), "/")
+        with urlopen(_url(self.port, "/"), timeout=5) as r:
+            csp = r.headers.get("Content-Security-Policy", "")
+        self.assertIn("manifest-src 'self'", csp)
+        self.assertIn("worker-src 'self'", csp)
+        self.assertIn("img-src 'self' data:", csp)
 
     def test_whatsapp_review_requires_an_explicit_dismissal(self):
         """An accidental outside click must not discard a pending chat import."""
@@ -568,7 +586,7 @@ class TestStaticRoutes(WebServerTestCase):
 
         with urlopen(_url(self.port, "/"), timeout=5) as r:
             html = r.read().decode()
-        self.assertIn('src="/static/elesync-main-logo.webp"', html)
+        self.assertIn('src="/static/elesync-main-logo-cosmic.webp"', html)
         self.assertIn('<link rel="icon" href="/static/elesync-favicon-cosmic.png"', html)
         static = Path(web_mod.__file__).parent / "static"
         for name, limit in (
@@ -579,6 +597,11 @@ class TestStaticRoutes(WebServerTestCase):
             ("elesync-main-logo-cosmic.webp", 100_000),
             ("elesync-favicon-cosmic.png", 20_000),
             ("elesync-main-logo-cosmic.png", 400_000),
+            ("elesync-ui-elephant-v2-cosmic.webp", 200_000),
+            ("elesync-icon-192.png", 120_000),
+            ("elesync-icon-512.png", 400_000),
+            ("elesync-icon-192-maskable.png", 120_000),
+            ("elesync-icon-512-maskable.png", 400_000),
         ):
             self.assertLess((static / name).stat().st_size, limit, name)
 
@@ -590,13 +613,19 @@ class TestStaticRoutes(WebServerTestCase):
         static = Path(web_mod.__file__).parent / "static"
         theme = (static / "dashboard-theme.js").read_text(encoding="utf-8")
         swapped = re.findall(r"'(/static/[\w.-]+-cosmic\.(?:png|webp))'", theme)
-        self.assertEqual(len(swapped), 3, theme)
+        self.assertEqual(len(swapped), 5, theme)
         for path in swapped:
             with urlopen(_url(self.port, path), timeout=5) as r:
                 self.assertEqual(r.status, 200, path)
         cosmic_css = (static / "dashboard-theme-cosmic.css").read_text(encoding="utf-8")
         self.assertNotIn("hue-rotate", cosmic_css)
         self.assertIn("elesync-main-logo-cosmic.webp", cosmic_css)
+        self.assertIn(
+            'html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after',
+            cosmic_css,
+        )
+        self.assertIn("background-image: url('/static/elesync-main-logo-cosmic.webp')", cosmic_css)
+        self.assertNotIn("elesync-main-logo.webp", cosmic_css)
 
     def test_no_dashboard_text_is_smaller_than_11px(self):
         # 65% of the Home screen's text was 8-10px at every window width.

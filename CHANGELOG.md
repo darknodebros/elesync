@@ -26,6 +26,8 @@ EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP w
 - Share-target payloads are capped, and unused OAuth client registrations are pruned before the 128-client limit rejects a new client.
 - Companion tunnel startup no longer holds its lock during the public-URL poll, and documents the trust-on-first-use SSH host-key trade-off.
 - The Homebrew formula guards Linux Intel vs ARM, Docker installs from the lockfile, logout cookies keep `Secure` on HTTPS, and Windows USB eject reports PowerShell failures.
+- The Home hero in the default Cosmic theme shows the gold elephant again, and the live knowledge graph is restored behind the active-project card.
+- The installable app now ships explicit 192×192 and 512×512 PNG icons, including maskable copies, so Chromium and Brave can install EleSync instead of showing a letter fallback.
 
 ### Security
 

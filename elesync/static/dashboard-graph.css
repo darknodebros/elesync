@@ -43,6 +43,24 @@
 .graph-empty-actions { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; }
 .graph-empty-actions[hidden] { display:none; }
 
+/* Home hero: live graph sits behind the active-project copy and the elephant mark. */
+.cc-hero-banner { grid-area:active; position:relative; min-height:240px; overflow:hidden; border-radius:var(--radius); }
+.cc-hero-banner #home-graph { position:absolute; inset:0; display:block; width:100%; height:100%; z-index:0; }
+.cc-command-grid .cc-hero-banner .cc-active-project {
+  position:relative; z-index:1; min-height:240px; width:100%;
+  background:linear-gradient(105deg, rgb(var(--bg-rgb) / .86) 0%, rgb(var(--bg-rgb) / .42) 48%, rgb(var(--bg-rgb) / .12) 100%);
+  pointer-events:none;
+}
+.cc-command-grid .cc-hero-banner .cc-active-project .empty-state,
+.cc-command-grid .cc-hero-banner .cc-active-project .empty-workspace-copy,
+.cc-command-grid .cc-hero-banner .cc-active-project .active-project-content,
+.cc-command-grid .cc-hero-banner .cc-active-project button,
+.cc-command-grid .cc-hero-banner .cc-active-project a { pointer-events:auto; }
+.cc-command-grid .cc-hero-banner .cc-active-project::after { z-index:1; }
+@media (max-width:700px) {
+  .cc-hero-banner, .cc-command-grid .cc-hero-banner .cc-active-project { min-height:220px; }
+}
+
 /* Cloud / Atlas switch, and hiding the cloud-only controls while the Atlas is showing. */
 .graph-views { display:inline-flex; gap:0; }
 .graph-views .btn { border-radius:0; }
