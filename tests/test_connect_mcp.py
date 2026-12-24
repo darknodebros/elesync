@@ -17,7 +17,10 @@ from elesync import cli, onboarding
 class TestClientConfigPaths(unittest.TestCase):
     def test_claude_desktop_paths_follow_the_operating_system(self) -> None:
         home = Path("/Users/pat")
-        with mock.patch.object(onboarding.Path, "home", return_value=home):
+        with (
+            mock.patch.object(onboarding.Path, "home", return_value=home),
+            mock.patch.object(onboarding, "_IS_WINDOWS", False),
+        ):
             with mock.patch.object(onboarding.sys, "platform", "darwin"):
                 self.assertEqual(
                     onboarding.default_config_path_for_target("claude-desktop"),

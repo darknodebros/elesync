@@ -98,23 +98,25 @@ class TestExclusiveFileLock(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / ".oauth.lock"
             fd = os.open(path, os.O_CREAT | os.O_RDWR)
-            self.addCleanup(os.close, fd)
-            writes = {"count": 0}
-            real_write = os.write
+            try:
+                writes = {"count": 0}
+                real_write = os.write
 
-            def busy_then_initialized(target_fd: int, data: bytes) -> int:
-                writes["count"] += 1
-                if writes["count"] == 1:
-                    # Another process published the lock byte and holds the range.
-                    real_write(target_fd, b"0")
-                    raise OSError(errno.EACCES, "Permission denied")
-                return real_write(target_fd, data)
+                def busy_then_initialized(target_fd: int, data: bytes) -> int:
+                    writes["count"] += 1
+                    if writes["count"] == 1:
+                        # Another process published the lock byte and holds the range.
+                        real_write(target_fd, b"0")
+                        raise OSError(errno.EACCES, "Permission denied")
+                    return real_write(target_fd, data)
 
-            with mock.patch.object(file_lock.os, "write", side_effect=busy_then_initialized):
-                file_lock._ensure_windows_lock_byte(fd)
+                with mock.patch.object(file_lock.os, "write", side_effect=busy_then_initialized):
+                    file_lock._ensure_windows_lock_byte(fd)
 
-            self.assertGreater(path.stat().st_size, 0)
-            self.assertEqual(writes["count"], 1)
+                self.assertGreater(path.stat().st_size, 0)
+                self.assertEqual(writes["count"], 1)
+            finally:
+                os.close(fd)
 
     def test_lock_is_released_when_the_block_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
