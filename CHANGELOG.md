@@ -13,6 +13,10 @@ All notable changes to EleSync are documented here. The format follows
 - Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
 - SignPath Foundation code-signing attribution on the README, setup guide, elesync.dev download section, and generated GitHub Release notes.
 
+### Changed
+
+- Website, README, and security notes now describe EleSync as free and open-source under Apache-2.0. Old beta banners, download CTAs, and stale Connect-release disclaimers are removed.
+
 ### Fixed
 
 - Windows OAuth client registration no longer crashes when several processes initialize the shared lock file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.

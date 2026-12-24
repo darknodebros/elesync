@@ -79,8 +79,6 @@ def check_source(html: str) -> list[str]:
         errors.append(f"index.html contains unapproved links: {stray}")
     if DOWNLOAD_URL not in links:
         errors.append(f"index.html must link to the latest release: {DOWNLOAD_URL}")
-    if "beta" not in html.lower():
-        errors.append("index.html must say EleSync is in beta")
     return errors
 
 

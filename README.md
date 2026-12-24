@@ -10,8 +10,8 @@
 
 ## Your AI changes. Your memory shouldn't.
 
-> **Free public beta.** EleSync is free to download and use while it is in beta.
-> Expect rough edges, back up your vault, and please
+> **Free & open-source (Apache-2.0).** EleSync is free to download and use,
+> personally or commercially. Back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
 EleSync is a private, local-first workspace your AI tools can share. Durable context lives in a folder you control, as plain Markdown files. Approved assistants can read and update that context with explicit project and scope boundaries.
@@ -399,11 +399,11 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.25.0** (1322 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.25.0** (1322 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
 EleSync is licensed under the [Apache License 2.0](LICENSE).
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Public-beta builds previously released under the EleSync Public Beta License remain governed by the license attached to those specific releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Earlier builds released under a previous EleSync license remain governed by the license attached to those specific releases.
