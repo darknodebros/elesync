@@ -43,14 +43,17 @@ ele reindex
 ```bash
 # Create a new vault with samples
 cp -r examples/sample_vault ~/MyVault
-ele search --vault ~/MyVault "Python"
-ele web --vault ~/MyVault
+ele --vault ~/MyVault reindex
+ele --vault ~/MyVault search "Python"
+ele --vault ~/MyVault web
 ```
 
 ### Option 3: Test the web UI
 
 ```bash
-ele web --vault examples/sample_vault
+cp -R examples/sample_vault ./ele-sample-vault
+ele --vault ./ele-sample-vault reindex
+ele --vault ./ele-sample-vault web
 # Opens web UI with sample memories loaded
 # Try: search, browse, view details, export to JSON
 ```
@@ -59,8 +62,8 @@ ele web --vault examples/sample_vault
 
 **Via CLI:**
 ```bash
-ele search "decorator" --vault examples/sample_vault
-ele search "Python" --vault examples/sample_vault
+ele --vault ./ele-sample-vault search "decorator"
+ele --vault ./ele-sample-vault search "Python"
 ```
 
 **Via web UI:**
