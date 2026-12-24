@@ -84,13 +84,48 @@ def _normalise(data: object) -> dict:
     return data
 
 
+def _read_store_text(path: Path) -> str:
+    """Read the OAuth store, retrying Windows sharing violations."""
+    delay = 0.01
+    last_error: OSError | None = None
+    for _ in range(8):
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise
+        except OSError as exc:
+            last_error = exc
+            time.sleep(delay)
+            delay = min(delay * 2, 0.25)
+    assert last_error is not None
+    raise last_error
+
+
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    """Replace ``destination`` with ``source``, retrying Windows sharing violations."""
+    delay = 0.01
+    for attempt in range(8):
+        try:
+            os.replace(source, destination)
+            return
+        except OSError:
+            if attempt == 7:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.25)
+
+
 def _load_unlocked(vault_dir: str | Path) -> dict:
     path = _path(vault_dir)
     if not path.exists():
         return _empty_store()
     try:
-        return _normalise(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError):
+        return _normalise(json.loads(_read_store_text(path)))
+    except FileNotFoundError:
+        return _empty_store()
+    except json.JSONDecodeError:
+        # A concurrent replace should never expose a torn file, but a leftover
+        # corrupt store is treated as empty so registration can recreate it.
         return _empty_store()
 
 
@@ -103,12 +138,16 @@ def _save_unlocked(vault_dir: str | Path, data: dict) -> None:
     path = _path(vault_dir)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
-        temporary.write_text(json.dumps(_normalise(data), indent=2) + "\n", encoding="utf-8")
+        payload = json.dumps(_normalise(data), indent=2) + "\n"
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
         try:
             temporary.chmod(0o600)
         except OSError:
             pass
-        os.replace(temporary, path)
+        _replace_with_retry(temporary, path)
     finally:
         try:
             temporary.unlink()

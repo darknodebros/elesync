@@ -25,9 +25,18 @@ _IS_WINDOWS = os.name == "nt"
 # expects.  ``default_config_path_for_target`` returns the best-guess path;
 SUPPORTED_TARGETS: list[str] = [
     "claude-desktop",
+    "claude-code",
+    "cursor",
+    "windsurf",
     "generic",
 ]
-AUTO_CONNECT_TARGETS: tuple[str, ...] = ("claude-desktop",)
+AUTO_CONNECT_TARGETS: tuple[str, ...] = (
+    "claude-desktop",
+    "claude-code",
+    "cursor",
+    "windsurf",
+)
+_MCP_SERVERS_TARGETS = frozenset({"claude-desktop", "claude-code", "cursor", "windsurf"})
 
 
 def _default_claude_desktop_path() -> Path:
@@ -70,10 +79,31 @@ def _default_vscode_path() -> Path:
     return Path.home() / ".config/Code/User/settings.json"
 
 
+def _default_claude_code_path() -> Path:
+    """Claude Code user-scoped MCP config (`~/.claude.json` on every OS)."""
+    override = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    if override:
+        return Path(override).expanduser() / ".claude.json"
+    return Path.home() / ".claude.json"
+
+
+def _default_cursor_path() -> Path:
+    """Cursor global MCP config."""
+    return Path.home() / ".cursor" / "mcp.json"
+
+
+def _default_windsurf_path() -> Path:
+    """Windsurf / Devin Desktop MCP config."""
+    return Path.home() / ".codeium" / "windsurf" / "mcp_config.json"
+
+
 def default_config_path_for_target(target: str) -> Path:
     """Return the default config file path for *target*."""
     lookup: dict[str, Callable[[], Path]] = {
         "claude-desktop": _default_claude_desktop_path,
+        "claude-code": _default_claude_code_path,
+        "cursor": _default_cursor_path,
+        "windsurf": _default_windsurf_path,
     }
     fn = lookup.get(target)
     if fn is None:
@@ -95,6 +125,9 @@ def default_client_config_path() -> Path:
 # clients are listed first so the UI shows them in priority order.
 _LOCAL_CLIENT_LABELS: dict[str, str] = {
     "claude-desktop": "Claude Desktop",
+    "claude-code": "Claude Code",
+    "cursor": "Cursor",
+    "windsurf": "Windsurf",
 }
 
 
@@ -119,8 +152,16 @@ def detect_local_clients() -> list[dict]:
         cfg_path = default_config_path_for_target(target)
         # The parent dir existing means the app has been installed and run.
         # The config file itself may not exist yet — that's fine, wire_client_config
-        # creates it.
-        if cfg_path.parent.is_dir():
+        # creates it. Claude Code stores user MCP servers in ~/.claude.json, whose
+        # parent is the home directory, so treat ~/.claude or an existing config
+        # file as the install signal instead.
+        installed = cfg_path.parent.is_dir()
+        if target == "claude-code":
+            installed = cfg_path.is_file() or (Path.home() / ".claude").is_dir()
+            override = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+            if override:
+                installed = installed or Path(override).expanduser().is_dir()
+        if installed:
             found.append(
                 {
                     "target": target,
@@ -220,7 +261,11 @@ def build_client_config(
     """Wrap a raw *entry* (from ``server_entry``) in the JSON envelope the
     *target* client expects.  Returns a dict ready for ``json.dumps``."""
 
-    if target == "claude-desktop":
+    if target == "claude-code":
+        typed = dict(entry)
+        typed.setdefault("type", "stdio")
+        return {"mcpServers": {name: typed}}
+    if target in _MCP_SERVERS_TARGETS or target == "claude-desktop":
         return {"mcpServers": {name: entry}}
 
     # generic — use the standard mcpServers shape
@@ -245,7 +290,10 @@ def print_snippet_for_target(
     blob = build_client_config(target, entry, name=name)
 
     config_hints: dict[str, str] = {
-        "claude-desktop": "MCP client config",
+        "claude-desktop": "Claude Desktop's MCP config",
+        "claude-code": "Claude Code's ~/.claude.json",
+        "cursor": "Cursor's MCP config",
+        "windsurf": "Windsurf's MCP config",
         "generic": "your MCP client config",
     }
     hint = config_hints.get(target, "your MCP client config")
@@ -263,6 +311,7 @@ def wire_client_config(
     project_id: str | None = None,
     target: str = "claude-desktop",
     audit: bool = True,
+    dry_run: bool = False,
 ) -> dict:
     """Idempotently add our MCP server to an MCP client config file.
 
@@ -277,9 +326,13 @@ def wire_client_config(
     `target` selects the JSON envelope format for the client (see
     ``SUPPORTED_TARGETS``). The default (``claude-desktop``) preserves backward
     compatibility.
+
+    `dry_run` computes the merged config without creating directories, backups,
+    or writing the file.
     """
     config_path = Path(config_path)
-    config_path.parent.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: dict = {}
     backed_up = False
@@ -290,12 +343,13 @@ def wire_client_config(
                 existing = {}
         except (json.JSONDecodeError, OSError):
             existing = {}  # corrupt: we'll back it up and start clean
-        # Use a timestamped backup so repeated onboarding runs don't overwrite
-        # the original backup and the user can always recover the first version.
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        backup = config_path.with_suffix(f".{ts}.bak")
-        backup.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
-        backed_up = True
+        if not dry_run:
+            # Use a timestamped backup so repeated onboarding runs don't overwrite
+            # the original backup and the user can always recover the first version.
+            ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            backup = config_path.with_name(f"{config_path.name}.{ts}.bak")
+            backup.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
+            backed_up = True
 
     entry = server_entry(
         vault_dir,
@@ -307,10 +361,13 @@ def wire_client_config(
     )
     if project_id and target == "claude-desktop":
         entry["env"]["ELESYNC_PROJECT_PROVIDER"] = "claude"
+    if target == "claude-code":
+        entry = dict(entry)
+        entry.setdefault("type", "stdio")
     already = False
 
-    if target in ("claude-desktop", "cursor", "windsurf"):
-        # All three use { "mcpServers": { "<name>": entry } }
+    if target in _MCP_SERVERS_TARGETS:
+        # These clients use { "mcpServers": { "<name>": entry } }
         servers = existing.get("mcpServers")
         if not isinstance(servers, dict):
             servers = {}
@@ -390,12 +447,15 @@ def wire_client_config(
         servers[name] = entry
         existing["mcpServers"] = servers
 
-    config_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    if not dry_run:
+        config_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
     return {
         "config_path": str(config_path),
         "backed_up": backed_up,
         "updated_existing": already,
         "server_key": name,
+        "dry_run": dry_run,
+        "config": existing,
     }
 
 
