@@ -8,8 +8,8 @@ your AI tools to share. Everything lives in a folder on your computer (or a USB
 drive). No EleSync account. No hosted cloud database. No subscription.
 
 **This guide works even if you've never used a terminal before.**
-Windows and Linux can start from a downloaded app. macOS and other systems use
-Python. Most people finish the first project in under 10 minutes.
+Windows, Linux, and Apple Silicon Macs can start from a downloaded app. Other
+systems use Python. Most people finish the first project in under 10 minutes.
 
 The product site is [https://elesync.dev/](https://elesync.dev/). Source and
 releases live at [github.com/darknodebros/elesync](https://github.com/darknodebros/elesync).
@@ -69,6 +69,8 @@ Pick the path for your system. Full download notes are also in the
 The installer is not code-signed yet, so Windows SmartScreen may say
 "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
+Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
 Portable zips (`EleSync-windows.zip` and `ele-windows.zip`) are on the same
 release if you prefer not to run an installer.
 
@@ -94,7 +96,23 @@ chmod +x ele-linux
 
 Verify downloads against the release `SHA256SUMS` file before running them.
 
-**macOS, other systems, and Python users**
+**macOS (Apple Silicon): standalone binary**
+
+Download `ele-macos` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest).
+No Python installation is required. Intel Macs should use pipx below.
+
+```bash
+chmod +x ele-macos
+./ele-macos --version
+./ele-macos web
+```
+
+For the GUI app, download `EleSync-macos.zip`, unzip it, and open `EleSync.app`.
+If Gatekeeper blocks an unsigned build, verify `SHA256SUMS` with
+`shasum -a 256 --check`, then run `xattr -d com.apple.quarantine` on the files.
+
+**Other systems and Python users**
 
 Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/)
 with [pipx](https://pipx.pypa.io/):
@@ -121,6 +139,27 @@ pipx install .
 
 > **See "ele is not recognized"?**
 > Use `python -m elesync.cli` in place of `ele`. On macOS, `python3 -m elesync.cli`.
+
+**Docker Compose (about 30 seconds)**
+
+Self-host the dashboard with a persistent vault volume:
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
+```
+
+The container creates the `admin` dashboard user from `ELESYNC_WEB_PASSWORD`.
+Open `http://127.0.0.1:7477` and sign in. Compose binds port 7477 to host
+loopback only (`127.0.0.1:7477:7477`). The process inside the container listens
+on `0.0.0.0` so Docker can forward traffic; EleSync therefore requires the
+dashboard login. Do not publish the port on all interfaces unless TLS and a
+proxy sit in front.
+
+The vault lives in the `elesync-vault` volume. To keep it in a host folder
+instead, replace the volume line in `docker-compose.yml` with
+`./EleSyncVault:/vault`. Optional: set `ELESYNC_WEB_USER` or `ELESYNC_PORT`.
 
 ---
 

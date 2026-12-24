@@ -133,6 +133,9 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$ver]' section — refusing to cut a release with empty notes"
             exit 1
           fi
+          # SignPath Foundation requires this attribution on every download page,
+          # including the GitHub Releases page that serves the Windows installer.
+          printf '\nFree code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).\n' >> NOTES.md
           echo "--- notes ---"; cat NOTES.md
 
       - name: Create the release as a DRAFT (assets must land before publish)
@@ -169,6 +172,11 @@ jobs:
             target: linux
             cli_asset: ele-linux
             gui_asset: EleSync-linux
+            installer_asset: ""
+          - os: macos-latest
+            target: macos
+            cli_asset: ele-macos
+            gui_asset: EleSync-macos.zip
             installer_asset: ""
     runs-on: ${{ matrix.os }}
     steps:
@@ -308,8 +316,12 @@ jobs:
 
             if [ "${{ matrix.target }}" = "macos" ]; then
               gui_built="dist/EleSync-macos/EleSync.app"
+              gui_bin="$gui_built/Contents/MacOS/EleSync"
               test -d "$gui_built" || { echo "::error::build.py produced no .app bundle at $gui_built"; exit 1; }
-              # Staple was done in the notarization step; just zip the .app for distribution.
+              test -x "$gui_bin" || { echo "::error::macOS app bundle is missing $gui_bin"; exit 1; }
+              "$gui_bin" --version
+              python scripts/smoke_linux_release.py "$cli_built" "$gui_bin"
+              # Staple was done in the notarization step; zip the .app for distribution.
               ( cd dist/EleSync-macos && zip -r "$GITHUB_WORKSPACE/upload/${{ matrix.gui_asset }}" EleSync.app )
             fi
           fi
@@ -347,7 +359,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip list --format=json > "upload/python-dependencies-${{ matrix.target }}.json"
-          ( cd upload && sha256sum * > "SHA256SUMS-${{ matrix.target }}" )
+          python scripts/write_sha256sums.py --dir upload --output "SHA256SUMS-${{ matrix.target }}"
 
       - name: Attach executables to the draft release
         shell: bash
@@ -395,8 +407,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" dist/*.whl dist/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
-          (cd dist && sha256sum *.whl *.tar.gz) > SHA256SUMS-python
-          gh release upload "$TAG" SHA256SUMS-python --repo "$GITHUB_REPOSITORY" --clobber
+          python scripts/write_sha256sums.py --dir dist --output SHA256SUMS-python --glob '*.whl' --glob '*.tar.gz'
+          gh release upload "$TAG" dist/SHA256SUMS-python --repo "$GITHUB_REPOSITORY" --clobber
 
   # ---- 3. verify every required release asset, then PUBLISH ----------------
   publish:
@@ -412,7 +424,7 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[].name' | tee names.txt
           missing=0
-          for a in ele-windows.zip EleSync-windows.zip EleSync-Setup.exe ele-linux EleSync-linux python-dependencies-windows.json python-dependencies-linux.json SHA256SUMS-windows SHA256SUMS-linux SHA256SUMS-python; do
+          for a in ele-windows.zip EleSync-windows.zip EleSync-Setup.exe ele-linux EleSync-linux ele-macos EleSync-macos.zip python-dependencies-windows.json python-dependencies-linux.json python-dependencies-macos.json SHA256SUMS-windows SHA256SUMS-linux SHA256SUMS-macos SHA256SUMS-python; do
             if grep -qx "$a" names.txt; then
               echo "  OK   $a"
             else
