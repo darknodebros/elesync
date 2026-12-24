@@ -6,67 +6,78 @@
 graph TB
     subgraph "Clients"
         CLI["CLI (ele command)"]
-        Claude["Claude Desktop"]
-        ChatGPT["ChatGPT (MCP)"]
-        WebUI["Web UI (ele web)"]
-        Other["Other MCP Clients"]
+        LocalMCP["Local MCP<br/>Claude Desktop, Claude Code,<br/>Cursor, Windsurf"]
+        RemoteMCP["Remote MCP over HTTPS<br/>ChatGPT, Grok, Gemini,<br/>Perplexity, Copilot, DeepSeek"]
+        WebUI["Web UI / PWA (ele web)"]
+        Rest["REST API clients"]
     end
 
     subgraph "Entry Points"
         MCP["MCP Server<br/>(mcp_server.py)"]
         CLI_ENTRY["CLI Entry<br/>(cli.py)"]
         WEB["Web Server<br/>(web.py)"]
+        API["REST API<br/>(rest_api.py)"]
     end
 
     subgraph "Service Layer"
         Service["MemoryService<br/>(service.py)"]
+        Projects["ProjectService<br/>(project_service.py)"]
     end
 
     subgraph "Storage Layer"
-        Store["MemoryStore<br/>(store.py)"]
+        Store["MemoryStore<br/>(store.py, store_projects.py)"]
         Models["MemoryItem<br/>(models.py)"]
     end
 
     subgraph "On-Disk Storage"
         Markdown["notes/*.md<br/>(Markdown files)"]
+        ProjectManifest["projects.json<br/>(projects, grants, handoffs)"]
         SQLite["index.db<br/>(SQLite FTS5)"]
-        Vectors["vectors/*.npy<br/>(Optional embeddings)"]
+        Vectors["vectors<br/>(Optional embeddings)"]
         Meta["meta.json<br/>(Vault metadata)"]
     end
 
-    subgraph "Optional Features"
+    subgraph "Access and Optional Features"
         Crypto["Encryption<br/>(crypto.py)"]
         Embeddings["Semantic Search<br/>(embeddings.py)"]
         Scopes["Scoped Sharing<br/>(scopes.py)"]
+        Access["Project grants / OAuth<br/>(access.py, oauth.py)"]
         Audit["Audit Logging<br/>(audit.py)"]
         Conflicts["Conflict Detection<br/>(conflicts.py)"]
         Archive["Backup/Archive<br/>(archive.py, backups.py)"]
     end
 
     CLI --> CLI_ENTRY
-    Claude --> MCP
-    ChatGPT --> MCP
-    Other --> MCP
+    LocalMCP --> MCP
+    RemoteMCP --> MCP
     WebUI --> WEB
+    Rest --> API
 
     MCP --> Service
     CLI_ENTRY --> Service
     WEB --> Service
+    WEB --> Projects
+    API --> Service
+    API --> Projects
 
     Service --> Store
+    Projects --> Store
     Store --> Models
 
     Store --> Markdown
+    Store --> ProjectManifest
     Store --> SQLite
     Store --> Vectors
     Store --> Meta
 
-    Service -.optional.-> Crypto
-    Service -.optional.-> Embeddings
-    Service -.optional.-> Scopes
-    Service -.optional.-> Audit
-    Service -.optional.-> Conflicts
-    Service -.optional.-> Archive
+    Service -.-> Crypto
+    Service -.-> Embeddings
+    Service -.-> Scopes
+    Service -.-> Audit
+    Service -.-> Conflicts
+    Service -.-> Archive
+    MCP -.-> Access
+    WEB -.-> Access
 
     Crypto --> Markdown
     Embeddings --> Vectors
@@ -80,23 +91,27 @@ graph TB
 #### CLI (`cli.py`)
 - Main command-line interface with `ele` command
 - Main commands (partial list; `ele --help` has all): `add`, `search`, `forget`, `supersede`, `history`, `link`, `related`, `scope`, `sync`, `import`, `export`, `web`, `serve`, `onboard`, `doctor`
+- `--vault` is a global flag and must appear before the subcommand
 - Handles vault resolution, encryption unlocking, and user interaction
 - Delegates to Service layer for core operations
 
 #### MCP Server (`mcp_server.py`)
 - Exposes vault over Model Context Protocol
-- Supports stdio (local) and Streamable HTTP (remote) transports
-- Wraps Service layer methods as MCP tools
-- Handles scoped sharing and audit logging via environment variables
-- ~600 LOC thin protocol wrapper
+- Supports stdio (local) and Streamable HTTP / SSE (remote) transports
+- Wraps Service layer methods as MCP tools, including project bootstrap, handoffs, and decision proposals
+- Local clients: Claude Desktop, Claude Code, Cursor, Windsurf, and other stdio MCP clients
+- Remote clients: ChatGPT, Grok, Gemini, Perplexity, Copilot, DeepSeek, and other HTTPS MCP connectors
+- HTTP and SSE require project-scoped OAuth or a bearer token bound to an active project and provider
+- About 900+ lines: still a protocol wrapper, no longer a ~600 LOC stub
 
 #### Web Server (`web.py`)
 - Local web UI at `http://127.0.0.1:7477`
-- Pure Python stdlib HTTP server (no extra dependencies)
-- Supports optional password authentication via `web_auth.py`
-- Drag-and-drop import, memory management, search
+- Python stdlib `ThreadingHTTPServer`, plus runtime dependencies used by the rest of the product (`qrcode` for pairing codes, `bcrypt` / `cryptography` for auth and encryption)
+- Optional password authentication via `web_auth.py`
+- Dashboard covers memories, projects, import, Connect AI, Project Brain approvals, and the phone PWA
+- Serves the REST API under `/api/v1`
 
-### 2. Service Layer (`service.py`)
+### 2. Service Layer (`service.py`, `project_service.py`)
 
 Core business logic methods:
 - **recall**: Search memories with filters (query, source, type, scopes)
@@ -105,9 +120,11 @@ Core business logic methods:
 - **scope**: Change memory scope tags
 - **status**: Vault statistics and conflict reports
 - **conflicts**: Find and manage contradictory facts
+- **projects**: Create projects, grant or revoke assistant access, store handoffs, and hold AI-proposed decisions for human approval
 
 Features:
 - Scoped sharing enforcement (per-client visibility)
+- Per-project assistant grants with instant revoke
 - Auto-supersession of conflicting facts
 - Read-only mode for restricted clients
 - Audit logging integration
@@ -122,7 +139,11 @@ Features:
    - Git-friendly, Obsidian-compatible
    - Optional encryption: `.md.enc` files
 
-2. **SQLite index** (`index.db`)
+2. **Project manifest** (`projects.json`)
+   - Projects, membership, assistant grants, handoffs, and review state
+   - Encrypted vaults store `projects.json.enc`
+
+3. **SQLite index** (`index.db`)
    - FTS5 full-text search
    - Fast queries for MCP server
    - Derived cache (rebuildable from markdown)
@@ -154,7 +175,13 @@ class MemoryItem:
     superseded_at: str     # When superseded
 ```
 
-### 5. Optional Features
+### 5. Access control and optional features
+
+#### Project grants and OAuth (`access.py`, `oauth.py`)
+- Per-project read / write / conversation permissions for each assistant
+- Instant revoke from the dashboard
+- Remote HTTP MCP uses project-scoped OAuth or a bound bearer token
+- Local stdio clients are wired through onboarding config
 
 #### Encryption (`crypto.py`)
 - **Threat model**: Protection at rest (stolen disk, leaked backup)
@@ -162,6 +189,7 @@ class MemoryItem:
 - **Key derivation**: argon2id with salt + params in `vault.json`
 - **Behavior**: Encrypts markdown to `.md.enc`, removes plaintext index
 - **Locked mode**: In-memory index with live decryption
+- **Dependency**: `pynacl` (required)
 
 #### Semantic Search (`embeddings.py`)
 - **Model**: BAAI/bge-small-en-v1.5 (ONNX, ~30MB)
@@ -182,7 +210,7 @@ class MemoryItem:
 - **Method**: Jaccard word overlap similarity (threshold-based)
 - **Scope**: Flags `fact` types with high overlap but different values
 - **Limitations**: Heuristic, not semantic understanding
-- **Integration**: Auto-supersession for isolated pairs
+- **Integration**: Auto-supersession for isolated pairs; dashboard review when assistants disagree
 
 #### Audit Logging (`audit.py`)
 - **Format**: JSON-lines (`audit.jsonl`)
@@ -201,7 +229,7 @@ class MemoryItem:
 ### 6. Supporting Modules
 
 #### Normalization (`normalize.py`)
-- Import adapters for ChatGPT, Claude, Gemini, Copilot
+- Import adapters for ChatGPT, Claude, Gemini, Grok, Copilot, Perplexity, DeepSeek, WhatsApp, and related exports
 - Maps diverse export formats to MemoryItem schema
 - Deduplication by content hash
 
@@ -216,14 +244,14 @@ class MemoryItem:
 
 #### Onboarding (`onboarding.py`)
 - Interactive setup wizard
-- MCP client configuration (Claude Desktop, etc.)
+- MCP client configuration (Claude Desktop, and generic stdio config)
 - Vault initialization
 
 ## Data Flow Examples
 
 ### Adding a Memory (CLI)
 ```
-ele remember "Prefers concise code reviews"
+ele add "Prefers concise code reviews"
   ↓
 cli.py: _resolve_vault() → get vault path
   ↓
@@ -242,17 +270,30 @@ audit.py (if enabled) → log operation
 
 ### Recall via MCP
 ```
-Claude Desktop: "What do you remember about me?"
+Claude Desktop: "What do you remember about this project?"
   ↓
-MCP: recall tool call
+MCP: recall / recall_project tool call
   ↓
-mcp_server.py: recall() → parse request
+mcp_server.py: apply project grant and scope filter
   ↓
 service.py: recall() → apply scope filter
   ↓
 store.py: search() → FTS5 query + optional vector similarity
   ↓
 Return filtered MemoryItems as formatted text
+```
+
+### Cross-assistant handoff
+```
+Claude saves a project fact over local MCP
+  ↓
+EleSync writes notes/<id>.md and updates the project
+  ↓
+ChatGPT or Grok, if granted that project, recalls the same fact
+  ↓
+If two assistants write conflicting facts, conflicts.py surfaces both
+  ↓
+A dashboard admin keeps one version; revoke cuts the other assistant off immediately
 ```
 
 ### Conflict Resolution
@@ -282,6 +323,8 @@ store.py: update() → write new metadata
 - `ELESYNC_WRITE_SCOPE`: Default write scope
 - `ELESYNC_AUDIT`: Enable audit logging
 - `ELESYNC_AUTO_SUPERSEDE`: Enable auto-conflict resolution
+- `ELESYNC_PROJECT_ID` / `ELESYNC_PROJECT_PROVIDER`: Bind a remote MCP server to one project grant
+- `ELESYNC_MCP_RESOURCE`: Public HTTPS `/mcp` URL required for remote OAuth
 
 ### Vault Structure
 ```
@@ -289,14 +332,30 @@ store.py: update() → write new metadata
 ├── notes/              # Markdown files (source of truth)
 │   ├── <id1>.md
 │   └── <id2>.md.enc   # Encrypted notes
+├── projects.json      # Project manifest, grants, handoffs
 ├── index.db           # SQLite FTS5 index
-├── vectors/           # Optional semantic embeddings
-│   └── <id>.npy
 ├── meta.json          # Vault metadata
 ├── vault.json         # Encryption metadata
 ├── audit.jsonl        # Audit log (optional)
-└── .obsidian/         # Obsidian config
+└── .obsidian/         # Optional Obsidian config
 ```
+
+## Size and dependencies
+
+The installable package is a multi-module Python application, not a stdlib-only
+script. Current tree size is on the order of 24,000 lines of Python under
+`elesync/`, including the dashboard server, project services, MCP tools, import
+adapters, encryption, and OAuth.
+
+Required runtime dependencies (`pyproject.toml`):
+
+- `mcp[cli]` — Model Context Protocol server
+- `pynacl` — vault encryption
+- `bcrypt` — dashboard password hashing
+- `cryptography` — TLS and related crypto
+- `qrcode` — local phone-pairing codes
+
+Optional: `fastembed` and `pillow` for semantic search.
 
 ## Testing
 
@@ -313,11 +372,12 @@ Comprehensive test suite in `tests/`:
 
 ## Design Principles
 
-1. **Local-first**: No server, no daemon, no cloud
+1. **Local-first**: No EleSync cloud database; the vault stays on disk
 2. **Files as source of truth**: Human-readable markdown
-3. **Optional dependencies**: Core works with stdlib only
+3. **Small required dependency set**: MCP, encryption, auth, and pairing; semantic search stays optional
 4. **Recoverability**: Index rebuildable from markdown
-5. **Privacy**: Encryption at rest, scoped sharing
-6. **Portability**: USB vaults, git-friendly
+5. **Privacy**: Encryption at rest, scoped sharing, per-project grants
+6. **Portability**: USB vaults, git-friendly notes
 7. **MCP-native**: Standard protocol for AI clients
-8. **Testability**: Pure functions, clear layers
+8. **Human approval**: AI-proposed decisions and procedures wait for a dashboard admin
+9. **Testability**: Layered modules and a large regression suite

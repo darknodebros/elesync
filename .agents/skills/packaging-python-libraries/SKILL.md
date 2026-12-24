@@ -5,7 +5,7 @@ description: Validate EleSync Python wheels and source distributions, package me
 
 # EleSync Python packaging
 
-Adapted from [Will McGinnis's Python Packaging skill](https://github.com/wdm0006/python-skills/blob/7a2e9ef588d1830d28206721184a0b75bd2d7865/skills/python/packaging/SKILL.md), pinned to upstream commit `7a2e9ef588d1830d28206721184a0b75bd2d7865`. The upstream MIT notice is reproduced below. This adaptation is limited to packaging validation; it does not change EleSync's proprietary public beta license.
+Adapted from [Will McGinnis's Python Packaging skill](https://github.com/wdm0006/python-skills/blob/7a2e9ef588d1830d28206721184a0b75bd2d7865/skills/python/packaging/SKILL.md), pinned to upstream commit `7a2e9ef588d1830d28206721184a0b75bd2d7865`. The upstream MIT notice is reproduced below. This adaptation is limited to packaging validation; it does not change EleSync's Apache-2.0 license.
 
 ## Project authority and guardrails
 

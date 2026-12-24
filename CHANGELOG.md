@@ -6,6 +6,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- License: EleSync is now released under the Apache License 2.0. Historical versions previously released under the MIT License, and public-beta builds previously released under the EleSync Public Beta License, remain governed by the licenses attached to those specific releases.
+
 ## [1.24.97] - 2026-12-15
 
 ### Security
