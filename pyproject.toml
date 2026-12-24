@@ -33,7 +33,7 @@ dependencies = [
     "pynacl>=1.5",
     "bcrypt>=4.0",
     "cryptography>=42.0",
-    "qrcode>=8.0",
+    "segno>=1.6.0",
     # fastembed (semantic search) is NOT a hard dependency because it pulls in
     # onnxruntime, which doesn't have wheels for every platform (e.g. older
     # macOS, some ARM Linux). Install the semantic extra explicitly; running

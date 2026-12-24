@@ -31,6 +31,7 @@ EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP w
 
 ### Security
 
+- Pairing QR generation switched to zero-dependency `segno`, removing Pillow from the core install and standalone binaries.
 - Release workflow permissions default to `contents: read`, with `contents: write` limited to the jobs that create, upload, or publish a GitHub Release.
 - Ruff now targets Python 3.11 to match `requires-python`.
 

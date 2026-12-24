@@ -106,7 +106,7 @@ graph TB
 
 #### Web Server (`web.py`)
 - Local web UI at `http://127.0.0.1:7477`
-- Python stdlib `ThreadingHTTPServer`, plus runtime dependencies used by the rest of the product (`qrcode` for pairing codes, `bcrypt` / `cryptography` for auth and encryption)
+- Python stdlib `ThreadingHTTPServer`, plus runtime dependencies used by the rest of the product (`segno` for pairing codes, `bcrypt` / `cryptography` for auth and encryption)
 - Optional password authentication via `web_auth.py`
 - Dashboard covers memories, projects, import, Connect AI, Project Brain approvals, and the phone PWA
 - Serves the REST API under `/api/v1`
@@ -353,7 +353,7 @@ Required runtime dependencies (`pyproject.toml`):
 - `pynacl` — vault encryption
 - `bcrypt` — dashboard password hashing
 - `cryptography` — TLS and related crypto
-- `qrcode` — local phone-pairing codes
+- `segno` — local phone-pairing codes
 
 Optional: `fastembed` and `pillow` for semantic search.
 
