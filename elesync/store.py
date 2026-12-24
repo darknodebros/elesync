@@ -20,6 +20,7 @@ import sqlite3
 import tempfile
 import threading
 from contextlib import contextmanager
+from datetime import UTC
 from pathlib import Path
 
 from . import crypto, embeddings
@@ -1263,9 +1264,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 if progress is not None:
                     progress(n, total)
             if project_id is not None:
-                from datetime import datetime, timezone
+                from datetime import datetime
 
-                now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+                now = datetime.now(UTC).replace(microsecond=0).isoformat()
                 self.db.executemany(
                     "INSERT OR IGNORE INTO project_memories (project_id, memory_id, added_at) VALUES (?, ?, ?)",
                     [(project_id, memory_id, now) for memory_id in stored_ids],
@@ -1945,9 +1946,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
     ) -> None:
         """Persist a resolution record for all pairs in a cluster so they
         won't resurface in future conflict scans."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        ts = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             for a, b in pair_ids:
                 # Canonical order so (a,b) and (b,a) map to the same PK.

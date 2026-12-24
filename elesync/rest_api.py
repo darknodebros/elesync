@@ -30,8 +30,10 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+
+from .file_lock import exclusive_file_lock
 
 API_PREFIX = "/api/v1"
 KEY_PREFIX = "esk_"
@@ -88,7 +90,7 @@ def bearer_token(header: str | None) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _hash(secret: str) -> str:
@@ -108,6 +110,7 @@ class ApiKeyStore:
         self.path = Path(vault_dir).expanduser() / KEYS_FILE
         with self._locks_guard:
             self._lock = self._locks.setdefault(str(self.path), threading.Lock())
+        self._lock_path = self.path.with_name(self.path.name + ".lock")
 
     def _load(self) -> list[dict]:
         try:
@@ -127,6 +130,10 @@ class ApiKeyStore:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump({"version": 1, "keys": keys}, handle, indent=2)
             os.replace(tmp, self.path)
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
@@ -145,7 +152,7 @@ class ApiKeyStore:
         }
 
     def list(self) -> list[dict]:
-        with self._lock:
+        with self._lock, exclusive_file_lock(self._lock_path):
             return [self.public(k) for k in self._load()]
 
     def create(self, name: str, access: str, project_id: str | None = None) -> tuple[dict, str]:
@@ -170,7 +177,7 @@ class ApiKeyStore:
             "created_at": _now(),
             "last_used_at": None,
         }
-        with self._lock:
+        with self._lock, exclusive_file_lock(self._lock_path):
             keys = self._load()
             if len(keys) >= MAX_KEYS:
                 raise ValueError(f"at most {MAX_KEYS} API keys per vault; revoke one first")
@@ -179,7 +186,7 @@ class ApiKeyStore:
         return self.public(key), secret
 
     def revoke(self, key_id: str) -> bool:
-        with self._lock:
+        with self._lock, exclusive_file_lock(self._lock_path):
             keys = self._load()
             kept = [k for k in keys if k.get("id") != key_id]
             if len(kept) == len(keys):
@@ -192,7 +199,7 @@ class ApiKeyStore:
         if not secret or not _KEY_RE.match(secret):
             return None
         digest = _hash(secret)
-        with self._lock:
+        with self._lock, exclusive_file_lock(self._lock_path):
             try:
                 keys = self._load()
             except OSError:
@@ -208,7 +215,7 @@ class ApiKeyStore:
             stale = True
             if last:
                 try:
-                    age = datetime.now(timezone.utc) - datetime.fromisoformat(last)
+                    age = datetime.now(UTC) - datetime.fromisoformat(last)
                     stale = age.total_seconds() >= LAST_USED_WRITE_INTERVAL_SECONDS
                 except ValueError:
                     stale = True

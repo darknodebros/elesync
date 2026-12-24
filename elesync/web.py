@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import errno
 import gzip
 import hashlib
 import ipaddress
@@ -33,11 +34,13 @@ import math
 import os
 import re
 import secrets
+import signal
 import socket
 import sys
 import threading
 import time
 import webbrowser
+from datetime import UTC
 from email.parser import BytesParser
 from email.policy import default as email_default
 from functools import wraps
@@ -192,9 +195,32 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
 
 SHARE_TARGET_TTL_SECONDS = 5 * 60
+SHARE_TARGET_CACHE_LIMIT = 10
 WHATSAPP_PREVIEW_TTL_SECONDS = 10 * 60
 WHATSAPP_PREVIEW_PAGE_SIZE = 200
 WHATSAPP_PREVIEW_CACHE_LIMIT = 3
+DASHBOARD_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "worker-src 'self'; "
+    "manifest-src 'self'; "
+    "media-src 'self' blob:; "
+    "frame-ancestors 'none'; "
+    "base-uri 'none'; "
+    "object-src 'none'; "
+    "form-action 'self'"
+)
+_ADDR_IN_USE = {
+    errno.EADDRINUSE,
+    getattr(errno, "WSAEADDRINUSE", 10048),
+    98,
+    48,
+    10048,
+}
 
 
 def _parse_share_target(content_type: str, body: bytes) -> dict:
@@ -234,11 +260,16 @@ def _save_share_target(payload: dict) -> str:
     token = secrets.token_urlsafe(24)
     now = time.monotonic()
     with _state.lock:
-        _state.share_targets = {
-            key: value
+        active = [
+            (key, value)
             for key, value in _state.share_targets.items()
             if now - value[0] < SHARE_TARGET_TTL_SECONDS
-        }
+        ]
+        active.sort(key=lambda item: item[1][0])
+        overflow = len(active) - (SHARE_TARGET_CACHE_LIMIT - 1)
+        if overflow > 0:
+            active = active[overflow:]
+        _state.share_targets = dict(active)
         _state.share_targets[token] = (now, payload)
     return token
 
@@ -328,12 +359,16 @@ def _host_allowed(host_header: str | None) -> bool:
 class _SignInThrottle:
     """Slows password guessing once the phone link puts the dashboard online.
 
-    After five failures for a username, sign-in is refused for 30 seconds,
-    doubling with each further failure up to 15 minutes; a success clears it.
-    Keyed by username, because behind the phone link every request arrives from
-    the tunnel's loopback address."""
+    After five failures for a (client IP, username) pair, sign-in is refused
+    for 30 seconds, doubling with each further failure up to 15 minutes; a
+    success clears that pair. A separate per-IP counter stops one address from
+    flooding random usernames to evict the table or lock the owner out from
+    every other address. Behind the phone link every request still arrives
+    from the tunnel's loopback address, so the pair key remains effective
+    there. Active lockouts are never evicted to make room for new records."""
 
     FREE_ATTEMPTS = 5
+    IP_FREE_ATTEMPTS = 20
     BASE_DELAY = 30.0
     MAX_DELAY = 15 * 60.0
     MAX_TRACKED = 1000
@@ -342,24 +377,65 @@ class _SignInThrottle:
         self._failures: dict[str, tuple[int, float]] = {}
         self._lock = threading.Lock()
 
-    def wait_seconds(self, username: str) -> float:
-        with self._lock:
-            count, last = self._failures.get(username.lower(), (0, 0.0))
-        if count < self.FREE_ATTEMPTS:
+    @staticmethod
+    def _user_key(username: str, client_ip: str) -> str:
+        return f"user:{client_ip}:{username.lower()}"
+
+    @staticmethod
+    def _ip_key(client_ip: str) -> str:
+        return f"ip:{client_ip}"
+
+    def _free_attempts(self, key: str) -> int:
+        return self.IP_FREE_ATTEMPTS if key.startswith("ip:") else self.FREE_ATTEMPTS
+
+    def _delay_for(self, key: str) -> float:
+        count, last = self._failures.get(key, (0, 0.0))
+        free = self._free_attempts(key)
+        if count < free:
             return 0.0
-        delay = min(self.MAX_DELAY, self.BASE_DELAY * 2 ** (count - self.FREE_ATTEMPTS))
+        delay = min(self.MAX_DELAY, self.BASE_DELAY * 2 ** (count - free))
         return max(0.0, last + delay - time.monotonic())
 
-    def failed(self, username: str) -> None:
-        with self._lock:
-            count, _ = self._failures.pop(username.lower(), (0, 0.0))
-            self._failures[username.lower()] = (count + 1, time.monotonic())
-            while len(self._failures) > self.MAX_TRACKED:
-                self._failures.pop(next(iter(self._failures)))
+    def _locked(self, key: str, now: float) -> bool:
+        count, last = self._failures.get(key, (0, 0.0))
+        free = self._free_attempts(key)
+        if count < free:
+            return False
+        delay = min(self.MAX_DELAY, self.BASE_DELAY * 2 ** (count - free))
+        return last + delay > now
 
-    def succeeded(self, username: str) -> None:
+    def _evict_if_needed(self) -> None:
+        if len(self._failures) <= self.MAX_TRACKED:
+            return
+        now = time.monotonic()
+        idle = [key for key in self._failures if not self._locked(key, now)]
+        idle.sort(key=lambda key: self._failures[key][1])
+        for key in idle:
+            if len(self._failures) <= self.MAX_TRACKED:
+                return
+            self._failures.pop(key, None)
+
+    def wait_seconds(self, username: str, client_ip: str = "") -> float:
         with self._lock:
-            self._failures.pop(username.lower(), None)
+            waits = [self._delay_for(self._user_key(username, client_ip))]
+            if client_ip:
+                waits.append(self._delay_for(self._ip_key(client_ip)))
+            return max(waits)
+
+    def failed(self, username: str, client_ip: str = "") -> None:
+        with self._lock:
+            now = time.monotonic()
+            keys = [self._user_key(username, client_ip)]
+            if client_ip:
+                keys.append(self._ip_key(client_ip))
+            for key in keys:
+                count, _ = self._failures.pop(key, (0, 0.0))
+                self._failures[key] = (count + 1, now)
+            self._evict_if_needed()
+
+    def succeeded(self, username: str, client_ip: str = "") -> None:
+        with self._lock:
+            self._failures.pop(self._user_key(username, client_ip), None)
 
 
 _sign_in_throttle = _SignInThrottle()
@@ -529,7 +605,7 @@ def _project_api():
 def _last_backup_at(vault_path: Path) -> str | None:
     """When this vault was last backed up: the newest backup still on disk in the
     managed directory, or a copy saved from the Vault page if that is later."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from . import backups
 
@@ -553,8 +629,8 @@ def _last_backup_at(vault_path: Path) -> str | None:
         try:
             parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
         except ValueError:
-            return datetime.min.replace(tzinfo=timezone.utc)
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+            return datetime.min.replace(tzinfo=UTC)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
     return str(copied) if newest is None or utc(copied) > utc(newest) else newest
 
@@ -569,7 +645,7 @@ def _record_vault_copy(vault_path) -> None:
 
     Kept per vault in the app config. Best effort: the copy itself succeeded, and
     failing to note it must not turn that into an error."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     config = _load_config()
     backup = config.setdefault("backup", {})
@@ -578,7 +654,7 @@ def _record_vault_copy(vault_path) -> None:
     copies = backup.setdefault("copies", {})
     if not isinstance(copies, dict):
         return
-    copies[_vault_key(vault_path)] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    copies[_vault_key(vault_path)] = datetime.now(UTC).isoformat(timespec="seconds")
     _save_config(config)
 
 
@@ -1308,6 +1384,60 @@ def _api_onboarding_progress() -> dict:
     }
 
 
+def _allow_private_verify() -> bool:
+    return os.environ.get("ELESYNC_ALLOW_PRIVATE_VERIFY", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def _blocked_verify_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return bool(
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_multicast
+        or address.is_unspecified
+    )
+
+
+def _assert_verify_destination_allowed(url: str) -> None:
+    """Refuse SSRF targets unless ELESYNC_ALLOW_PRIVATE_VERIFY is set for local tests."""
+    if _allow_private_verify():
+        return
+    parsed = urlparse(url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError("connection URL must include a host")
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if _blocked_verify_address(literal):
+            raise ValueError(
+                "connection URL must not target a private, loopback, link-local, "
+                "reserved, or multicast address"
+            )
+        return
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError(f"could not resolve connection host {host!r}") from exc
+    if not resolved:
+        raise ValueError(f"could not resolve connection host {host!r}")
+    for info in resolved:
+        address = ipaddress.ip_address(info[4][0])
+        if _blocked_verify_address(address):
+            raise ValueError(
+                "connection URL must not target a private, loopback, link-local, "
+                "reserved, or multicast address"
+            )
+
+
 def _api_connect_verify(body: dict) -> dict:
     import urllib.error
     import urllib.request
@@ -1320,6 +1450,7 @@ def _api_connect_verify(body: dict) -> dict:
         raise ValueError("connection URL must start with http:// or https://")
     if url.startswith("http://") and not body.get("insecure"):
         raise ValueError("HTTPS is required for a remote connection")
+    _assert_verify_destination_allowed(url)
     import json as _json
 
     initialize = _json.dumps(
@@ -1343,7 +1474,7 @@ def _api_connect_verify(body: dict) -> dict:
             "Content-Type": "application/json",
         },
     )
-    if token:
+    if token and url.startswith("https://"):
         request.add_header("Authorization", f"Bearer {token}")
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1538,14 +1669,14 @@ def _api_connect_gemini(body: dict) -> dict:
         raise ValueError(
             "Gemini was verified, but EleSync could not access the operating system credential store."
         ) from exc
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     config = _load_config()
     llm = config.setdefault("llm", {})
     # The legacy plaintext value is removed only after the OS store accepts it.
     llm.pop("gemini_api_key", None)
     llm["gemini_model"] = model
-    llm["gemini_verified_at"] = datetime.now(timezone.utc).isoformat()
+    llm["gemini_verified_at"] = datetime.now(UTC).isoformat()
     _save_config(config)
     return {"connected": True, "provider": "gemini", "model": model, "verification": response}
 
@@ -1952,7 +2083,7 @@ def _api_connect_auto() -> dict:
                     "backed_up": result["backed_up"],
                 }
             )
-        except OSError as e:
+        except (OSError, ValueError) as e:
             wired.append(
                 {
                     "client": client["label"],
@@ -2145,6 +2276,35 @@ class _Handler(BaseHTTPRequestHandler):
     # Set once the request body has been read (or drained), so finish() only
     # drains a body no route consumed.
     _body_read = False
+    server_version = "EleSync"
+    sys_version = ""
+
+    def version_string(self) -> str:
+        return "EleSync"
+
+    def end_headers(self) -> None:
+        buffered = getattr(self, "_headers_buffer", [])
+        present = {
+            line.split(b":", 1)[0].decode("latin-1").strip().lower()
+            for line in buffered
+            if b":" in line
+        }
+        defaults = (
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            ("Referrer-Policy", "no-referrer"),
+            ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+            ("Content-Security-Policy", DASHBOARD_CSP),
+        )
+        for name, value in defaults:
+            if name.lower() not in present:
+                self.send_header(name, value)
+        https = False
+        with contextlib.suppress(Exception):
+            https = _request_uses_https(self)
+        if https and "strict-transport-security" not in present:
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        super().end_headers()
 
     def handle_one_request(self) -> None:
         self._body_read = False
@@ -2289,7 +2449,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         if deny_framing:
             # Approval pages must never load inside another site's frame.
-            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            # The full dashboard CSP (including frame-ancestors) is applied in
+            # end_headers(); keep X-Frame-Options here for older browsers.
             self.send_header("X-Frame-Options", "DENY")
         if gzipped:
             self.send_header("Content-Encoding", "gzip")
@@ -3291,7 +3452,8 @@ class _Handler(BaseHTTPRequestHandler):
 
                     return
 
-                wait = _sign_in_throttle.wait_seconds(username)
+                client_ip = self.client_address[0] if self.client_address else ""
+                wait = _sign_in_throttle.wait_seconds(username, client_ip)
                 if wait > 0:
                     self._send_error(
                         429, f"Too many sign-in attempts. Try again in {math.ceil(wait)} seconds."
@@ -3299,11 +3461,11 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if not _state.user_mgr.authenticate(username, password):
-                    _sign_in_throttle.failed(username)
+                    _sign_in_throttle.failed(username, client_ip)
                     self._send_error(401, "invalid username or password")
 
                     return
-                _sign_in_throttle.succeeded(username)
+                _sign_in_throttle.succeeded(username, client_ip)
 
                 token = _state.session_mgr.create_session(username)
 
@@ -3349,10 +3511,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
 
             # Expire the cookie immediately (Max-Age=0) so the browser drops it.
-            self.send_header(
-                "Set-Cookie",
-                f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
-            )
+            logout_cookie = f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+            if _request_uses_https(self):
+                logout_cookie += "; Secure"
+            self.send_header("Set-Cookie", logout_cookie)
 
             body_bytes = json.dumps({"ok": True}).encode("utf-8")
 
@@ -3982,6 +4144,34 @@ class _Handler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 
 
+def _is_addr_in_use(exc: OSError) -> bool:
+    codes = {exc.errno, getattr(exc, "winerror", None)}
+    return bool(codes & _ADDR_IN_USE)
+
+
+def _format_bind_url(scheme: str, host: str, port: int) -> str:
+    display = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    return f"{scheme}://{display}:{port}"
+
+
+def _web_verify_key(vault_path: Path, key: bytes) -> bool:
+    """Return True when the derived key opens an encrypted note or project file."""
+    from nacl.exceptions import CryptoError
+
+    from . import crypto as _crypto
+
+    encs = sorted((vault_path / "notes").glob("*.md.enc"))
+    project_manifest = vault_path / "projects.json.enc"
+    candidates = encs or ([project_manifest] if project_manifest.is_file() else [])
+    if not candidates:
+        return True
+    try:
+        _crypto.decrypt(key, candidates[0].read_bytes())
+        return True
+    except (CryptoError, OSError):
+        return False
+
+
 def serve(
     vault_dir: Path | str | None = None,
     host: str = "127.0.0.1",
@@ -4045,76 +4235,109 @@ def serve(
 
     _state.vault_dir = str(vault_path)
 
-    # Handle encrypted vault
+    server: BoundedHTTPServer | None = None
+    browser_timer: threading.Timer | None = None
+    previous_sigterm = None
 
-    key = None
+    def _close_startup_store() -> None:
+        store = _state.store
+        if store is not None:
+            with contextlib.suppress(Exception):
+                store.close()
+            _state.store = None
 
-    if _crypto.available() and _crypto.is_encrypted(vault_path):
-        passphrase = os.environ.pop("ELESYNC_PASSPHRASE", "")
-        if not passphrase:
-            import getpass
+    try:
+        # Handle encrypted vault. Mirror cli._store(): refuse to start when the
+        # vault is encrypted and PyNaCl is missing, and verify the derived key.
+        key = None
+        if _crypto.is_encrypted(vault_path):
+            if not _crypto.available():
+                raise ValueError(_("error_encryption_needed"))
+            passphrase = os.environ.pop("ELESYNC_PASSPHRASE", "")
+            if not passphrase:
+                import getpass
 
-            passphrase = getpass.getpass("🔑  Vault passphrase: ")
+                passphrase = getpass.getpass("🔑  Vault passphrase: ")
 
-        meta = _crypto.read_meta(vault_path)
+            meta = _crypto.read_meta(vault_path)
+            if meta is None:
+                raise ValueError(_("error_encryption_meta_missing"))
 
-        assert meta is not None
+            salt = meta["salt"]
+            key = _crypto.derive_key(
+                passphrase,
+                bytes.fromhex(salt)
+                if isinstance(salt, str) and len(salt) == 64
+                else base64.b64decode(salt),
+                meta["opslimit"],
+                meta["memlimit"],
+            )
+            if not _web_verify_key(vault_path, key):
+                raise ValueError(_("error_wrong_passphrase"))
 
-        key = _crypto.derive_key(
-            passphrase,
-            bytes.fromhex(meta["salt"])
-            if isinstance(meta["salt"], str) and len(meta["salt"]) == 64
-            else __import__("base64").b64decode(meta["salt"]),
-            meta["opslimit"],
-            meta["memlimit"],
+        embedder = None
+        if os.environ.get("ELESYNC_SEMANTIC"):
+            from . import embeddings as _embeddings
+
+            embedder = _embeddings.load_embedder()
+        _state.store = MemoryStore(vault_path, key=key, embedder=embedder)
+
+        from . import web_auth as _web_auth
+
+        _state.user_mgr = _web_auth.UserManager(web_auth_dir(vault_path))
+
+        _state.session_mgr = _web_auth.SessionManager(
+            web_auth_dir(vault_path), require_existing_user=True
         )
 
-    embedder = None
-    if os.environ.get("ELESYNC_SEMANTIC"):
-        from . import embeddings as _embeddings
+        if not is_loopback and not _auth_enabled():
+            raise ValueError(
+                "Refusing to expose the Web UI without authentication. "
+                "Run `ele web adduser <username>` or bind to 127.0.0.1."
+            )
 
-        embedder = _embeddings.load_embedder()
-    _state.store = MemoryStore(vault_path, key=key, embedder=embedder)
+        _state.port = port
+        try:
+            server = BoundedHTTPServer((host, port), _Handler)
+        except OSError as exc:
+            if _is_addr_in_use(exc):
+                raise OSError(
+                    f"Port {port} is already in use. Stop the running EleSync dashboard "
+                    f"or choose another port with --port <other>."
+                ) from exc
+            raise
 
-    from . import web_auth as _web_auth
+        # TLS: wrap the socket if cert + key were provided. This is the
+        # self-hosted security layer — without it, session cookies travel in
+        # cleartext, so anyone on the same network can steal a login. For
+        # local-only use (127.0.0.1) TLS is unnecessary; direct network access
+        # requires it unless the user explicitly selected the unsafe override.
+        if tls_cert and tls_key:
+            import ssl
 
-    _state.user_mgr = _web_auth.UserManager(web_auth_dir(vault_path))
-
-    _state.session_mgr = _web_auth.SessionManager(
-        web_auth_dir(vault_path), require_existing_user=True
-    )
-
-    if not is_loopback and not _auth_enabled():
-        _state.store.close()
-        _state.store = None
-        raise ValueError(
-            "Refusing to expose the Web UI without authentication. "
-            "Run `ele web adduser <username>` or bind to 127.0.0.1."
-        )
-
-    _state.port = port
-    server = BoundedHTTPServer((host, port), _Handler)
-
-    # TLS: wrap the socket if cert + key were provided. This is the
-    # self-hosted security layer — without it, session cookies travel in
-    # cleartext, so anyone on the same network can steal a login. For
-    # local-only use (127.0.0.1) TLS is unnecessary; direct network access
-    # requires it unless the user explicitly selected the unsafe override.
-    if tls_cert and tls_key:
-        import ssl
-
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(tls_cert, tls_key)
-        # Defer TLS handshakes to bounded workers; a silent TLS client must not
-        # block the accept loop before other clients can connect.
-        server.socket = ctx.wrap_socket(
-            server.socket, server_side=True, do_handshake_on_connect=False
-        )
-        _state.tls_enabled = True
-        url = f"https://{host}:{port}"
-    else:
-        _state.tls_enabled = False
-        url = f"http://{host}:{port}"
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            try:
+                ctx.load_cert_chain(tls_cert, tls_key)
+            except FileNotFoundError as exc:
+                raise FileNotFoundError(
+                    f"TLS certificate or key not found: {exc.filename or tls_cert}"
+                ) from exc
+            # Defer TLS handshakes to bounded workers; a silent TLS client must not
+            # block the accept loop before other clients can connect.
+            server.socket = ctx.wrap_socket(
+                server.socket, server_side=True, do_handshake_on_connect=False
+            )
+            _state.tls_enabled = True
+            url = _format_bind_url("https", host, port)
+        else:
+            _state.tls_enabled = False
+            url = _format_bind_url("http", host, port)
+    except Exception:
+        if server is not None:
+            with contextlib.suppress(Exception):
+                server.server_close()
+        _close_startup_store()
+        raise
 
     print(_("web_started", url))
 
@@ -4131,7 +4354,8 @@ def serve(
         )
 
     if _auth_enabled():
-        assert _state.user_mgr is not None  # guaranteed by _auth_enabled()
+        if _state.user_mgr is None:
+            raise RuntimeError("dashboard authentication is enabled but no user manager is loaded")
         users = _state.user_mgr.list_users()
 
         print(f"🔒  Login required — {len(users)} user(s) configured (ele web listusers)")
@@ -4141,18 +4365,37 @@ def serve(
     if open_browser:
         # Use localhost for browser when binding to 0.0.0.0
         browser_url = url.replace("0.0.0.0", "127.0.0.1")
-        threading.Timer(0.5, lambda: webbrowser.open(browser_url)).start()
+        browser_timer = threading.Timer(0.5, lambda: webbrowser.open(browser_url))
+        browser_timer.daemon = True
+        browser_timer.start()
+
+    if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
+
+        def _stop_on_sigterm(_signum, _frame) -> None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        previous_sigterm = signal.signal(signal.SIGTERM, _stop_on_sigterm)
 
     try:
+        if server is None:
+            raise RuntimeError("dashboard server failed to start")
         server.serve_forever()
 
     except KeyboardInterrupt:
         pass
 
     finally:
+        if browser_timer is not None:
+            browser_timer.cancel()
+        if previous_sigterm is not None and hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, previous_sigterm)
         _state.tunnel_manager.stop()
-        server.server_close()
-        _get_store().close()
+        if server is not None:
+            server.server_close()
+        store = _state.store
+        if store is not None:
+            store.close()
+            _state.store = None
 
         print(_("web_stopped"))
 

@@ -148,7 +148,7 @@ cd elesync
 ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
 ```
 
-The container creates the `admin` dashboard user from `ELESYNC_WEB_PASSWORD`.
+The container creates the `admin` dashboard user from `ELESYNC_WEB_PASSWORD` on first start. Changing `ELESYNC_WEB_PASSWORD` later does not update an existing vault login; use `ele web adduser` to rotate it.
 Open `http://127.0.0.1:7477` and sign in. Compose binds port 7477 to host
 loopback only (`127.0.0.1:7477:7477`). The process inside the container listens
 on `0.0.0.0` so Docker can forward traffic; EleSync therefore requires the

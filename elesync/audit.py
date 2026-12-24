@@ -27,7 +27,7 @@ import contextvars
 import json
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 AUDIT_FILE = "audit.jsonl"
@@ -133,7 +133,7 @@ class AuditLog:
         if self.log_file is None:
             return
         entry = {
-            "ts": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "ts": datetime.now(UTC).replace(microsecond=0).isoformat(),
             "op": operation,
             "client": client,
             "mem": memory_id,

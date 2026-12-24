@@ -139,14 +139,11 @@ def _save_unlocked(vault_dir: str | Path, data: dict) -> None:
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
         payload = json.dumps(_normalise(data), indent=2) + "\n"
-        with temporary.open("w", encoding="utf-8") as handle:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        try:
-            temporary.chmod(0o600)
-        except OSError:
-            pass
         _replace_with_retry(temporary, path)
     finally:
         try:
@@ -181,6 +178,25 @@ def _prune(data: dict, now: float | None = None) -> bool:
     return changed
 
 
+def _client_ids_in_use(data: dict) -> set[str]:
+    used: set[str] = set()
+    for bucket in ("codes", "tokens", "refresh_tokens"):
+        for record in data.get(bucket, {}).values():
+            client_id = record.get("client_id")
+            if isinstance(client_id, str) and client_id:
+                used.add(client_id)
+    return used
+
+
+def _prune_idle_clients(data: dict) -> bool:
+    """Drop registered clients that hold no active codes or tokens."""
+    used = _client_ids_in_use(data)
+    idle = [client_id for client_id in data["clients"] if client_id not in used]
+    for client_id in idle:
+        data["clients"].pop(client_id, None)
+    return bool(idle)
+
+
 def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) -> dict:
     if not isinstance(redirect_uris, list) or not 1 <= len(redirect_uris) <= MAX_REDIRECT_URIS:
         raise ValueError(f"provide between 1 and {MAX_REDIRECT_URIS} redirect URIs")
@@ -210,6 +226,9 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
                 raise ValueError("redirect URI must use HTTPS or a loopback HTTP address")
     with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
+        _prune(data)
+        if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
+            _prune_idle_clients(data)
         if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
             raise ValueError("OAuth client registration capacity reached")
         now = time.time()

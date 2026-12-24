@@ -8,13 +8,11 @@ Provides:
 
 Threat model - be clear-eyed. This protects credentials at rest (passwords are
 bcrypt-hashed; session tokens are stored as SHA-256 hashes, never in plaintext)
-and guards against basic file-corruption from concurrent writes within a single
-process (an in-process lock plus atomic temp-file-then-rename writes). It does
-NOT provide cross-process locking - if you run `ele web` and a separate script
-both writing web_users.json at the same moment, last-write-wins, same as the
-rest of EleSync's file-based storage. For anything exposed past localhost, put
-a real reverse proxy with TLS in front of it; this module is a local-first
-building block, not a hardened multi-tenant auth server.
+and guards against basic file-corruption from concurrent writes with an
+in-process lock, a cross-process exclusive file lock, and atomic
+temp-file-then-rename writes. For anything exposed past localhost, put a real
+reverse proxy with TLS in front of it; this module is a local-first building
+block, not a hardened multi-tenant auth server.
 """
 
 from __future__ import annotations
@@ -23,9 +21,12 @@ import hashlib
 import json
 import os
 import secrets
+import tempfile
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from .file_lock import exclusive_file_lock
 
 # Configurable bcrypt work factor (rounds). Default 12; can be lowered in
 # CI/tests by setting the ELE_BCRYPT_ROUNDS environment variable, since a
@@ -103,8 +104,14 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = None
     try:
-        tmp_path = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        )
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, indent=2))
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_path, path)
         try:
             os.chmod(path, 0o600)
@@ -134,6 +141,9 @@ class UserManager:
         self._ensure_config_dir()
         self._load_users()
 
+    def _file_lock(self):
+        return exclusive_file_lock(self.config_dir / "web_users.lock")
+
     def _ensure_config_dir(self) -> None:
         """Ensure config directory exists."""
         self.config_dir.mkdir(parents=True, exist_ok=True)
@@ -161,7 +171,7 @@ class UserManager:
 
     def refresh(self) -> bool:
         """Observe CLI edits under the same lock as dashboard writes."""
-        with self._lock:
+        with self._lock, self._file_lock():
             self._load_users()
             return bool(self.users)
 
@@ -169,7 +179,7 @@ class UserManager:
         """Save users to disk (atomic write). Caller must hold self._lock."""
         payload = {
             "users": self.users,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         _atomic_write_json(self.users_file, payload)
 
@@ -203,8 +213,9 @@ class UserManager:
             raise ValueError("role must be 'admin' or 'viewer'")
 
         hashed = hash_password(password)
-        now_iso = datetime.now(timezone.utc).isoformat()
-        with self._lock:
+        now_iso = datetime.now(UTC).isoformat()
+        with self._lock, self._file_lock():
+            self._load_users()
             existing = self.users.get(username)
             created_at = existing.get("created_at") if existing else now_iso
             self.users[username] = {
@@ -218,7 +229,8 @@ class UserManager:
 
     def remove_user(self, username: str) -> None:
         """Remove a user."""
-        with self._lock:
+        with self._lock, self._file_lock():
+            self._load_users()
             if username in self.users:
                 del self.users[username]
                 self._save_users()
@@ -318,6 +330,9 @@ class SessionManager:
         self.require_existing_user = require_existing_user
         self._load_sessions()
 
+    def _file_lock(self):
+        return exclusive_file_lock(self.config_dir / "web_sessions.lock")
+
     def _load_sessions(self) -> None:
         """Load sessions from disk. Initialize empty if file doesn't exist."""
         if self.sessions_file.exists():
@@ -334,13 +349,13 @@ class SessionManager:
         """Save sessions to disk (atomic write). Caller must hold self._lock."""
         payload = {
             "sessions": self.sessions,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         _atomic_write_json(self.sessions_file, payload)
 
     def _cleanup_expired(self) -> None:
         """Remove expired sessions."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expired = [
             token_hash
             for token_hash, data in self.sessions.items()
@@ -371,12 +386,13 @@ class SessionManager:
             raise ValueError(f"User '{username}' not found")
 
         token = generate_session_token()
-        expires_at = datetime.now(timezone.utc) + self.ttl
-        with self._lock:
+        expires_at = datetime.now(UTC) + self.ttl
+        with self._lock, self._file_lock():
+            self._load_sessions()
             self.sessions[_hash_token(token)] = {
                 "username": username,
                 "generation": generation,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
                 "expires_at": expires_at.isoformat(),
             }
             self._save_sessions()
@@ -397,7 +413,7 @@ class SessionManager:
                 current = self._user_generation(session["username"])
                 if not current or current != session.get("generation", "legacy"):
                     return None
-            if expires_at > datetime.now(timezone.utc):
+            if expires_at > datetime.now(UTC):
                 return session["username"]
             return None
 
@@ -405,7 +421,8 @@ class SessionManager:
         """Revoke a session token."""
         if not token:
             return
-        with self._lock:
+        with self._lock, self._file_lock():
+            self._load_sessions()
             token_hash = _hash_token(token)
             if token_hash in self.sessions:
                 del self.sessions[token_hash]

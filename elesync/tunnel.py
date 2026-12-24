@@ -68,6 +68,11 @@ class TunnelManager:
             # Windows may resolve localhost to ::1 first.
             # ssh -R 80:127.0.0.1:PORT nokey@localhost.run
             # localhost.run prints the public URL to stdout
+            # StrictHostKeyChecking=accept-new is trust-on-first-use: the first
+            # connection records localhost.run's host key, and later connections
+            # reject a changed key. BatchMode cannot answer an interactive
+            # prompt, so TOFU is the usable trade-off; it does not pin a
+            # previously published fingerprint.
             cmd = [
                 "ssh",
                 "-o",
@@ -103,26 +108,36 @@ class TunnelManager:
             process = self.process
             threading.Thread(target=self._read_output, args=(process,), daemon=True).start()
 
-            # Wait for URL (up to 10 seconds)
-            start_time = time.time()
-            while time.time() - start_time < 10:
-                if not self._permitted():
-                    self.stop()
+        # Poll for the public URL without holding the lock, so stop() and
+        # status() can still run from another thread during the wait.
+        start_time = time.time()
+        while time.time() - start_time < 10:
+            if not self._permitted():
+                self.stop()
+                return False
+            with self.lock:
+                if self.process is not process:
                     return False
-                if self.public_url:
-                    threading.Thread(target=self._watch_auth, args=(process,), daemon=True).start()
-                    return True
-                if self.error:
-                    self._stop_process()
-                    return False
-                time.sleep(0.5)
+                public_url = self.public_url
+                error = self.error
+            if public_url:
+                threading.Thread(target=self._watch_auth, args=(process,), daemon=True).start()
+                return True
+            if error:
+                with self.lock:
+                    if self.process is process:
+                        self._stop_process()
+                return False
+            time.sleep(0.5)
 
-            self.error = (
-                "EleSync could not reach the secure pairing service. Check that your network or "
-                "firewall allows outbound SSH on port 22, then retry."
-            )
-            self._stop_process()
-            return False
+        with self.lock:
+            if self.process is process:
+                self.error = (
+                    "EleSync could not reach the secure pairing service. Check that your network or "
+                    "firewall allows outbound SSH on port 22, then retry."
+                )
+                self._stop_process()
+        return False
 
     def _read_output(self, process):
         if not process:

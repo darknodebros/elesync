@@ -273,7 +273,10 @@ class TestOnboarding(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cfg = Path(d) / "config.json"
             cfg.write_text("{ this is not json")
-            onboarding.wire_client_config(cfg, vault_dir=str(Path(d) / "v"))
+            with self.assertRaises(ValueError):
+                onboarding.wire_client_config(cfg, vault_dir=str(Path(d) / "v"))
+            self.assertEqual(cfg.read_text(), "{ this is not json")
+            onboarding.wire_client_config(cfg, vault_dir=str(Path(d) / "v"), force=True)
             data = json.loads(cfg.read_text())  # now valid
             self.assertIn("elesync", data["mcpServers"])
 
@@ -344,7 +347,7 @@ class TestOnboarding(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rows = onboarding.run_doctor(str(Path(d) / "vault"))
             checks = {r[1] for r in rows}
-            self.assertIn("Python >= 3.11", checks)
+            self.assertIn("Python version", checks)
             self.assertIn("Vault directory writable", checks)
 
     def test_doctor_checks_mcp_sdk_version(self):
