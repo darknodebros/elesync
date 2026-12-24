@@ -380,6 +380,14 @@ class TestLandingPage(unittest.TestCase):
             'src="docs/media/elesync-demo.mp4"></video>'
         )
         self.assertEqual(self.verify_site.check_source(ok + own_video), [])
+        self.assertEqual(
+            self.verify_site.check_source(
+                ok
+                + '<a href="https://signpath.io/">SignPath.io</a>'
+                + '<a href="https://signpath.org/">SignPath Foundation</a>'
+            ),
+            [],
+        )
         for bad in (
             ok.replace('property="og:image"', 'property="og:x"'),
             ok + '<meta property="og:video" content="https://tracker.example/v.mp4">',
@@ -397,6 +405,8 @@ class TestLandingPage(unittest.TestCase):
             ok + '<link rel="stylesheet" href="https://github.com/darknodebros/elesync/x.css">',
             ok + '<a href="https://evil.example/elesync">mirror</a>',
             ok + '<a href="https://github.com/darknodebros/elesync-fake">fork</a>',
+            ok + '<a href="https://signpath.io.evil.example/">SignPath.io</a>',
+            ok + '<a href="https://signpath.org/extra">SignPath Foundation</a>',
             ok.replace("Free beta", "Free"),
             "<p>beta</p>",
         ):
@@ -407,6 +417,21 @@ class TestLandingPage(unittest.TestCase):
         self.assertIn("private AI workspace", self.html)
         self.assertIn("local-first AI workspace", self.html)
         self.assertEqual(self.html.count("<main>"), 1)
+
+    def test_download_pages_attribute_signpath_foundation(self):
+        html_attribution = (
+            'Free code signing on Windows provided by <a href="https://signpath.io/">SignPath.io</a>, '
+            'certificate by <a href="https://signpath.org/">SignPath Foundation</a>.'
+        )
+        self.assertIn(html_attribution, self.html)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
+        linked = (
+            "Free code signing on Windows provided by [SignPath.io](https://signpath.io/), "
+            "certificate by [SignPath Foundation](https://signpath.org/)."
+        )
+        self.assertIn(linked, readme)
+        self.assertIn(linked, setup)
 
 
 class TestPyInstallerSpec(unittest.TestCase):

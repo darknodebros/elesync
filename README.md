@@ -106,7 +106,7 @@ See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
 ## Install
 
 Every release on the [releases page](https://github.com/darknodebros/elesync/releases/latest)
-has a Windows installer, Linux executables, and a Python package. Pick the path for your system.
+has a Windows installer, Linux and macOS executables, and a Python package. Pick the path for your system.
 
 ### Windows: easiest path
 
@@ -115,6 +115,8 @@ Download `EleSync-Setup.exe` from the
 
 The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected
 your PC". Choose **More info**, then **Run anyway**.
+
+Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 The installer asks where to keep the vault and visibly lists the AI assistants available
 from **Connect AI** after installation:
@@ -155,7 +157,44 @@ Verify downloads against the release's `SHA256SUMS` before running them. For exa
 grep -E '  (ele-linux|EleSync-linux)$' SHA256SUMS | sha256sum --check
 ```
 
-### macOS, other systems, and Python users
+### macOS (Apple Silicon)
+
+Download `ele-macos` and `EleSync-macos.zip` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest).
+These standalone builds target Apple Silicon. Intel Macs should use the Python install below.
+No Python installation is required for the standalone binaries.
+
+```bash
+chmod +x ele-macos
+./ele-macos --version
+./ele-macos web
+```
+
+The GUI app is inside the zip:
+
+```bash
+unzip EleSync-macos.zip
+open EleSync.app
+```
+
+The macOS builds are not notarized unless a release note says otherwise. If Gatekeeper
+blocks the download, clear the quarantine flag after verifying `SHA256SUMS`:
+
+```bash
+xattr -d com.apple.quarantine ele-macos EleSync.app
+```
+
+Verify with `shasum -a 256` (macOS does not ship GNU `sha256sum`):
+
+```bash
+grep -E '  (ele-macos|EleSync-macos.zip)$' SHA256SUMS | shasum -a 256 --check
+```
+
+A Homebrew tap formula lives in `packaging/homebrew/elesync.rb`. After a maintainer
+publishes the tap, install with `brew install elesync`. Until then, use the release
+binaries or pipx.
+
+### Other systems and Python users
 
 Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/) with
 [pipx](https://pipx.pypa.io/):
@@ -180,6 +219,22 @@ ele web
 ```
 
 You can also use `pip install .` inside the clone.
+
+### Docker Compose (self-host)
+
+From a clone, set a dashboard password and start the stack. The vault is stored in a
+named volume, and port 7477 is published on `127.0.0.1` only:
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
+```
+
+Open `http://127.0.0.1:7477` and sign in as `admin` with that password. Keep the
+Compose bind on loopback. Publishing `0.0.0.0:7477` would expose the dashboard on
+the network; use TLS and a reverse proxy if you need remote access. See
+[SETUP.md](SETUP.md) for bind, volume, and login details.
 
 ## First AI connection: local MCP
 
@@ -339,7 +394,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.25.0** (1300 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.25.0** (1308 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

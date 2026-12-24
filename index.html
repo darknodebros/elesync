@@ -483,7 +483,7 @@
             <a class="btn" href="#demo">Watch the 90-second demo</a>
           </div>
           <div class="platforms" aria-label="Supported platforms">
-            <span>Windows installer</span><span>Linux x86-64</span><span>macOS via Python</span><span>No account needed</span>
+            <span>Windows installer</span><span>Linux x86-64</span><span>macOS Apple Silicon</span><span>No account needed</span>
           </div>
         </div>
 
@@ -771,7 +771,7 @@
         <div class="head">
           <span class="eyebrow">Install</span>
           <h2>Up and running in a few minutes.</h2>
-          <p class="lede">Every release on GitHub includes a Windows installer, Linux executables and a Python package. It&rsquo;s free while EleSync is in beta, and there&rsquo;s nothing to sign up for.</p>
+          <p class="lede">Every release on GitHub includes a Windows installer, Linux and Apple Silicon macOS executables, and a Python package. It&rsquo;s free while EleSync is in beta, and there&rsquo;s nothing to sign up for.</p>
         </div>
         <div class="install">
           <div class="panel os featured">
@@ -782,6 +782,7 @@
               <li>Optionally pre-connect Claude Desktop, then open <b>EleSync</b> from the Start menu.</li>
             </ol>
             <div class="note"><b>Heads-up</b><span>The installer isn&rsquo;t code-signed yet, so SmartScreen may say &ldquo;Windows protected your PC&rdquo;. Choose <b style="color:var(--text)">More info</b>, then <b style="color:var(--text)">Run anyway</b>.</span></div>
+            <p class="faint" style="font-size:.9rem">Free code signing on Windows provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</p>
             <p class="faint" style="font-size:.9rem">Prefer no installer? Portable zips of the app and the <code>ele</code> command are attached to the same release.</p>
           </div>
 
@@ -802,17 +803,18 @@
           </div>
 
           <div class="panel os">
-            <div class="top"><h3>macOS &amp; Python</h3><span class="tag">Python 3.11+</span></div>
+            <div class="top"><h3>macOS &amp; Python</h3><span class="tag">Apple Silicon · Python 3.11+</span></div>
             <ol>
-              <li>Install <b>pipx</b> if you don&rsquo;t have it.</li>
-              <li>Install the <b>elesync</b> package and open the dashboard.</li>
+              <li>On Apple Silicon, download <b>ele-macos</b> from the <a href="https://github.com/darknodebros/elesync/releases/latest">latest release</a>. No Python needed.</li>
+              <li>Or install <b>pipx</b> and the <b>elesync</b> package, then open the dashboard.</li>
             </ol>
             <div class="term">
               <div class="tb"><span>terminal</span><span>shell</span></div>
-<pre><code><span class="p">$</span> pipx install elesync
-<span class="p">$</span> ele web
-<span class="c"># or, with uv, start the MCP server directly</span>
-<span class="p">$</span> uvx --from elesync elesync</code></pre>
+<pre><code><span class="p">$</span> chmod +x ele-macos
+<span class="p">$</span> ./ele-macos web
+<span class="c"># Intel Macs and other systems</span>
+<span class="p">$</span> pipx install elesync
+<span class="p">$</span> ele web</code></pre>
             </div>
           </div>
 
@@ -1025,7 +1027,7 @@
           <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download the free beta <span class="arrow" aria-hidden="true">&rarr;</span></a>
           <a class="btn" href="https://github.com/darknodebros/elesync#install">Install guide on GitHub</a>
         </div>
-        <p class="faint" style="font-size:.9rem">Windows · Linux · macOS via Python · No account needed. Your vault stays on your computer.</p>
+        <p class="faint" style="font-size:.9rem">Windows · Linux · macOS Apple Silicon · No account needed. Your vault stays on your computer.</p>
       </div>
     </section>
   </main>

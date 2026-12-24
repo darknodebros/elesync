@@ -1,0 +1,21 @@
+# Self-host EleSync with a persistent vault.
+# The dashboard is published on host loopback only. Do not change the bind to
+# 0.0.0.0 unless TLS and a reverse proxy sit in front of an authenticated login.
+services:
+  elesync:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ELESYNC_PORT:-7477}:7477"
+    volumes:
+      - elesync-vault:/vault
+    environment:
+      ELESYNC_DIR: /vault
+      ELESYNC_WEB_USER: ${ELESYNC_WEB_USER:-admin}
+      ELESYNC_WEB_PASSWORD: ${ELESYNC_WEB_PASSWORD:?Set ELESYNC_WEB_PASSWORD to a dashboard password}
+    # Optional: ELESYNC_ALLOWED_HOSTS=vault.example.com
+    # Optional bind-mount instead of the named volume:
+    #   - ./EleSyncVault:/vault
+
+volumes:
+  elesync-vault:

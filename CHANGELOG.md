@@ -6,6 +6,12 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) with a smoke test, portable SHA-256 checksums, and a Homebrew formula template.
+- Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
+- SignPath Foundation code-signing attribution on the README, setup guide, elesync.dev download section, and generated GitHub Release notes.
+
 ## [1.25.0] - 2026-12-24
 
 EleSync 1.25.0 is the Apache-2.0 public launch.
