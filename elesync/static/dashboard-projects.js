@@ -11,11 +11,39 @@ async function refreshProjectsPage() {
   }
 }
 
+function toggleProjectCreate(forceOpen) {
+  const card = document.getElementById('project-create-card');
+  if (!card) return;
+  const open = forceOpen === true || card.classList.contains('is-collapsed');
+  card.classList.toggle('is-collapsed', !open);
+  const toggle = document.getElementById('project-create-toggle');
+  if (toggle) toggle.textContent = open ? 'Hide form' : 'New project';
+  if (open) document.getElementById('project-name')?.focus();
+}
+
+function syncProjectCreateCard(hasProjects) {
+  const card = document.getElementById('project-create-card');
+  const toggle = document.getElementById('project-create-toggle');
+  if (!card || !toggle) return;
+  toggle.hidden = !hasProjects;
+  if (!hasProjects) {
+    card.classList.remove('is-collapsed');
+    toggle.textContent = 'New project';
+    return;
+  }
+  if (!card.dataset.ready) {
+    card.classList.add('is-collapsed');
+    card.dataset.ready = '1';
+  }
+  toggle.textContent = card.classList.contains('is-collapsed') ? 'New project' : 'Hide form';
+}
+
 async function loadProjects() {
   const el = document.getElementById('projects-list');
   const data = await api('/api/projects');
+  syncProjectCreateCard(Boolean(data.projects.length));
   if (!data.projects.length) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">' + icon('folders') + '</div><div class="empty-text">No projects yet</div><div class="empty-sub">Create one, then add relevant chats and memories to it.</div></div>';
+    el.innerHTML = '<div class="empty-state"><div class="empty-icon">' + icon('folders') + '</div><div class="empty-text">No projects yet</div><div class="empty-sub">Create one, then add relevant chats and memories to it.</div><div class="active-project-actions"><button class="btn btn-primary" onclick="newProject()">New project</button><button class="btn" onclick="go(\'import\')">Import</button></div></div>';
     return;
   }
   el.innerHTML = data.projects.map(p => `<div class="mem-card project-list-card" data-project="${_gEsc(p.id)}" role="button" tabindex="0"><div class="mem-header"><span class="mem-type">PROJECT</span><span class="project-status status-${_gEsc(p.status || 'active')}">${_gEsc(p.status || 'active')}</span><span class="mem-date">${p.memory_count} ${p.memory_count === 1 ? 'memory' : 'memories'} · ${p.document_count || 0} ${p.document_count === 1 ? 'document' : 'documents'}</span></div><div class="mem-content">${_gEsc(p.name)}</div>${p.description ? `<div class="mem-tags">${_gEsc(p.description)}</div>` : ''}</div>`).join('');
@@ -528,6 +556,7 @@ function accessSummary(label, canRead, canWrite) {
 
 function newProject() {
   go('projects');
+  toggleProjectCreate(true);
   const input = document.getElementById('project-name');
   if (!input) return;
   input.scrollIntoView({block:'center'});

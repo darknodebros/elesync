@@ -30,9 +30,14 @@ ADVISORY_LINKS = {
     "mailto:hello@elesync.dev",
 }
 
-# The only files the page may load: the demo video and its poster, served from
-# this same site (pages.yml copies them next to index.html). Nothing external.
-SITE_MEDIA = ("docs/media/elesync-demo.mp4", "docs/media/elesync-demo-poster.jpg")
+# The only files the page may load: the demo video, its poster, and the Home
+# dashboard screenshot, served from this same site (pages.yml copies them next
+# to index.html). Fonts are same-origin CSS urls. Nothing external.
+SITE_MEDIA = (
+    "docs/media/elesync-demo.mp4",
+    "docs/media/elesync-demo-poster.jpg",
+    "docs/media/elesync-dashboard-home.jpg",
+)
 
 # Link previews (X, LinkedIn, Discord, WhatsApp...) read <meta content=...>. The
 # page loads none of it itself; any URL there must still be this site's own.

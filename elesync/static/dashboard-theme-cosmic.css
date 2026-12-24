@@ -110,8 +110,7 @@ html[data-theme="cosmic"] .cc-command-grid .cc-active-project {
   background: var(--surface); border-color: var(--border2); box-shadow: none;
 }
 html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after { animation: none; filter: none; opacity: .9; }
-html[data-theme="cosmic"] .graph-stage,
-html[data-theme="cosmic"] .cc-command-grid .cc-hero-graph { background: var(--bg); border-color: var(--border); box-shadow: none; }
+html[data-theme="cosmic"] .graph-stage { background: var(--bg); border-color: var(--border); box-shadow: none; }
 html[data-theme="cosmic"] .graph-legend,
 html[data-theme="cosmic"] .graph-controls-toggle { background: rgb(var(--bg-rgb) / .9); border-color: var(--border); }
 html[data-theme="cosmic"] .graph-legend { border-radius: var(--radius-sm); }
