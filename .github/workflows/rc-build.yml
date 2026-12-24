@@ -25,6 +25,8 @@ jobs:
             target: linux
           - os: windows-latest
             target: windows
+          - os: macos-latest
+            target: macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,6 +87,17 @@ jobs:
           (cd dist/EleSync-windows && 7z a -tzip -mx=9 "$GITHUB_WORKSPACE/upload/EleSync-windows.zip" .)
           7z l upload/ele-windows.zip | grep -q '_internal'
           7z l upload/EleSync-windows.zip | grep -q '_internal'
+      - name: Stage and smoke-test macOS binaries
+        if: matrix.target == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          dist/ele-macos/ele --version
+          dist/EleSync-macos/EleSync.app/Contents/MacOS/EleSync --version
+          python scripts/smoke_linux_release.py dist/ele-macos/ele dist/EleSync-macos/EleSync.app/Contents/MacOS/EleSync
+          cp dist/ele-macos/ele upload/ele-macos
+          (cd dist/EleSync-macos && zip -r "$GITHUB_WORKSPACE/upload/EleSync-macos.zip" EleSync.app)
       - name: Build Windows installer
         if: matrix.target == 'windows'
         shell: pwsh
@@ -103,7 +116,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           git rev-parse HEAD > upload/COMMIT.txt
           python -m pip list --format=json > upload/python-dependencies.json
-          (cd upload && sha256sum * > SHA256SUMS)
+          python scripts/write_sha256sums.py --dir upload --output SHA256SUMS
       - name: Upload temporary candidate artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

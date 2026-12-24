@@ -98,6 +98,29 @@ class TestReleaseAssets(unittest.TestCase):
                 "a failed asset upload must fail the job",
             )
 
+    def test_release_builds_macos_apple_silicon_assets(self) -> None:
+        self.assertIn("os: macos-latest", self.wf)
+        self.assertIn("cli_asset: ele-macos", self.wf)
+        self.assertIn("gui_asset: EleSync-macos.zip", self.wf)
+        self.assertIn("scripts/smoke_linux_release.py", self.wf)
+        self.assertIn('gui_bin="$gui_built/Contents/MacOS/EleSync"', self.wf)
+
+    def test_release_notes_include_signpath_attribution(self) -> None:
+        self.assertIn(
+            "Free code signing on Windows provided by [SignPath.io](https://signpath.io/), "
+            "certificate by [SignPath Foundation](https://signpath.org/).",
+            self.wf,
+        )
+        notes_at = self.wf.index("Extract release notes for this version from CHANGELOG.md")
+        create_at = self.wf.index("gh release create")
+        self.assertLess(notes_at, create_at)
+        self.assertIn(">> NOTES.md", self.wf)
+
+    def test_release_checksums_do_not_require_gnu_sha256sum_on_macos(self) -> None:
+        self.assertIn("scripts/write_sha256sums.py", self.wf)
+        build_job = self.wf.split("python-package:", 1)[0]
+        self.assertNotIn("sha256sum *", build_job)
+
     def test_windows_smoke_test_requires_dashboard_static_assets(self) -> None:
         for bundle in ("ele-windows", "EleSync-windows"):
             expected = f"dist/{bundle}/_internal/elesync/static/dashboard.css"
