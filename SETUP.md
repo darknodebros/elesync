@@ -384,11 +384,19 @@ ele onboard
 
 Then restart the AI client so it picks up the new MCP server.
 
-For Cursor:
+For a local coding assistant, wire the client in one command:
 
 ```
-ele connect cursor
+ele --vault ~/EleSyncVault connect claude
+ele --vault ~/EleSyncVault connect claude-code
+ele --vault ~/EleSyncVault connect cursor
+ele --vault ~/EleSyncVault connect windsurf
 ```
+
+EleSync finds the client's MCP config file, writes a timestamped backup if the
+file already exists, and merges the EleSync server without removing other MCP
+servers. Use `--dry-run` to preview the change. `--vault` is a global flag, so
+it comes before `connect`. Restart the client afterwards.
 
 Ask the assistant to retrieve the project context. Local stdio clients stay
 unchanged when you later add remote connectors.

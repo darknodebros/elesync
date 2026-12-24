@@ -8,9 +8,18 @@ All notable changes to EleSync are documented here. The format follows
 
 ### Added
 
+- `ele connect` now wires Claude Desktop, Claude Code, Cursor, and Windsurf in one command. It detects the client MCP config on Linux, macOS, and Windows, writes a timestamped backup, merges the EleSync server without removing other MCP servers, and supports `--dry-run` plus the global `--vault` flag.
 - Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) with a smoke test, portable SHA-256 checksums, and a Homebrew formula template.
 - Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
 - SignPath Foundation code-signing attribution on the README, setup guide, elesync.dev download section, and generated GitHub Release notes.
+
+### Fixed
+
+- Windows OAuth client registration no longer crashes when several processes initialize the shared lock file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.
+
+### Security
+
+- Pillow 13.0.0 still has no patched release for CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9. CI continues to ignore only that advisory until Pillow 13.1.0 ships.
 
 ## [1.25.0] - 2026-12-24
 

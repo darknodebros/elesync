@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import getpass
+import json
 import logging
 import os
 import sys
@@ -869,14 +870,28 @@ _REMOTE_CONNECT_CLIENTS = {
 _LOCAL_CONNECT_CLIENTS = {
     "cursor": ("Cursor", "cursor"),
     "claude": ("Claude Desktop", "claude-desktop"),
+    "claude-desktop": ("Claude Desktop", "claude-desktop"),
+    "claude-code": ("Claude Code", "claude-code"),
+    "windsurf": ("Windsurf", "windsurf"),
+}
+
+
+_LOCAL_CONNECT_RESTART = {
+    "claude-desktop": "Fully quit and restart Claude Desktop so it loads the new EleSync server.",
+    "claude-code": "Start a new Claude Code session so it loads the new EleSync server.",
+    "cursor": "Restart Cursor so it loads the new EleSync server.",
+    "windsurf": "Restart Windsurf so it loads the new EleSync server.",
 }
 
 
 def cmd_connect(args) -> int:
-    """Print setup instructions for clients that cannot use local stdio wiring."""
+    """Wire a local MCP client, or print remote connector setup."""
     if getattr(args, "connect_cmd", None):
         return args.connect_func(args)
-    _err("Choose a client to connect, e.g. `ele connect chatgpt`.")
+    _err(
+        "Choose a client to connect, e.g. `ele connect claude`, "
+        "`ele connect cursor`, or `ele connect chatgpt --url https://example.com/mcp`."
+    )
     return 1
 
 
@@ -885,19 +900,58 @@ def cmd_connect_local(args) -> int:
 
     label, target = _LOCAL_CONNECT_CLIENTS[args.client]
     vault = _resolve_vault(args)
-    onboard_cmd = f"ele --vault {_quote_cli_arg(str(vault))} onboard --target {target}"
-    if target == "claude-desktop":
-        config_path = onboarding.default_config_path_for_target(target)
-        onboard_cmd += f" --config-path {_quote_cli_arg(str(config_path))}"
-    if getattr(args, "name", None):
-        onboard_cmd += f" --name {_quote_cli_arg(args.name)}"
+    name = getattr(args, "name", None) or onboarding.SERVER_KEY
+    config_path = (
+        Path(args.config_path).expanduser()
+        if getattr(args, "config_path", None)
+        else onboarding.default_config_path_for_target(target)
+    )
+    dry_run = bool(getattr(args, "dry_run", False))
+
     print(f"{label} connection setup\n")
-    print("1. Wire EleSync into the local MCP client:")
-    print(f"   {onboard_cmd}\n")
-    print(f"2. Restart {label} so it loads the new EleSync server.")
-    print("\n3. Test it:")
+    print(f"Vault:  {vault}")
+    print(f"Config: {config_path}")
+
+    if dry_run:
+        result = onboarding.wire_client_config(
+            config_path,
+            str(vault),
+            name=name,
+            target=target,
+            dry_run=True,
+        )
+        print("\nDry run: no files were written.")
+        if config_path.exists():
+            print("An existing config would be backed up with a timestamped .bak file.")
+        print("Merged MCP config would be:\n")
+        print(json.dumps(result["config"], indent=2))
+        print("\nRe-run without --dry-run to apply this change.")
+        return 0
+
+    MemoryStore(str(vault)).close()
+    try:
+        result = onboarding.wire_client_config(
+            config_path,
+            str(vault),
+            name=name,
+            target=target,
+        )
+    except OSError as exc:
+        _err(f"Could not update {label} MCP config at {config_path}: {exc}")
+        return 1
+
+    if result["backed_up"]:
+        print("Backup: existing config copied to a timestamped .bak file.")
+    if result["updated_existing"]:
+        print(f"Updated existing MCP server '{result['server_key']}'.")
+    else:
+        print(f"Added MCP server '{result['server_key']}'.")
+    print("\nNext:")
+    print(f"1. {_LOCAL_CONNECT_RESTART.get(target, f'Restart {label}.')}")
+    print("2. Ask:")
     print('   "What useful memories can you retrieve from EleSync?"')
     print('   "Save this in EleSync: I prefer concise answers."')
+    print("3. Verify anytime with:  ele doctor")
     return 0
 
 

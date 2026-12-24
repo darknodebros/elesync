@@ -244,7 +244,7 @@ class MemoryItem:
 
 #### Onboarding (`onboarding.py`)
 - Interactive setup wizard
-- MCP client configuration (Claude Desktop, and generic stdio config)
+- MCP client configuration (Claude Desktop, Claude Code, Cursor, Windsurf, and generic stdio config)
 - Vault initialization
 
 ## Data Flow Examples
