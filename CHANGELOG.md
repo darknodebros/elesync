@@ -11,7 +11,11 @@ All notable changes to EleSync are documented here. The format follows
 - `ele connect` now wires Claude Desktop, Claude Code, Cursor, and Windsurf in one command. It detects the client MCP config on Linux, macOS, and Windows, writes a timestamped backup, merges the EleSync server without removing other MCP servers, and supports `--dry-run` plus the global `--vault` flag.
 - Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) with a smoke test, portable SHA-256 checksums, and a Homebrew formula template.
 - Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
-- SignPath Foundation code-signing attribution on the README, setup guide, elesync.dev download section, and generated GitHub Release notes.
+
+### Changed
+
+- Website, README, and security notes now describe EleSync as free and open-source under Apache-2.0. Old beta banners, download CTAs, and stale Connect-release disclaimers are removed.
+- Removed unused Windows code-signing attribution from the website, README, setup guide, security notes, and GitHub Release notes. Current releases are unsigned; verify downloads against `SHA256SUMS`.
 
 ### Fixed
 

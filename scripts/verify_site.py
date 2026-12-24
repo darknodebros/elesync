@@ -30,12 +30,6 @@ ADVISORY_LINKS = {
     "mailto:hello@elesync.dev",
 }
 
-# SignPath Foundation requires this attribution on every download page.
-SIGNPATH_LINKS = {
-    "https://signpath.io/",
-    "https://signpath.org/",
-}
-
 # The only files the page may load: the demo video and its poster, served from
 # this same site (pages.yml copies them next to index.html). Nothing external.
 SITE_MEDIA = ("docs/media/elesync-demo.mp4", "docs/media/elesync-demo-poster.jpg")
@@ -71,7 +65,6 @@ def check_source(html: str) -> list[str]:
         link
         for link in links
         if link not in ADVISORY_LINKS
-        and link not in SIGNPATH_LINKS
         and not re.match(rf"{re.escape(OFFICIAL_REPO)}(?:[/#]|$)", link)
         and not re.fullmatch(r"#[A-Za-z][\w-]*", link)
     ]
@@ -79,8 +72,6 @@ def check_source(html: str) -> list[str]:
         errors.append(f"index.html contains unapproved links: {stray}")
     if DOWNLOAD_URL not in links:
         errors.append(f"index.html must link to the latest release: {DOWNLOAD_URL}")
-    if "beta" not in html.lower():
-        errors.append("index.html must say EleSync is in beta")
     return errors
 
 

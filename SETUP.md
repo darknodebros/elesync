@@ -69,8 +69,6 @@ Pick the path for your system. Full download notes are also in the
 The installer is not code-signed yet, so Windows SmartScreen may say
 "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
-Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
 Portable zips (`EleSync-windows.zip` and `ele-windows.zip`) are on the same
 release if you prefer not to run an installer.
 

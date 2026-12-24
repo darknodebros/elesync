@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f0d">
   <title>EleSync — Your private AI workspace</title>
-  <meta name="description" content="EleSync is a local-first AI workspace for projects, knowledge, persistent memory, and user-controlled access across AI assistants. Free public beta for Windows, Linux and macOS.">
+  <meta name="description" content="EleSync is a local-first AI workspace for projects, knowledge, persistent memory, and user-controlled access across AI assistants. Free and open-source (Apache-2.0) for Windows, Linux and macOS.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="EleSync">
   <meta property="og:url" content="https://elesync.dev/">
   <meta property="og:title" content="EleSync — Your AI changes. Your memory shouldn&rsquo;t.">
-  <meta property="og:description" content="One private memory for every AI you use. Watch the 90-second demo: Claude saves a fact, EleSync catches a contradiction, Grok picks up where you left off. Free public beta.">
+  <meta property="og:description" content="One private memory for every AI you use. Watch the 90-second demo: Claude saves a fact, EleSync catches a contradiction, Grok picks up where you left off. Free and open-source.">
   <meta property="og:image" content="https://elesync.dev/docs/media/elesync-demo-thumb.jpg">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
@@ -19,7 +19,7 @@
   <meta property="og:video:type" content="video/mp4">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="EleSync — Your AI changes. Your memory shouldn&rsquo;t.">
-  <meta name="twitter:description" content="One private memory for every AI you use. Watch the 90-second demo: Claude saves a fact, EleSync catches a contradiction, Grok picks up where you left off. Free public beta.">
+  <meta name="twitter:description" content="One private memory for every AI you use. Watch the 90-second demo: Claude saves a fact, EleSync catches a contradiction, Grok picks up where you left off. Free and open-source.">
   <meta name="twitter:image" content="https://elesync.dev/docs/media/elesync-demo-thumb.jpg">
   <style>
     :root {
@@ -454,7 +454,7 @@
   <header class="nav">
     <div class="wrap">
       <a class="brand" href="#top" aria-label="EleSync home"><span class="mark" aria-hidden="true"></span>EleSync</a>
-      <span class="tag">Free public beta</span>
+      <span class="tag">Free &amp; open-source</span>
       <nav class="nav-links" aria-label="Sections">
         <a href="#demo">Demo</a>
         <a href="#how">How it works</a>
@@ -474,16 +474,16 @@
     <div class="hero" id="top">
       <div class="wrap">
         <div>
-          <span class="eyebrow">Your private AI workspace · free public beta</span>
+          <span class="eyebrow">Your private AI workspace · free &amp; open-source</span>
           <h1>Your AI changes.<br><em class="gold">Your memory</em> shouldn&rsquo;t.</h1>
           <p class="lede">EleSync is a local-first AI workspace for your projects, memories, knowledge, tasks and decisions. It keeps the context that matters in a vault on your own computer, so you never have to brief ChatGPT, Claude, Gemini or any other assistant from scratch again.</p>
           <p class="lede">Start a project with one assistant and finish it with another. You decide what each one can see.</p>
           <div class="actions">
-            <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download the free beta <span class="arrow" aria-hidden="true">&rarr;</span></a>
+            <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download EleSync <span class="arrow" aria-hidden="true">&rarr;</span></a>
             <a class="btn" href="#demo">Watch the 90-second demo</a>
           </div>
           <div class="platforms" aria-label="Supported platforms">
-            <span>Windows installer</span><span>Linux x86-64</span><span>macOS Apple Silicon</span><span>No account needed</span>
+            <span>Windows installer</span><span>Linux x86-64</span><span>macOS via PyPI</span><span>PyPI · Docker</span><span>No account needed</span>
           </div>
         </div>
 
@@ -721,7 +721,7 @@
         <div class="head">
           <span class="eyebrow">Connect your AI</span>
           <h2>Works with the assistants you already use.</h2>
-          <p class="lede">There are three ways in, depending on where the assistant runs. In every case EleSync shows you exactly what&rsquo;s being connected, and never edits another app&rsquo;s settings behind your back.</p>
+          <p class="lede">There are three ways in, depending on where the assistant runs. Local clients can be wired with one <code>ele connect</code> command. Remote assistants, including ChatGPT, connect over HTTPS MCP with your authorisation.</p>
         </div>
         <div class="connect">
           <div class="panel">
@@ -730,9 +730,9 @@
             <p class="muted" style="font-size:.95rem">Local apps talk to EleSync directly over MCP, with no internet involved.</p>
             <div class="apps"><span style="--c:#d08a62"><i></i>Claude Desktop</span><span><i></i>Claude Code</span><span><i></i>Cursor</span><span><i></i>Codex</span><span><i></i>Windsurf</span></div>
             <ul>
-              <li>Claude Desktop: one-click setup from the installer or any project page.</li>
-              <li>Coding agents: add the <code>elesync</code> command as an MCP server.</li>
-              <li>Project-bound entries can only see that one project.</li>
+              <li>One command: <code>ele connect claude</code>, <code>claude-code</code>, <code>cursor</code> or <code>windsurf</code>.</li>
+              <li>EleSync finds that client&rsquo;s MCP config, backs it up, and merges the server without removing others. Preview with <code>--dry-run</code>.</li>
+              <li>Claude Desktop can also be pre-wired by the installer, or bound to one project from a project page.</li>
             </ul>
           </div>
           <div class="panel">
@@ -742,8 +742,8 @@
             <div class="apps"><span style="--c:#10a37f"><i></i>ChatGPT</span><span style="--c:#4285f4"><i></i>Gemini</span><span style="--c:#ff68c9"><i></i>Grok</span><span style="--c:#9d8bc4"><i></i>Perplexity</span><span style="--c:#6b93f2"><i></i>Copilot</span><span style="--c:#22d3ee"><i></i>DeepSeek</span></div>
             <ul>
               <li><b>Connect AI</b> in the dashboard writes the setup steps for you.</li>
-              <li>Bearer token, mTLS or OAuth authorisation.</li>
-              <li>A built-in connection check confirms it works.</li>
+              <li><code>ele connect chatgpt</code> (and grok, gemini, and the other remote clients) prepares the HTTPS connector.</li>
+              <li>Bearer token, mTLS or OAuth authorisation, plus a built-in connection check.</li>
             </ul>
           </div>
           <div class="panel">
@@ -771,7 +771,7 @@
         <div class="head">
           <span class="eyebrow">Install</span>
           <h2>Up and running in a few minutes.</h2>
-          <p class="lede">Every release on GitHub includes a Windows installer, Linux and Apple Silicon macOS executables, and a Python package. It&rsquo;s free while EleSync is in beta, and there&rsquo;s nothing to sign up for.</p>
+          <p class="lede">EleSync 1.25.0 is free and open-source under Apache-2.0. Install from PyPI with <code>pip install elesync</code>, or download the Windows installer and Linux x86-64 builds from GitHub. Apple Silicon macOS executables, a Homebrew formula, and Docker Compose self-hosting are in the current source and ship with the next release. Nothing to sign up for.</p>
         </div>
         <div class="install">
           <div class="panel os featured">
@@ -782,7 +782,6 @@
               <li>Optionally pre-connect Claude Desktop, then open <b>EleSync</b> from the Start menu.</li>
             </ol>
             <div class="note"><b>Heads-up</b><span>The installer isn&rsquo;t code-signed yet, so SmartScreen may say &ldquo;Windows protected your PC&rdquo;. Choose <b style="color:var(--text)">More info</b>, then <b style="color:var(--text)">Run anyway</b>.</span></div>
-            <p class="faint" style="font-size:.9rem">Free code signing on Windows provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</p>
             <p class="faint" style="font-size:.9rem">Prefer no installer? Portable zips of the app and the <code>ele</code> command are attached to the same release.</p>
           </div>
 
@@ -805,31 +804,32 @@
           <div class="panel os">
             <div class="top"><h3>macOS &amp; Python</h3><span class="tag">Apple Silicon · Python 3.11+</span></div>
             <ol>
-              <li>On Apple Silicon, download <b>ele-macos</b> from the <a href="https://github.com/darknodebros/elesync/releases/latest">latest release</a>. No Python needed.</li>
-              <li>Or install <b>pipx</b> and the <b>elesync</b> package, then open the dashboard.</li>
+              <li>Install from PyPI with <b>pipx</b> or <code>pip install elesync</code>, then open the dashboard. This is the path for Intel Macs and any system with Python 3.11+.</li>
+              <li>Apple Silicon standalone builds (<b>ele-macos</b>, <b>EleSync-macos.zip</b>) are in the current source and attach to GitHub releases from the next version onward. A Homebrew tap formula lives in <code>packaging/homebrew/elesync.rb</code>; the public tap is upcoming with that release. Until then, use pipx or the source install.</li>
             </ol>
             <div class="term">
               <div class="tb"><span>terminal</span><span>shell</span></div>
-<pre><code><span class="p">$</span> chmod +x ele-macos
-<span class="p">$</span> ./ele-macos web
-<span class="c"># Intel Macs and other systems</span>
-<span class="p">$</span> pipx install elesync
-<span class="p">$</span> ele web</code></pre>
+<pre><code><span class="p">$</span> pipx install elesync
+<span class="p">$</span> ele web
+<span class="c"># or, inside a virtual environment</span>
+<span class="p">$</span> pip install elesync</code></pre>
             </div>
           </div>
 
           <div class="panel os">
-            <div class="top"><h3>From source</h3><span class="tag">Developers</span></div>
+            <div class="top"><h3>From source or Docker</h3><span class="tag">Developers · self-host</span></div>
             <ol>
-              <li>Clone the <a href="https://github.com/darknodebros/elesync">repository</a>.</li>
-              <li>Install it with pipx (or <code>pip install .</code> in a virtual environment).</li>
+              <li>Clone the <a href="https://github.com/darknodebros/elesync">repository</a> and install with pipx (or <code>pip install .</code>).</li>
+              <li>Or self-host with Docker Compose. The vault stays in a named volume and port 7477 is published on <code>127.0.0.1</code> only.</li>
             </ol>
             <div class="term">
               <div class="tb"><span>terminal</span><span>shell</span></div>
 <pre><code><span class="p">$</span> git clone https://github.com/darknodebros/elesync.git
 <span class="p">$</span> cd elesync
 <span class="p">$</span> pipx install .
-<span class="p">$</span> ele web</code></pre>
+<span class="p">$</span> ele web
+<span class="c"># self-host the dashboard</span>
+<span class="p">$</span> ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build</code></pre>
             </div>
           </div>
         </div>
@@ -869,15 +869,18 @@
           </div>
           <div class="panel chapter">
             <h3>Connect an assistant</h3>
-            <p>From the project page, choose Claude and select <b>Generate project connection</b>. EleSync gives you a command like this:</p>
+            <p>Wire a local client in one command. EleSync detects the MCP config, backs up any existing file, and merges its server:</p>
             <div class="term">
-              <div class="tb"><span>project-bound connection</span><span>powershell</span></div>
-<pre><code><span class="p">&gt;</span> ele --vault "D:\notes" onboard --target claude-desktop --project PROJECT_ID --name elesync-project-a1b2c3d4</code></pre>
+              <div class="tb"><span>one-command MCP wiring</span><span>shell</span></div>
+<pre><code><span class="p">$</span> ele --vault ~/EleSyncVault connect claude
+<span class="p">$</span> ele --vault ~/EleSyncVault connect claude-code
+<span class="p">$</span> ele --vault ~/EleSyncVault connect cursor
+<span class="p">$</span> ele --vault ~/EleSyncVault connect windsurf</code></pre>
             </div>
             <ol>
-              <li>Run it and restart Claude Desktop.</li>
-              <li>Ask Claude to <i>&ldquo;pull my project context from EleSync&rdquo;</i>. It answers with what it finds.</li>
-              <li>For ChatGPT, Gemini or Grok, open <b>Connect AI</b> and follow the generated HTTPS steps.</li>
+              <li>Restart the client, then ask it to <i>&ldquo;pull my project context from EleSync&rdquo;</i>.</li>
+              <li>For a project-only Claude Desktop entry, use <b>Generate project connection</b> on the project page.</li>
+              <li>For ChatGPT, Gemini or Grok, open <b>Connect AI</b> or run <code>ele connect chatgpt</code> and follow the generated HTTPS steps.</li>
             </ol>
           </div>
           <div class="panel chapter">
@@ -921,8 +924,8 @@
         <div class="panel honest">
           <span class="lamp hold">Good to know</span>
           <div>
-            <p><b style="color:var(--text)">Vaults are plaintext by default.</b> At-rest encryption is available when you want it. Keep backups either way, especially during the beta.</p>
-            <p>For remote connections use HTTPS with a Bearer token, mTLS or OAuth. <code>ele serve --transport http</code> refuses to expose an unauthenticated server beyond your machine unless you deliberately pass <code>--insecure</code>. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
+            <p><b style="color:var(--text)">Vaults are plaintext by default.</b> At-rest encryption is available when you want it. Keep backups either way.</p>
+            <p>HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active project and provider, even on loopback. <code>--insecure</code> can allow unencrypted network transport; it never waives authentication. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
           </div>
         </div>
       </div>
@@ -930,13 +933,10 @@
 
     <!-- Commands -->
     <section id="security-advisory">
-      <h2>Security advisory &amp; development update</h2>
+      <h2>Security advisory</h2>
       <p><strong>17 December 2026 — CVE-2026-86001: historical vulnerability, patched.</strong></p>
-      <p>The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; public beta 1.24.97 is outside the affected range.</p>
+      <p>The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; current releases, including 1.25.0, are outside the affected range.</p>
       <p>Users of affected versions should <a href="https://github.com/darknodebros/EleSync/releases/latest">upgrade to the latest supported release</a>. See the <a href="https://www.cve.org/CVERecord?id=CVE-2026-86001">official CVE record</a> and our <a href="https://github.com/darknodebros/EleSync/blob/master/docs/security/CVE-2026-86001.md">full security advisory</a>.</p>
-      <h3>Recent engineering progress</h3>
-      <p>Recent releases strengthened OAuth and project authorization, added manifest compatibility protection and backup rollback, restricted remote vault switching, and corrected bundled Claude Desktop setup. Maintainer-reported CI, dependency security audits and active-session authorization tests for 1.24.97 passed.</p>
-      <p>EleSync Connect is in development: automatic HTTP/SSE setup and local authentication and revocation diagnostics have passed. Final packaged connector tests and dashboard/PWA upgrade verification remain pending. Windows code signing remains outstanding. The existing public beta is available; the new Connect release is not yet qualified.</p>
       <p>Report suspected vulnerabilities privately to <a href="mailto:hello@elesync.dev">hello@elesync.dev</a>. Read our <a href="https://github.com/darknodebros/EleSync/blob/master/SECURITY.md">security policy</a>.</p>
     </section>
     <section id="commands">
@@ -950,6 +950,7 @@
           <div class="panel" style="padding:.6rem 1.6rem">
             <div class="cmdlist">
               <div><code>ele web</code><span>Open the local dashboard</span></div>
+              <div><code>ele connect cursor</code><span>Wire Claude, Claude Code, Cursor or Windsurf in one command</span></div>
               <div><code>ele doctor</code><span>Check installation health and fix common problems</span></div>
               <div><code>ele import memories.json</code><span>Import exported memories or notes</span></div>
               <div><code>ele add "…"</code><span>Save a memory in one line</span></div>
@@ -987,7 +988,7 @@
           </details>
           <details>
             <summary>Is it really free?</summary>
-            <div><p>Yes. EleSync is free to download and use, personally or commercially, while it is in public beta. There&rsquo;s no account, subscription or credit card. Expect rough edges, back up your vault, and please <a href="https://github.com/darknodebros/elesync/issues">report problems</a>.</p></div>
+            <div><p>Yes. EleSync is free and open-source under the Apache License 2.0. You can download and use it personally or commercially. There&rsquo;s no account, subscription or credit card. Back up your vault, and please <a href="https://github.com/darknodebros/elesync/issues">report problems</a>.</p></div>
           </details>
           <details>
             <summary>Do I need to be technical?</summary>
@@ -1007,11 +1008,11 @@
           </details>
           <details>
             <summary>Why does Windows warn me about the installer?</summary>
-            <div><p>The beta installer isn&rsquo;t code-signed yet, so SmartScreen doesn&rsquo;t recognise it. Choose <b>More info</b>, then <b>Run anyway</b>. You can verify every download against the <code>SHA256SUMS</code> file on the release page.</p></div>
+            <div><p>The Windows installer isn&rsquo;t code-signed yet, so SmartScreen doesn&rsquo;t recognise it. Choose <b>More info</b>, then <b>Run anyway</b>. You can verify every download against the <code>SHA256SUMS</code> file on the release page.</p></div>
           </details>
           <details>
             <summary>Is it open source?</summary>
-            <div><p>Yes. EleSync is open source under the Apache License 2.0. You can use it, change it, and redistribute it, including for commercial work, under that license. Older versions released under MIT keep their original licence.</p></div>
+            <div><p>Yes. EleSync is open source under the Apache License 2.0. You can use it, change it, and redistribute it, including for commercial work, under that license. Older versions keep the license attached to those specific releases.</p></div>
           </details>
         </div>
       </div>
@@ -1022,12 +1023,12 @@
       <div class="wrap">
         <span class="mark" aria-hidden="true"></span>
         <h2>Give your assistants a memory you own.</h2>
-        <p class="lede">Download the free beta, choose a vault, and start your first project today.</p>
+        <p class="lede">Download EleSync, choose a vault, and start your first project today.</p>
         <div class="actions">
-          <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download the free beta <span class="arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="btn primary" href="https://github.com/darknodebros/elesync/releases/latest">Download EleSync <span class="arrow" aria-hidden="true">&rarr;</span></a>
           <a class="btn" href="https://github.com/darknodebros/elesync#install">Install guide on GitHub</a>
         </div>
-        <p class="faint" style="font-size:.9rem">Windows · Linux · macOS Apple Silicon · No account needed. Your vault stays on your computer.</p>
+        <p class="faint" style="font-size:.9rem">Windows · Linux · macOS · PyPI · Docker · No account needed. Your vault stays on your computer.</p>
       </div>
     </section>
   </main>
@@ -1060,13 +1061,15 @@
         <h4>Project</h4>
         <ul>
           <li><a href="https://github.com/darknodebros/elesync">GitHub</a></li>
+          <li><a href="https://github.com/darknodebros/elesync/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/darknodebros/elesync/discussions">Discussions</a></li>
           <li><a href="https://github.com/darknodebros/elesync/issues">Report a problem</a></li>
           <li><a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">Security policy</a></li>
           <li><a href="https://github.com/darknodebros/elesync/blob/master/LICENSE">License</a></li>
         </ul>
       </div>
       <div class="legal">
-        <span>EleSync · free public beta</span>
+        <span>EleSync · free &amp; open-source (Apache-2.0)</span>
         <span>No tracking, no cookies, no scripts on this page.</span>
       </div>
     </div>

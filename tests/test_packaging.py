@@ -293,7 +293,7 @@ class TestReadmeStatusCounts(unittest.TestCase):
 
 class TestLandingPage(unittest.TestCase):
     """The public site is one self-contained page that points visitors at the
-    official repository so they can download the beta. It used to be a
+    official repository so they can download EleSync. It used to be a
     description-only holding page with no way to get the product."""
 
     @classmethod
@@ -370,7 +370,7 @@ class TestLandingPage(unittest.TestCase):
         ok = (
             '<meta property="og:image" '
             'content="https://elesync.dev/docs/media/elesync-demo-thumb.jpg">'
-            '<p>Free beta</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
+            '<p>Free and open-source</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
             "Download</a>"
         )
         self.assertEqual(self.verify_site.check_source(ok), [])
@@ -380,14 +380,6 @@ class TestLandingPage(unittest.TestCase):
             'src="docs/media/elesync-demo.mp4"></video>'
         )
         self.assertEqual(self.verify_site.check_source(ok + own_video), [])
-        self.assertEqual(
-            self.verify_site.check_source(
-                ok
-                + '<a href="https://signpath.io/">SignPath.io</a>'
-                + '<a href="https://signpath.org/">SignPath Foundation</a>'
-            ),
-            [],
-        )
         for bad in (
             ok.replace('property="og:image"', 'property="og:x"'),
             ok + '<meta property="og:video" content="https://tracker.example/v.mp4">',
@@ -405,10 +397,9 @@ class TestLandingPage(unittest.TestCase):
             ok + '<link rel="stylesheet" href="https://github.com/darknodebros/elesync/x.css">',
             ok + '<a href="https://evil.example/elesync">mirror</a>',
             ok + '<a href="https://github.com/darknodebros/elesync-fake">fork</a>',
-            ok + '<a href="https://signpath.io.evil.example/">SignPath.io</a>',
-            ok + '<a href="https://signpath.org/extra">SignPath Foundation</a>',
-            ok.replace("Free beta", "Free"),
-            "<p>beta</p>",
+            ok + '<a href="https://codesign.example/">Code signing</a>',
+            ok + '<a href="https://github.com/darknodebros/elesync-docs">docs fork</a>',
+            "<p>missing download link</p>",
         ):
             with self.subTest(bad=bad):
                 self.assertNotEqual(self.verify_site.check_source(bad), [])
@@ -418,20 +409,15 @@ class TestLandingPage(unittest.TestCase):
         self.assertIn("local-first AI workspace", self.html)
         self.assertEqual(self.html.count("<main>"), 1)
 
-    def test_download_pages_attribute_signpath_foundation(self):
-        html_attribution = (
-            'Free code signing on Windows provided by <a href="https://signpath.io/">SignPath.io</a>, '
-            'certificate by <a href="https://signpath.org/">SignPath Foundation</a>.'
-        )
-        self.assertIn(html_attribution, self.html)
+    def test_download_pages_keep_unsigned_windows_guidance(self):
+        self.assertIn("isn&rsquo;t code-signed yet", self.html)
+        self.assertIn("SHA256SUMS", self.html)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
-        linked = (
-            "Free code signing on Windows provided by [SignPath.io](https://signpath.io/), "
-            "certificate by [SignPath Foundation](https://signpath.org/)."
-        )
-        self.assertIn(linked, readme)
-        self.assertIn(linked, setup)
+        self.assertIn("The installer is not code-signed yet", readme)
+        self.assertIn("The installer is not code-signed yet", setup)
+        self.assertIn("More info", readme)
+        self.assertIn("More info", setup)
 
 
 class TestPyInstallerSpec(unittest.TestCase):
@@ -509,13 +495,19 @@ class TestLicenseMetadata(unittest.TestCase):
         self.assertIn('Homepage = "https://elesync.dev/"', text)
         self.assertIn('Repository = "https://github.com/darknodebros/elesync"', text)
 
-    def test_metadata_and_readme_say_beta(self):
-        """The beta launched while pyproject still said Production/Stable."""
+    def test_metadata_and_readme_position_open_source(self):
+        """Landing copy and README must present EleSync as free and open-source."""
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         status = re.findall(r'"(Development Status :: [^"]+)"', text)
         self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        self.assertNotIn("public beta", text.lower())
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Free public beta", readme[: readme.index("## The five-minute path")])
+        intro = readme[: readme.index("## The five-minute path")]
+        self.assertIn("Free & open-source (Apache-2.0)", intro)
+        self.assertNotIn("public beta", readme.lower())
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("public beta", html.lower())
+        self.assertIn("Apache-2.0", html)
 
     def test_license_is_apache_2(self):
         text = (ROOT / "LICENSE").read_text(encoding="utf-8")
