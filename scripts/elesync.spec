@@ -73,7 +73,7 @@ if sys.platform == "win32":
                             StringStruct("InternalName", "ele"),
                             StringStruct(
                                 "LegalCopyright",
-                                "Copyright (c) 2026 Alphanymous. All rights reserved.",
+                                "Copyright 2026 Alphanymous",
                             ),
                             StringStruct("OriginalFilename", "ele.exe"),
                             StringStruct("ProductName", "EleSync"),

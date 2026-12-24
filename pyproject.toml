@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elesync"
-version = "1.24.97"
+version = "1.25.0"
 description = "Local-first AI project workspace — a private vault where approved assistants share context, knowledge, and tasks."
 readme = "README.md"
-license = "LicenseRef-EleSync-Public-Beta"
+license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 keywords = ["mcp", "ai-memory", "local-first", "claude", "chatgpt", "gemini",
@@ -41,8 +41,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-semantic = ["fastembed>=0.7.0,<0.11.0", "pillow>=13.0.0"]
-dev = ["pytest>=9.1.1", "httpx2>=2.8.0", "ruff==0.17.7", "mypy==2.4.1", "pre-commit==4.7.0"]
+semantic = ["fastembed>=0.7.0,<0.10.0", "pillow>=13.0.0"]
+dev = ["pytest>=9.1.1", "httpx2>=2.8.0", "ruff==0.17.8", "mypy==2.5.0", "pre-commit==4.7.0"]
 
 [dependency-groups]
 ci = ["build", "twine", "wheel", "pip-audit==2.10.1", "pip==26.3.1", "setuptools"]
@@ -53,8 +53,9 @@ ele = "elesync.cli:main"
 elesync = "elesync.mcp_server:main"
 
 [project.urls]
-Homepage = "https://github.com/darknodebros/elesync"
+Homepage = "https://elesync.dev/"
 Repository = "https://github.com/darknodebros/elesync"
+Source = "https://github.com/darknodebros/elesync"
 Issues = "https://github.com/darknodebros/elesync/issues"
 
 [tool.setuptools]

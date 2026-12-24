@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/darknodebros/elesync/security/advisories/new
+    about: Please report security issues privately. Do not open a public issue.
+  - name: EleSync website
+    url: https://elesync.dev/
+    about: Product overview, demo, and download links.
