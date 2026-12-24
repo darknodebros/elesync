@@ -116,8 +116,6 @@ Download `EleSync-Setup.exe` from the
 The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected
 your PC". Choose **More info**, then **Run anyway**.
 
-Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
 The installer asks where to keep the vault and visibly lists the AI assistants available
 from **Connect AI** after installation:
 

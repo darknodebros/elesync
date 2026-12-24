@@ -133,9 +133,6 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$ver]' section — refusing to cut a release with empty notes"
             exit 1
           fi
-          # SignPath Foundation requires this attribution on every download page,
-          # including the GitHub Releases page that serves the Windows installer.
-          printf '\nFree code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).\n' >> NOTES.md
           echo "--- notes ---"; cat NOTES.md
 
       - name: Create the release as a DRAFT (assets must land before publish)
