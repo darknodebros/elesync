@@ -30,7 +30,7 @@ function syncThemeChrome() {
   if (meta) meta.setAttribute('content', THEME_COLORS[currentTheme()]);
   applyThemeImages();
   const button = document.getElementById('theme-switch');
-  if (button) button.textContent = currentTheme() === 'cosmic' ? 'Classic theme' : 'Cosmic theme';
+  if (button) button.textContent = currentTheme() === 'cosmic' ? 'Violet theme' : 'Graphite theme';
   // The graphs paint their own backdrop, so they redraw in the new colours.
   if (typeof graphScene !== 'undefined' && graphScene) graphScene.restyle();
   if (typeof homeGraphScene !== 'undefined' && homeGraphScene) homeGraphScene.restyle();

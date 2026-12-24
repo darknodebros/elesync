@@ -19,6 +19,8 @@ All notable changes to EleSync are documented here. The format follows
 
 ### Fixed
 
+- Home now shows the active-project card again, the sidebar keeps long labels on one line, Memories cards no longer leave a blank column or cut preview text mid-word, and empty Home/Graph states offer Import and New project.
+- elesync.dev keeps the Download button on phones, wraps the security advisory and long commands, loads self-hosted Geist, and uses a real Home screenshot plus a product-frame demo poster.
 - Windows OAuth client registration no longer crashes when several processes initialize the shared lock file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.
 
 ### Security

@@ -267,7 +267,9 @@ async function loadGraph(refreshProjects = false) {
       ? `${data.shown.toLocaleString()} memories · ${hubs('project')} projects · ${hubs('tag')} shared tags · ${data.edges.length.toLocaleString()} connections`
         + (links ? ` · ${links.toLocaleString()} direct link${links === 1 ? '' : 's'}` : '')
         + (data.truncated ? ` · Showing the newest ${data.shown.toLocaleString()} of ${data.total.toLocaleString()}; choose a project to narrow the view` : '')
-      : 'No memories here yet. Save or import memories to start your graph.';
+      : 'No memories here yet. Import an archive or create a project to start your graph.';
+    const emptyActions = document.getElementById('graph-empty-actions');
+    if (emptyActions) emptyActions.hidden = Boolean(data.shown);
     document.getElementById('graph-search').value = '';
     renderGraph(data);
   } catch (error) {
@@ -276,6 +278,8 @@ async function loadGraph(refreshProjects = false) {
     graphScene = null;
     document.getElementById('graph-inspector').textContent = 'Use Refresh to try again.';
     status.textContent = 'Could not load graph: ' + error.message;
+    const emptyActions = document.getElementById('graph-empty-actions');
+    if (emptyActions) emptyActions.hidden = true;
   }
 }
 

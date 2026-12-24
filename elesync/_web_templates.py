@@ -73,7 +73,7 @@ _HTML = """<!DOCTYPE html>
     <button type="button" class="nav-item active" onclick="go('overview')" id="nav-overview"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-squares-four"/></svg></span><span class="nav-label nav-label-desktop">Home</span><span class="nav-label nav-label-mobile">Home</span></button>
     <button type="button" class="nav-item nav-project-library" onclick="go('projects')" id="nav-projects"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-folders"/></svg></span><span class="nav-label nav-label-desktop">Projects</span><span class="nav-label nav-label-mobile">Projects</span></button>
     <button type="button" class="nav-item" onclick="go('browse')" id="nav-browse"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-brain"/></svg></span><span class="nav-label nav-label-desktop">Memories</span><span class="nav-label nav-label-mobile">Memories</span></button>
-    <button type="button" class="nav-item" onclick="go('graph')" id="nav-graph"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-git-merge"/></svg></span><span class="nav-label">Knowledge graph</span></button>
+    <button type="button" class="nav-item" onclick="go('graph')" id="nav-graph"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-git-merge"/></svg></span><span class="nav-label nav-label-desktop">Knowledge graph</span><span class="nav-label nav-label-mobile">Graph</span></button>
     <button type="button" class="nav-item write-only" onclick="go('add')" id="nav-add"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-plus"/></svg></span><span class="nav-label nav-label-desktop">New memory</span><span class="nav-label nav-label-mobile">Add</span></button>
     <button type="button" class="nav-item write-only" onclick="go('import')" id="nav-import"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-download-simple"/></svg></span><span class="nav-label nav-label-desktop">Import</span><span class="nav-label nav-label-mobile">Import</span></button>
     <button type="button" class="nav-item write-only" onclick="go('connect')" id="nav-connect" title="AI collaborators"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-plugs-connected"/></svg></span><span class="nav-label nav-label-desktop">AI collaborators</span><span class="nav-label nav-label-mobile">AI</span></button>
@@ -82,10 +82,12 @@ _HTML = """<!DOCTYPE html>
     <button type="button" class="nav-item nav-mobile-more" id="nav-mobile-more" onclick="toggleMobileMore()" aria-expanded="false" aria-controls="mobile-more-sheet"><span class="icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-dots-three"/></svg></span><span class="nav-label nav-label-mobile">More</span></button>
   </nav>
   <div class="sidebar-footer">
-    <span id="vault-path">Loading\u2026</span><br>
-    <button type="button" class="vault-switch" onclick="vaultDialog()">Switch vault</button>
-    <button type="button" class="theme-switch" id="theme-switch" onclick="toggleTheme()">Classic theme</button>
-    <button class="pwa-install" id="pwa-install" type="button" onclick="installEleSyncApp()">Install app</button>
+    <span id="vault-path" title="Vault folder">Loading\u2026</span>
+    <div class="sidebar-footer-actions">
+      <button type="button" class="vault-switch" onclick="vaultDialog()">Switch vault</button>
+      <button type="button" class="theme-switch" id="theme-switch" onclick="toggleTheme()">Violet theme</button>
+      <button class="pwa-install" id="pwa-install" type="button" onclick="installEleSyncApp()">Install app</button>
+    </div>
   </div>
 </aside>
 <!-- Phones show five tabs; the other destinations open from "More". -->
@@ -117,8 +119,7 @@ _HTML = """<!DOCTYPE html>
       <div id="workspace-projects" class="workspace-project-strip cc-project-strip"><div class="empty-sub">Loading your projects…</div></div>
       <div id="overview-health" class="cc-health" role="status" aria-label="Vault health"></div>
       <main class="cc-command-grid">
-        <div class="cc-hero-graph"><canvas id="home-graph" role="img" aria-label="Your memories as a live graph. Click to open the knowledge graph." title="Open the knowledge graph"></canvas></div>
-        <section class="active-project-card dashboard-card cc-active-project" id="overview-active-project"><div class="empty-state compact"><div class="empty-icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-folders"/></svg></div><div class="empty-text">Your project workspace will appear here.</div><div class="empty-sub">Select a project above to see its memories, notes, and activity.</div><button class="btn btn-primary btn-sm" onclick="go('projects')">Open projects →</button></div></section>
+        <section class="active-project-card dashboard-card cc-active-project" id="overview-active-project"><div class="empty-state compact"><div class="empty-icon"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-folders"/></svg></div><div class="empty-text">Your project workspace will appear here.</div><div class="empty-sub">Import an archive or create a project to see its memories, notes, and activity.</div><div class="active-project-actions"><button class="btn btn-primary btn-sm" onclick="newProject()">New project</button><button class="btn btn-sm" onclick="go('import')">Import</button></div></div></section>
         <aside class="workspace-stats cc-stats"><button class="workspace-stat-card cyan" onclick="go('browse')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-brain"/></svg></span><strong id="overview-memories">…</strong><small>Memories</small><em>Open →</em></button><button class="workspace-stat-card violet" onclick="go('browse')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-note"/></svg></span><strong id="overview-notes">…</strong><small>Notes</small><em>Open →</em></button><button class="workspace-stat-card amber" onclick="go('conflicts')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-git-merge"/></svg></span><strong id="overview-review">…</strong><small>To review</small><em>Open →</em></button></aside>
         <section class="dashboard-card collaborators-card cc-collaborators"><div class="dashboard-card-heading"><div><h2>Who can use this project</h2></div><button class="text-button" onclick="go('connect')">Manage →</button></div><div class="collaborator-list" id="overview-collaborators"><div class="empty-state compact"><div class="empty-text">No AI collaborators connected.</div><div class="empty-sub">Connect an assistant when your project is ready.</div></div></div></section>
         <section class="dashboard-card overview-import-card cc-imports"><div class="dashboard-card-heading"><div><h2>Bring knowledge in</h2></div><button class="text-button" onclick="go('import')">View all →</button></div><p class="dashboard-card-subtitle">Bring in your past conversations and knowledge.</p><div class="overview-import-grid"><button onclick="go('import')"><span class="import-tile-icon chatgpt-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-open-ai-logo"/></svg></span><span><strong>ChatGPT Archive</strong><small>.json or .zip</small></span></button><button onclick="go('import')"><span class="import-tile-icon claude-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-asterisk"/></svg></span><span><strong>Claude Export</strong><small>.json</small></span></button><button onclick="go('import')"><span class="import-tile-icon gemini-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-star-four"/></svg></span><span><strong>Gemini Export</strong><small>.json</small></span></button><button onclick="go('import')"><span class="import-tile-icon whatsapp-tile"><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-whatsapp-logo"/></svg></span><span><strong>WhatsApp Chats</strong><small>.txt or .zip</small></span></button></div><button class="overview-dropzone" onclick="go('import')"><span><svg class="ph" aria-hidden="true" focusable="false"><use href="#ph-upload-simple"/></svg></span><strong>Choose files to import</strong><small>Open Import to browse or drop files</small></button></section>
@@ -135,6 +136,10 @@ _HTML = """<!DOCTYPE html>
       <div class="graph-toolbar"><label for="graph-project">Project</label><select id="graph-project" onchange="loadGraph()"><option value="">All memories</option></select><span class="graph-views" role="group" aria-label="Graph view"><button type="button" class="btn active" id="graph-view-cloud" aria-pressed="true" onclick="graphSetView('cloud')">Cloud</button><button type="button" class="btn" id="graph-view-atlas" aria-pressed="false" onclick="graphSetView('atlas')">Atlas</button></span><button class="btn" onclick="loadGraph()">Refresh</button><button class="btn" onclick="graphZoom(1.25)" aria-label="Zoom in">+</button><button class="btn" onclick="graphZoom(0.8)" aria-label="Zoom out">−</button><button class="btn" onclick="graphReset()">Reset view</button></div>
       <label class="graph-search" for="graph-search">Find a memory or tag<input id="graph-search" type="search" placeholder="Search the graph…" oninput="graphFind(this.value)"></label>
       <p id="graph-status" role="status" aria-live="polite"></p>
+      <div class="graph-empty-actions" id="graph-empty-actions" hidden>
+        <button type="button" class="btn btn-primary" onclick="go('import')">Import</button>
+        <button type="button" class="btn" onclick="newProject()">New project</button>
+      </div>
       <div class="graph-layout"><div class="graph-stage"><canvas id="knowledge-graph" tabindex="0" role="img" aria-label="Interactive knowledge graph. Use arrow keys to move between nodes and Enter to open a memory."></canvas><div class="graph-controls" id="graph-controls"></div><div class="graph-legend" aria-hidden="true"><span><i class="dot dot-project"></i>Project</span><span><i class="dot dot-tag"></i>Shared tag</span><span><i class="dot dot-memory"></i>Memory</span></div></div><aside id="graph-inspector" aria-live="polite"><p>Select a star, tag or project to see how your memories connect.</p></aside></div>
     </div>
     <div class="page" id="page-browse">
@@ -358,10 +363,15 @@ _HTML = """<!DOCTYPE html>
           <p class="hub-card-copy">Give each project a clear home for its chats, notes, decisions, and memories.</p>
         </div>
       </div>
-      <div class="card mb-16">
-        <div class="card-title">Create a project</div>
-        <div class="card-hint">Start with a name. You can add imports, notes, memories, and AI access next.</div>
-        <form class="row-wrap" id="project-create-form" onsubmit="event.preventDefault();createProject()"><label class="sr-only" for="project-name">Project name</label><input class="search-input field-narrow" id="project-name" placeholder="Project name"><label class="sr-only" for="project-description">Project description</label><input class="search-input field-wide" id="project-description" placeholder="What are you working on? (optional)"><button type="submit" class="btn btn-primary">Create project</button></form>
+      <div class="card mb-16" id="project-create-card">
+        <div class="project-create-head">
+          <div>
+            <div class="card-title">Create a project</div>
+            <div class="card-hint">Start with a name. You can add imports, notes, memories, and AI access next.</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="project-create-toggle" hidden onclick="toggleProjectCreate()">New project</button>
+        </div>
+        <form class="row-wrap" id="project-create-form" onsubmit="event.preventDefault();createProject()"><label class="sr-only" for="project-name">Project name</label><input class="search-input field-narrow" id="project-name" placeholder="Project name"><label class="sr-only" for="project-description">Project description</label><input class="search-input field-wide" id="project-description" placeholder="Short description"><button type="submit" class="btn btn-primary">Create project</button></form>
         <button type="button" class="text-button discovery-launch" onclick="findProjectsInHistory()">Or let EleSync find projects in your history →</button>
       </div>
       <div id="project-discovery"></div>
@@ -470,7 +480,7 @@ _HTML = """<!DOCTYPE html>
     <label class="add-label" for="setup-vault-path">Where should EleSync keep your memories?</label>
     <input class="search-input w-full mt-8 mb-14" id="setup-vault-path" type="text" placeholder="C:\\Users\\you\\EleSyncVault" autocomplete="off">
     <div class="setup-hint">This folder stays on your computer. You can switch vaults later from the vault menu.</div>
-    <label class="setup-choice"><input type="checkbox" id="setup-protect"> Protect dashboard and remote access with a username and password <span class="text-muted">(recommended)</span></label>
+    <label class="setup-choice"><input type="checkbox" id="setup-protect"><span class="setup-choice-copy">Protect dashboard and remote access with a username and password <span class="text-muted">(recommended)</span></span></label>
     <div id="setup-pass-fields" style="display:none">
       <div class="mb-12"><input class="search-input w-full" id="setup-username" type="text" placeholder="Username" autocomplete="username"></div>
       <div class="mb-12"><input class="search-input w-full" id="setup-pass" type="password" placeholder="Password" autocomplete="new-password"></div>

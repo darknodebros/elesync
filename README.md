@@ -22,6 +22,8 @@ EleSync is a private, local-first workspace your AI tools can share. Durable con
 
 **[▶ Watch the 90-second demo](https://elesync.dev/#demo)**: import your history, let Claude save a fact, catch a contradiction and hand the project to Grok. ([Video file on GitHub](docs/media/elesync-demo.mp4).)
 
+![EleSync Home: active project, connected assistants, and vault stats](docs/screenshots/dashboard-home.png)
+
 ![Project AI Access: choose which assistants can see each project](docs/screenshots/dashboard-project-access.png)
 
 ![Contradiction detection when two assistants disagree](docs/screenshots/dashboard-contradiction.png)

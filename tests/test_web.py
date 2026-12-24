@@ -2885,7 +2885,5 @@ class TestSecondReviewPolish(WebServerTestCase):
         with urlopen(_url(self.port, "/static/dashboard.css"), timeout=5) as r:
             dashboard = r.read().decode()
         self.assertNotIn(".cc-health { flex-wrap:nowrap;", command_center)
-        self.assertIn(
-            "@media (max-width:700px) { .project-tabs { flex-wrap:wrap; overflow-x:visible; } }",
-            dashboard,
-        )
+        self.assertIn(".project-tabs { flex-wrap:nowrap; overflow-x:auto;", dashboard)
+        self.assertNotIn(".project-tabs { flex-wrap:wrap; overflow-x:visible; }", dashboard)

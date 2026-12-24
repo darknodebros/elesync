@@ -3,7 +3,7 @@
 :root { --cc-bg:var(--bg); --cc-panel:var(--surface); --cc-line:rgb(var(--accent-rgb) / .2); --cc-muted:var(--text3); --cc-cyan:var(--accent2); --cc-violet:var(--accent); }
 body:has(#page-overview.cc-overview) { background:var(--cc-bg); }
 body:has(#page-overview.cc-overview.active) .topbar { display:none; }
-body:has(#page-overview.cc-overview) .cc-sidebar { width:178px; min-width:178px; border-right:1px solid rgb(var(--accent-rgb) / .18); background:linear-gradient(180deg,var(--surface),var(--surface)); }
+body:has(#page-overview.cc-overview) .cc-sidebar { width:204px; min-width:204px; border-right:1px solid rgb(var(--accent-rgb) / .18); background:linear-gradient(180deg,var(--surface),var(--surface)); }
 body:has(#page-overview.cc-overview) .cc-sidebar-brand { min-height:180px; padding:20px 14px 16px; align-items:flex-end; overflow:hidden; border-color:rgb(var(--accent-rgb) / .18); }
 body:has(#page-overview.cc-overview) .cc-sidebar-brand .sidebar-brand-lockup { position:absolute; top:11px; left:32px; width:114px; height:114px; object-fit:cover; object-position:center top; clip-path:inset(0 0 27% 0); mix-blend-mode:screen; filter:drop-shadow(0 0 12px rgb(var(--accent2-rgb) / .65)) drop-shadow(0 0 20px rgb(var(--accent-rgb) / .45)); -webkit-mask-image:radial-gradient(ellipse at 50% 42%,#000 39%,rgba(0,0,0,.9) 55%,rgba(0,0,0,.38) 69%,transparent 81%); mask-image:radial-gradient(ellipse at 50% 42%,#000 39%,rgba(0,0,0,.9) 55%,rgba(0,0,0,.38) 69%,transparent 81%); }
 body:has(#page-overview.cc-overview) .nav { padding:9px 10px; }
@@ -63,7 +63,7 @@ body:has(#page-overview.cc-overview) .content { max-width:none; padding:20px 26p
 
 /* The knowledge library separates scanning from inspection: cards are concise,
    while the existing detail panel owns the complete editable record. */
-#page-browse { max-width:1180px; margin:0 auto; }.memory-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }.memory-day { margin:18px 0 22px; }.memory-card { min-height:118px; margin:0; padding:12px 13px; background:var(--surface); }.memory-card-top { margin-bottom:7px; }.memory-card-copy h3 { overflow:hidden; color:var(--text); font-size:13px; line-height:1.3; text-overflow:ellipsis; white-space:nowrap; }.memory-card-copy p { display:-webkit-box; overflow:hidden; margin-top:5px; color:var(--text2); font-size:12px; line-height:1.45; -webkit-box-orient:vertical; -webkit-line-clamp:2; }.memory-card .memory-meta { margin-top:9px; }.memory-card .mem-tags { overflow:hidden; flex-wrap:nowrap; }.memory-card .memory-open { color:var(--accent2); }.conversation-card h3 { font-size:13px; }.pwa-install { display:block; width:100%; margin-top:8px; padding:6px 8px; border:1px solid rgb(var(--accent2-rgb) / .34); border-radius:var(--radius-sm); background:rgb(var(--accent2-rgb) / .14); color:var(--accent2); font-size:12px; font-weight:600; }.pwa-install:hover { border-color:var(--accent2); box-shadow:none; }
+#page-browse { max-width:1180px; margin:0 auto; }.memory-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }.memory-card-grid > .memory-card:only-child { grid-column:1 / -1; }.memory-day { margin:18px 0 22px; }.memory-card { min-height:118px; margin:0; padding:12px 13px; background:var(--surface); }.memory-card-top { margin-bottom:7px; }.memory-card-copy h3 { overflow:hidden; color:var(--text); font-size:13px; line-height:1.3; text-overflow:ellipsis; white-space:nowrap; }.memory-card-copy p { display:-webkit-box; overflow:hidden; margin-top:5px; color:var(--text2); font-size:12px; line-height:1.45; -webkit-box-orient:vertical; -webkit-line-clamp:2; }.memory-card .memory-meta { margin-top:9px; }.memory-card .mem-tags { overflow:hidden; flex-wrap:nowrap; }.memory-card .memory-open { color:var(--accent2); }.conversation-card h3 { font-size:13px; }.pwa-install { display:inline-flex; width:auto; margin-top:0; padding:4px 8px; border:1px solid rgb(var(--accent2-rgb) / .34); border-radius:var(--radius-sm); background:rgb(var(--accent2-rgb) / .14); color:var(--accent2); font-size:12px; font-weight:600; }.pwa-install:hover { border-color:var(--accent2); box-shadow:none; }
 @media (max-width:700px) { .memory-card-grid { grid-template-columns:1fr; }.memory-card { min-height:104px; }.pwa-install { display:none; } }
 
 /* One continuous menu, with the wordmark centered under the elephant. */
@@ -438,6 +438,15 @@ p, .empty-sub, .dashboard-card-subtitle { text-wrap:pretty; }
 .dialog-actions { display:flex; gap:8px; justify-content:flex-end; }
 .dialog-top { margin-top:12vh; }
 .field-narrow { flex:1; min-width:180px; } .field-wide { flex:2; min-width:220px; }
+.project-create-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+#project-create-card.is-collapsed #project-create-form,
+#project-create-card.is-collapsed .discovery-launch,
+#project-create-card.is-collapsed .card-hint { display:none; }
+#project-create-card.is-collapsed { padding-bottom:14px; }
+.collaborator-connect { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; margin-top:8px; padding:9px 10px; border:1px dashed var(--border2); border-radius:var(--radius); background:transparent; color:var(--text); text-align:left; cursor:pointer; }
+.collaborator-connect strong, .collaborator-connect small { display:block; }
+.collaborator-connect small { margin-top:3px; color:var(--text3); font-size:12px; }
+@media (max-width:700px) { .field-narrow, .field-wide { min-width:0; flex:1 1 100%; } }
 .card-hint { color:var(--text2); font-size:13px; margin-bottom:12px; }
 .form-error { color:var(--danger); font-size:12px; margin-bottom:10px; }
 .form-error.my-10 { margin-top:10px; margin-bottom:10px; }
