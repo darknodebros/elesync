@@ -141,7 +141,8 @@ body:has(#page-overview.cc-overview) .content { max-width:none; padding:20px 26p
 @media (max-width:700px) {
   .cc-project-strip { grid-template-columns:1fr 1fr; }
   .cc-command-grid .cc-active-project .empty-workspace-copy,
-  .cc-command-grid .active-project-content { max-width:100%; }
+  .cc-command-grid .active-project-content { max-width:calc(100% - 132px); }
+  .cc-command-grid .cc-active-project::after { width:148px; height:148px; right:-8px; opacity:.28; }
 }
 .cc-header-actions .btn-primary { white-space:nowrap; }
 

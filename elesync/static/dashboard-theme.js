@@ -12,6 +12,8 @@ const THEME_IMAGES = [
   ['link[rel="icon"]', 'href', '/static/elesync-favicon.png', '/static/elesync-favicon-cosmic.png'],
   ['link[rel="apple-touch-icon"]', 'href', '/static/elesync-main-logo.png', '/static/elesync-main-logo-cosmic.png'],
   ['img.sidebar-brand-lockup', 'src', '/static/elesync-main-logo.webp', '/static/elesync-main-logo-cosmic.webp'],
+  ['img.pairing-logo', 'src', '/static/elesync-ui-elephant-v2.webp', '/static/elesync-ui-elephant-v2-cosmic.webp'],
+  ['link[rel="preload"][as="image"]', 'href', '/static/elesync-ui-elephant-v2.webp', '/static/elesync-ui-elephant-v2-cosmic.webp'],
 ];
 
 function currentTheme() { return document.documentElement.dataset.theme === 'cosmic' ? 'cosmic' : 'classic'; }

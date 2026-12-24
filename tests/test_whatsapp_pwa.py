@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -242,7 +243,27 @@ class TestPwaAssets(unittest.TestCase):
         )
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["scope"], "/")
-        self.assertEqual(manifest["icons"][0]["src"], "/static/elesync-main-logo-cosmic.png")
+        icons = manifest["icons"]
+        sizes = {(icon["sizes"], icon["purpose"]) for icon in icons}
+        self.assertEqual(
+            sizes,
+            {
+                ("192x192", "any"),
+                ("512x512", "any"),
+                ("192x192", "maskable"),
+                ("512x512", "maskable"),
+            },
+        )
+        for icon in icons:
+            self.assertEqual(icon["type"], "image/png")
+            self.assertNotEqual(icon["sizes"], "any")
+            path = ROOT / "elesync" / icon["src"].lstrip("/")
+            self.assertTrue(path.is_file(), icon["src"])
+            data = path.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", icon["src"])
+            width, height = struct.unpack(">II", data[16:24])
+            expected = tuple(int(part) for part in icon["sizes"].split("x"))
+            self.assertEqual((width, height), expected, icon["src"])
         share_target = manifest["share_target"]
         self.assertEqual(share_target["action"], "/share-target")
         self.assertEqual(share_target["method"], "POST")
@@ -256,7 +277,11 @@ class TestPwaAssets(unittest.TestCase):
             encoding="utf-8"
         )
         template = (ROOT / "elesync" / "_web_templates.py").read_text(encoding="utf-8")
-        self.assertIn("elesync-pwa-v80", worker)
+        self.assertIn("elesync-pwa-v82", worker)
+        self.assertIn("/static/elesync-icon-192.png", worker)
+        self.assertIn("/static/elesync-icon-512.png", worker)
+        self.assertIn("/static/elesync-icon-192-maskable.png", worker)
+        self.assertIn("/static/elesync-icon-512-maskable.png", worker)
         self.assertIn("/static/elesync-main-logo-cosmic.webp", worker)
         self.assertIn("/static/elesync-favicon-cosmic.png", worker)
         self.assertIn("/static/dashboard-api.js", worker)
@@ -289,6 +314,20 @@ class TestPwaAssets(unittest.TestCase):
         pwa = (ROOT / "elesync" / "static" / "dashboard-pwa.js").read_text(encoding="utf-8")
         self.assertIn("beforeinstallprompt", pwa)
         self.assertIn("appinstalled", pwa)
+
+    def test_home_hero_graph_and_gold_elephant_are_wired(self):
+        template = (ROOT / "elesync" / "_web_templates.py").read_text(encoding="utf-8")
+        graph_js = (ROOT / "elesync" / "static" / "dashboard-graph.js").read_text(encoding="utf-8")
+        dashboard_js = (ROOT / "elesync" / "static" / "dashboard.js").read_text(encoding="utf-8")
+        cosmic_css = (ROOT / "elesync" / "static" / "dashboard-theme-cosmic.css").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('<canvas id="home-graph"', template)
+        self.assertIn("async function loadHomeGraph()", graph_js)
+        self.assertIn("loadHomeGraph()", graph_js)
+        self.assertIn("loadHomeGraph()", dashboard_js)
+        self.assertIn("url('/static/elesync-main-logo-cosmic.webp')", cosmic_css)
+        self.assertNotIn("elesync-main-logo.webp", cosmic_css)
 
     def test_copilot_csv_preview_detects_supported_headers(self):
         preview = preview_csv("Conversation,Time,Author,Message\nTrip,2026-01-01,User,Hello\n")
