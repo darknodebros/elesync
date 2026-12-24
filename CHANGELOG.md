@@ -6,22 +6,27 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-24
+
+EleSync 1.26.0 ships Apple Silicon macOS builds, one-command MCP client wiring, Docker Compose self-hosting, and a visual refresh of the dashboard and website.
+
 ### Added
 
-- `ele connect` now wires Claude Desktop, Claude Code, Cursor, and Windsurf in one command. It detects the client MCP config on Linux, macOS, and Windows, writes a timestamped backup, merges the EleSync server without removing other MCP servers, and supports `--dry-run` plus the global `--vault` flag.
-- Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) with a smoke test, portable SHA-256 checksums, and a Homebrew formula template.
+- Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) in the release workflow, with a smoke test, portable SHA-256 checksums, and a Homebrew formula at `packaging/homebrew/elesync.rb`.
 - Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
+- `ele connect` now wires Claude Desktop (`claude`), Claude Code (`claude-code`), Cursor, and Windsurf in one command. It detects the client MCP config on Linux, macOS, and Windows, writes a timestamped backup, merges the EleSync server without removing other MCP servers, and supports `--dry-run` plus the global `--vault` flag.
 
 ### Changed
 
-- Website, README, and security notes now describe EleSync as free and open-source under Apache-2.0. Old beta banners, download CTAs, and stale Connect-release disclaimers are removed.
+- Website, README, and security notes now describe EleSync as free and open-source under Apache-2.0. Public-beta banners, download CTAs, and stale Connect-release notices are removed.
 - Removed unused Windows code-signing attribution from the website, README, setup guide, security notes, and GitHub Release notes. Current releases are unsigned; verify downloads against `SHA256SUMS`.
+- Local web dashboard: Home shows the active-project card, the sidebar is 204px so labels stay on one line, Memories cards span the row with ellipsis previews, Home collaborators collapse behind Connect, the theme switch names Graphite and Violet, mobile project tabs stay on one scrolling row, and empty Home and Graph states offer Import and New project.
+- elesync.dev: styled security advisory, mobile header with a visible Download button, a real Home screenshot, product-frame demo poster and OG image, wrapped mobile commands, and self-hosted Geist.
+- README screenshots were refreshed, including the Home screenshot, AI Access screenshot, and product-frame demo thumbnail.
 
 ### Fixed
 
-- Home now shows the active-project card again, the sidebar keeps long labels on one line, Memories cards no longer leave a blank column or cut preview text mid-word, and empty Home/Graph states offer Import and New project.
-- elesync.dev keeps the Download button on phones, wraps the security advisory and long commands, loads self-hosted Geist, and uses a real Home screenshot plus a product-frame demo poster.
-- Windows OAuth client registration no longer crashes when several processes initialize the shared lock file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.
+- Windows OAuth client registration no longer crashes when several processes initialize the shared `.oauth.lock` file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.
 
 ### Security
 
