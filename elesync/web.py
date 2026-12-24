@@ -16,7 +16,7 @@ Usage:
 
 
 
-The web server keeps its local-first behavior and uses the small qrcode
+The web server keeps its local-first behavior and uses the small segno
 package to render private pairing codes locally.
 
 """
@@ -3401,15 +3401,11 @@ class _Handler(BaseHTTPRequestHandler):
                 scheme = "https" if _state.tls_enabled else "http"
                 host = local_ip or self.headers.get("Host", bound_host).split(":", 1)[0]
                 pairing_url = f"{scheme}://{host}:{self.server.server_address[1]}"
-            import qrcode
-            from qrcode.image.svg import SvgPathImage
+            import segno
 
-            code = qrcode.QRCode(box_size=8, border=2)
-            code.add_data(pairing_url)
-            code.make(fit=True)
-            image = code.make_image(image_factory=SvgPathImage)
+            qr = segno.make(pairing_url)
             output = io.BytesIO()
-            image.save(output)
+            qr.save(output, kind="svg", scale=8, border=2, xmldecl=False)
             self._send_bytes(output.getvalue(), "image/svg+xml; charset=utf-8")
 
         else:
