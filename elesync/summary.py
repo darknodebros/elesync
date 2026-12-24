@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +25,8 @@ def _age(ts: str | None) -> str:
     if not ts:
         return "unknown date"
     try:
-        dt = datetime.fromisoformat(ts.rstrip("Z")).replace(tzinfo=timezone.utc)
-        delta = datetime.now(timezone.utc) - dt
+        dt = datetime.fromisoformat(ts.rstrip("Z")).replace(tzinfo=UTC)
+        delta = datetime.now(UTC) - dt
         days = delta.days
         if days == 0:
             return "today"

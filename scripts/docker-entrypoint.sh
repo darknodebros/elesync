@@ -31,7 +31,10 @@ if [ -z "$password" ]; then
   exit 1
 fi
 
-if ! run_as_app ele --vault "$vault" web listusers | grep -q "^${user_name}[[:space:]]"; then
+# Create the dashboard user on first start. An existing account is left
+# unchanged: updating ELESYNC_WEB_PASSWORD later does not rotate the stored
+# password. Use `ele web adduser` inside the container to change it.
+if ! run_as_app ele --vault "$vault" web listusers | grep -Fq -- "$user_name"; then
   ELESYNC_WEB_PASSWORD="$password" run_as_app ele --vault "$vault" web adduser "$user_name"
 fi
 

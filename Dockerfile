@@ -5,9 +5,12 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     ELESYNC_DIR=/vault \
-    HOME=/home/elesync
+    HOME=/home/elesync \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
+
+COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends util-linux \
@@ -16,11 +19,11 @@ RUN apt-get update \
     && mkdir -p /vault \
     && chown elesync:elesync /vault
 
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY elesync ./elesync
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN pip install --no-cache-dir . \
+RUN uv sync --locked --no-dev --no-editable \
     && chmod 755 /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 7477

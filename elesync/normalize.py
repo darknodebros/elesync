@@ -18,7 +18,7 @@ import json
 import re
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from .models import MemoryItem
@@ -364,7 +364,7 @@ def _parse_whatsapp_timestamp(date_text: str, time_text: str) -> str | None:
     value = f"{date_text}, {time_text.upper()}".replace("  ", " ").strip()
     for fmt in _WHATSAPP_DATE_FORMATS:
         try:
-            return datetime.strptime(value, fmt).replace(tzinfo=timezone.utc).isoformat()
+            return datetime.strptime(value, fmt).replace(tzinfo=UTC).isoformat()
         except ValueError:
             continue
     return None
@@ -471,8 +471,7 @@ def whatsapp_messages_to_item(
         type=type,
         tags=tags or [],
         source_ref=source_ref,
-        created_at=latest_timestamp
-        or datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        created_at=latest_timestamp or datetime.now(UTC).replace(microsecond=0).isoformat(),
     )
 
 

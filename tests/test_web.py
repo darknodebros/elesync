@@ -2793,8 +2793,9 @@ class TestSignInThrottle(WebServerTestCase):
             self.assertEqual(self._login("wrong"), 401)
         # Locked: even the right password waits, or guessing would continue.
         self.assertEqual(self._login("correct-horse"), 429)
-        count, _ = self.throttle._failures["owner"]
-        self.throttle._failures["owner"] = (count, time.monotonic() - 31)
+        key = self.throttle._user_key("owner", "127.0.0.1")
+        count, _ = self.throttle._failures[key]
+        self.throttle._failures[key] = (count, time.monotonic() - 31)
         self.assertEqual(self._login("correct-horse"), 200)
         # A success starts the count again.
         self.assertEqual(self._login("wrong"), 401)

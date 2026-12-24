@@ -627,7 +627,7 @@ wheels = [
 
 [[package]]
 name = "elesync"
-version = "1.26.0"
+version = "1.26.1"
 source = { editable = "." }
 dependencies = [
     { name = "bcrypt" },
@@ -644,6 +644,9 @@ dev = [
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
+]
+keyring = [
+    { name = "keyring" },
 ]
 semantic = [
     { name = "fastembed" },
@@ -672,6 +675,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=42.0" },
     { name = "fastembed", marker = "extra == 'semantic'", specifier = ">=0.7.0,<0.10.0" },
     { name = "httpx2", marker = "extra == 'dev'", specifier = ">=2.8.0" },
+    { name = "keyring", marker = "extra == 'keyring'", specifier = ">=25.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.2.0,<2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = "==2.5.0" },
     { name = "pillow", marker = "extra == 'semantic'", specifier = ">=13.0.0" },
@@ -681,7 +685,7 @@ requires-dist = [
     { name = "qrcode", specifier = ">=8.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.8" },
 ]
-provides-extras = ["semantic", "dev"]
+provides-extras = ["semantic", "keyring", "dev"]
 
 [package.metadata.requires-dev]
 ci = [
@@ -2508,6 +2512,7 @@ version = "8.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "pillow" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8f/b2/7fc2931bfae0af02d5f53b174e9cf701adbb35f39d69c2af63d4a39f81a9/qrcode-8.2.tar.gz", hash = "sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c", size = 43317, upload-time = "2025-05-01T15:44:24.726Z" }
 wheels = [

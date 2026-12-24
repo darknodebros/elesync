@@ -31,7 +31,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # ---- 0. gate: CI must be GREEN for the exact commit being released -------
@@ -106,6 +106,8 @@ jobs:
   draft:
     needs: ci-gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
@@ -176,6 +178,8 @@ jobs:
             gui_asset: EleSync-macos.zip
             installer_asset: ""
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -381,6 +385,8 @@ jobs:
   python-package:
     needs: draft
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -411,6 +417,8 @@ jobs:
   publish:
     needs: [draft, build, python-package]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Assert all required release assets are attached
         env:

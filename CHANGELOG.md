@@ -6,6 +6,32 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-24
+
+EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP wiring, packaging, and release workflow.
+
+### Fixed
+
+- `ele web` reports a busy port, missing TLS files, and a file-as-vault path without a raw traceback, and closes the vault store if startup fails.
+- Dashboard sign-in throttling is keyed by client IP and username, refuses to evict active lockouts, and rate-limits username flooding from one address.
+- `/api/connect/verify` blocks private, loopback, link-local, reserved, and multicast destinations by default, and strips Bearer tokens on non-HTTPS URLs.
+- Dashboard and login responses send baseline security headers, a Content-Security-Policy that matches the current HTML/JS/CSS, and a generic `EleSync` Server header.
+- `ele web` handles `SIGTERM` through the normal shutdown path, prints bracketed IPv6 URLs, and cancels the browser-open timer on exit.
+- `ele doctor` checks `index.db` with `PRAGMA quick_check`, warns when port 7477 is already bound, and survives malformed or non-UTF-8 client configs.
+- Encrypted `ele web` startups refuse to run without PyNaCl, reject missing vault metadata, and verify the derived key before serving.
+- MCP config writes refuse to overwrite corrupt files unless `--force` is set, write atomically with owner-only permissions, and keep timestamped backups.
+- USB attach stores passphrases in the OS credential store when available, requires an explicit opt-in before writing a plaintext fallback, and understands the supported client config schemas.
+- Dashboard user files, session files, and API keys take a cross-process exclusive lock and create temp files with owner-only permissions.
+- The CLI prints concise operational errors, including vault-index recovery guidance, unless `--debug` or `ELESYNC_DEBUG=1` is set.
+- Share-target payloads are capped, and unused OAuth client registrations are pruned before the 128-client limit rejects a new client.
+- Companion tunnel startup no longer holds its lock during the public-URL poll, and documents the trust-on-first-use SSH host-key trade-off.
+- The Homebrew formula guards Linux Intel vs ARM, Docker installs from the lockfile, logout cookies keep `Secure` on HTTPS, and Windows USB eject reports PowerShell failures.
+
+### Security
+
+- Release workflow permissions default to `contents: read`, with `contents: write` limited to the jobs that create, upload, or publish a GitHub Release.
+- Ruff now targets Python 3.11 to match `requires-python`.
+
 ## [1.26.0] - 2026-12-24
 
 EleSync 1.26.0 ships Apple Silicon macOS builds, one-command MCP client wiring, Docker Compose self-hosting, and a visual refresh of the dashboard and website.

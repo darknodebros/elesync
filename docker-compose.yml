@@ -16,6 +16,14 @@ services:
     # Optional: ELESYNC_ALLOWED_HOSTS=vault.example.com
     # Optional bind-mount instead of the named volume:
     #   - ./EleSyncVault:/vault
+    # Optional hardening (uncomment after confirming the vault volume stays writable):
+    # read_only: true
+    # cap_drop:
+    #   - ALL
+    # security_opt:
+    #   - no-new-privileges:true
+    # tmpfs:
+    #   - /tmp
 
 volumes:
   elesync-vault:

@@ -84,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="ele", description="EleSync — local-first, MCP-native unified AI memory vault."
     )
     p.add_argument("--version", action="version", version=f"EleSync {__version__}")
+    p.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print full tracebacks for operational errors (or set ELESYNC_DEBUG=1)",
+    )
     p.add_argument("--vault", help="Vault directory (default: $ELESYNC_DIR or ~/EleSyncVault)")
     p.add_argument(
         "--semantic",
@@ -570,6 +575,11 @@ def build_parser() -> argparse.ArgumentParser:
             "--config-path",
             help="Override the detected MCP config path for this client",
         )
+        plc.add_argument(
+            "--force",
+            action="store_true",
+            help="Replace a corrupt or unreadable MCP config after backing it up",
+        )
         plc.set_defaults(connect_func=cmd_connect_local, client=name)
 
     add_local_connect_parser("cursor", "Cursor")
@@ -635,6 +645,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     po.add_argument(
         "--print-only", action="store_true", help="Print the config block instead of writing it"
+    )
+    po.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace a corrupt or unreadable MCP config after backing it up",
     )
     # Grouped purely for --help readability; grouping doesn't change parsing.
     po.add_argument(
