@@ -1,6 +1,8 @@
-
-
 [![EleSync MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/darknodebros/EleSync/badges/card.svg)](https://glama.ai/mcp/servers/darknodebros/EleSync)
+[![CI](https://github.com/darknodebros/elesync/actions/workflows/ci.yml/badge.svg)](https://github.com/darknodebros/elesync/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/darknodebros/elesync)](https://github.com/darknodebros/elesync/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/elesync)](https://pypi.org/project/elesync/)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 # EleSync
 
@@ -12,19 +14,23 @@
 > Expect rough edges, back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
-EleSync gives you a private workspace that your AI tools can share.
+EleSync is a private, local-first workspace your AI tools can share. Durable context lives in a folder you control, as plain Markdown files. Approved assistants can read and update that context with explicit project and scope boundaries.
+
+![EleSync dashboard: ChatGPT finds a fact Claude saved, then EleSync flags a contradiction](docs/media/elesync-workflow.gif)
 
 [![Watch the 90-second EleSync demo](docs/media/elesync-demo-thumb.jpg)](https://elesync.dev/#demo)
 
 **[▶ Watch the 90-second demo](https://elesync.dev/#demo)**: import your history, let Claude save a fact, catch a contradiction and hand the project to Grok. ([Video file on GitHub](docs/media/elesync-demo.mp4).)
 
-When every AI assistant keeps a separate history, you repeat the same background,
-preferences, decisions, and project details over and over. EleSync keeps the durable
-context you choose in a local vault, then lets approved assistants use that context
-with explicit project and scope boundaries.
+![Project AI Access: choose which assistants can see each project](docs/screenshots/dashboard-project-access.png)
 
-Start a project with one assistant, continue it with another, and keep the context in
-a folder you control.
+![Contradiction detection when two assistants disagree](docs/screenshots/dashboard-contradiction.png)
+
+![Revoke one assistant and connect another without losing the project](docs/screenshots/dashboard-assistant-handoff.png)
+
+When every AI assistant keeps a separate history, you repeat the same background,
+preferences, decisions, and project details over and over. Start a project with one
+assistant, continue it with another, and keep the context in a folder you control.
 
 ```text
 Your local vault
@@ -43,16 +49,55 @@ Optional features can contact external services: connected assistants receive th
 you grant them, cloud summarization sends selected content to its provider, and optional
 semantic search may download a model. Review the provider's privacy terms before use.
 
+How the pieces fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Why EleSync / How it compares
+
+Built-in assistant memory stays inside one product. Most MCP memory servers store notes
+for a single client. EleSync is the workspace those assistants share.
+
+| | Built-in assistant memory | Typical MCP memory tools | EleSync |
+| --- | --- | --- | --- |
+| Where it lives | Vendor cloud, one assistant | Usually one local store for one client | Local vault of plain Markdown files you can open in Git or Obsidian |
+| Switching assistants | Start over, or paste context by hand | Often tied to the client that wrote the notes | Start in Claude, continue in ChatGPT or Grok from the same project |
+| Access control | Product-wide memory settings | Often all-or-nothing | Per-project read/write grants, with instant revoke |
+| Conflicting facts | Easy to miss | Rarely surfaced | Contradiction detection across assistants |
+| AI-proposed decisions | Written immediately | Usually written immediately | Human approval on the dashboard before a proposal becomes durable |
+
+EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
+optional at-rest encryption is available. Back up your vault, and use project boundaries,
+scopes and read-only grants to limit assistant access.
+
+## Try it in 60 seconds
+
+These commands use the sample vault in this repository. Copy it first so the demo files stay unchanged.
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+pipx install .
+SAMPLE_VAULT="$PWD/ele-sample-vault"
+cp -R examples/sample_vault "$SAMPLE_VAULT"
+ele --vault "$SAMPLE_VAULT" reindex
+ele --vault "$SAMPLE_VAULT" search "Python"
+ele --vault "$SAMPLE_VAULT" web
+```
+
+`reindex` rebuilds search from the Markdown notes. The dashboard then opens at
+`http://127.0.0.1:7477` with the five sample memories loaded. `--vault` is a global
+flag, so it comes before the subcommand.
+
+If EleSync is already installed from PyPI, skip the clone and `pipx install .` steps
+and copy `examples/sample_vault` from a checkout, or point `--vault` at any folder of
+EleSync notes.
+
 ## The five-minute path
 
 1. Install EleSync and choose a local vault.
 2. Import or add memories, then create a project to organize them.
 3. Connect an assistant and ask it to retrieve your project context.
 
-EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
-optional at-rest encryption is available. Back up your vault, and use project boundaries,
-scopes and read-only grants to limit assistant access. A connected assistant can read the
-context you make available to it. Only a directly accessed loopback dashboard can run without a login.
+Only a directly accessed loopback dashboard can run without a login.
 Integrated phone tunnels require dashboard authentication and close if it is disabled.
 HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active
 project and provider, even on loopback. HTTPS protects traffic but cannot grant access.
@@ -136,6 +181,54 @@ ele web
 
 You can also use `pip install .` inside the clone.
 
+## First AI connection: local MCP
+
+The first win is a local assistant on the same computer: Claude Desktop, Claude Code,
+Cursor, Windsurf, or another MCP client that can launch a stdio server.
+
+### Claude Desktop: local project connection
+
+From a project page, choose the Claude provider and select **Generate project connection**.
+EleSync creates a command like:
+
+```powershell
+ele --vault "D:\notes" onboard --target claude-desktop --project PROJECT_ID --name elesync-project-a1b2c3d4
+```
+
+Run the command, restart Claude Desktop, and use the entry named:
+
+```text
+elesync-project-a1b2c3d4
+```
+
+This entry is project-bound. Memories saved through it are attached to the selected project.
+It can coexist with a general `elesync` entry; remove or disable the general entry when you
+need strict project-only visibility.
+
+For Cursor or another local coding assistant:
+
+```bash
+ele connect cursor
+ele onboard
+```
+
+Those commands print the local setup and restart step. Local stdio needs no public URL,
+tunnel, or OAuth.
+
+## Remote assistants (HTTPS / OAuth)
+
+ChatGPT, Gemini, Grok, Perplexity, Copilot, DeepSeek, and other remote assistants are a
+separate path. They require a public HTTPS origin and provider authorization. Use the
+**Connect AI** page to generate the current setup instructions. EleSync will show:
+
+- MCP server URL
+- Secure authentication details
+- Local server command
+- Tunnel/reverse-proxy target
+- Connection verification result
+
+Do not use `127.0.0.1`, a private LAN address, or the dashboard port as a public provider URL.
+
 ## First import
 
 From the dashboard:
@@ -187,40 +280,6 @@ Try this in a connected assistant with project access.
 > Start with project_bootstrap. Resume the active handoff using handoff_resume and check what changed. Show me the next open task and the evidence before continuing.
 
 [Project Brain guide and local release-readiness pilot](docs/project-brain.md)
-
-## First AI connection
-
-### Claude Desktop: local project connection
-
-From a project page, choose the Claude provider and select **Generate project connection**.
-EleSync creates a command like:
-
-```powershell
-ele --vault "D:\notes" onboard --target claude-desktop --project PROJECT_ID --name elesync-project-a1b2c3d4
-```
-
-Run the command, restart Claude Desktop, and use the entry named:
-
-```text
-elesync-project-a1b2c3d4
-```
-
-This entry is project-bound. Memories saved through it are attached to the selected project.
-It can coexist with a general `elesync` entry; remove or disable the general entry when you
-need strict project-only visibility.
-
-### ChatGPT, Gemini, Grok, and other remote assistants
-
-Remote assistants require a public HTTPS origin and provider authorization. Use the **Connect AI**
-page to generate the current setup instructions. EleSync will show:
-
-- MCP server URL
-- Secure authentication details
-- Local server command
-- Tunnel/reverse-proxy target
-- Connection verification result
-
-Do not use `127.0.0.1`, a private LAN address, or the dashboard port as a public provider URL.
 
 ## Mobile companion (PWA)
 
@@ -274,19 +333,17 @@ Common fixes:
 - [Setup guide](SETUP.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 - [Release process](RELEASING.md)
 - [Changelog](CHANGELOG.md)
 
 ## Project status
 
-EleSync is at **1.24.97** (1303 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.25.0** (1300 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
-EleSync is proprietary software, free to use during the public beta. The
-[EleSync Public Beta License](LICENSE) lets anyone download, install and run it
-for personal or commercial use, read the source, and change their own copy.
-Redistributing it, or publishing modified versions, needs written permission.
+EleSync is licensed under the [Apache License 2.0](LICENSE).
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Public-beta builds previously released under the EleSync Public Beta License remain governed by the license attached to those specific releases.

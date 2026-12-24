@@ -460,28 +460,29 @@ class TestPyInstallerSpec(unittest.TestCase):
 
 
 class TestLicenseMetadata(unittest.TestCase):
-    """EleSync went proprietary, but pyproject still advertised an OSI/MIT
-    classifier and the Windows .exe version info still claimed MIT. Package
-    metadata must agree with LICENSE."""
+    """Package metadata, LICENSE, README and the Windows version resource must
+    agree that EleSync is Apache-2.0."""
 
     def test_pyproject_uses_pep639_license_metadata(self):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertRegex(
             text,
-            r'(?m)^license\s*=\s*"LicenseRef-EleSync-Public-Beta"\s*$',
-            "use a PEP 639 SPDX license reference instead of deprecated table metadata",
+            r'(?m)^license\s*=\s*"Apache-2.0"\s*$',
+            "use a PEP 639 SPDX license expression instead of deprecated table metadata",
         )
         self.assertRegex(
             text,
             r'(?m)^license-files\s*=\s*\["LICENSE"\]\s*$',
-            "include the EleSync Public Beta License text in distributions",
+            "include the Apache License 2.0 text in distributions",
         )
         license_classifiers = re.findall(r'"(License :: [^"]+)"', text)
         self.assertEqual(
             license_classifiers,
             [],
-            "license classifiers are superseded by the SPDX expression",
+            "setuptools 84 rejects License classifiers when a PEP 639 SPDX expression is set",
         )
+        self.assertIn('Homepage = "https://elesync.dev/"', text)
+        self.assertIn('Repository = "https://github.com/darknodebros/elesync"', text)
 
     def test_metadata_and_readme_say_beta(self):
         """The beta launched while pyproject still said Production/Stable."""
@@ -491,14 +492,17 @@ class TestLicenseMetadata(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("Free public beta", readme[: readme.index("## The five-minute path")])
 
-    def test_license_grants_free_public_beta_use(self):
-        """A public beta needs a written grant to use the software. The old
-        LICENSE granted no permission at all without a separate agreement."""
+    def test_license_is_apache_2(self):
         text = (ROOT / "LICENSE").read_text(encoding="utf-8")
-        self.assertIn("EleSync Public Beta License", text)
-        self.assertIn("download, install and run EleSync", text)
-        self.assertIn("personal or commercial purposes", text)
-        self.assertNotIn("No permission is granted", text)
+        self.assertIn("Apache License", text)
+        self.assertIn("Version 2.0, January 2004", text)
+        self.assertIn("Copyright 2026 Alphanymous", text)
+        self.assertNotIn("EleSync Public Beta License", text)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Apache License 2.0", readme)
+        license_section = readme.split("## License", 1)[1]
+        self.assertIn("Apache License 2.0", license_section)
+        self.assertNotIn("proprietary software", license_section.lower())
 
     def test_windows_exe_copyright_matches_license(self):
         spec = (ROOT / "scripts" / "elesync.spec").read_text(encoding="utf-8")
