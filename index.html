@@ -761,7 +761,7 @@
         <div class="head">
           <span class="eyebrow">Install</span>
           <h2>Up and running in a few minutes.</h2>
-          <p class="lede">EleSync 1.25.0 is free and open-source under Apache-2.0. Install from PyPI with <code>pip install elesync</code>, or download the Windows installer and Linux x86-64 builds from GitHub. Apple Silicon macOS executables, a Homebrew formula, and Docker Compose self-hosting are in the current source and ship with the next release. Nothing to sign up for.</p>
+          <p class="lede">EleSync 1.26.0 is free and open-source under Apache-2.0. Install from PyPI with <code>pip install elesync</code>, or download the Windows installer, Linux x86-64 builds, and Apple Silicon macOS executables from GitHub. Docker Compose self-hosting is included. A Homebrew formula lives in <code>packaging/homebrew/elesync.rb</code>; the public tap is not published yet. Nothing to sign up for.</p>
         </div>
         <div class="install">
           <div class="panel os featured">
@@ -794,8 +794,8 @@
           <div class="panel os">
             <div class="top"><h3>macOS &amp; Python</h3><span class="tag">Apple Silicon · Python 3.11+</span></div>
             <ol>
-              <li>Install from PyPI with <b>pipx</b> or <code>pip install elesync</code>, then open the dashboard. This is the path for Intel Macs and any system with Python 3.11+.</li>
-              <li>Apple Silicon standalone builds (<b>ele-macos</b>, <b>EleSync-macos.zip</b>) are in the current source and attach to GitHub releases from the next version onward. A Homebrew tap formula lives in <code>packaging/homebrew/elesync.rb</code>; the public tap is upcoming with that release. Until then, use pipx or the source install.</li>
+              <li>Download <b>ele-macos</b> and <b>EleSync-macos.zip</b> from the <a href="https://github.com/darknodebros/elesync/releases/latest">latest release</a>. These Apple Silicon builds ship in 1.26.0. Intel Macs should use pipx or <code>pip install elesync</code>.</li>
+              <li>A Homebrew formula lives in <code>packaging/homebrew/elesync.rb</code>. The public tap is not published yet. Until then, use the release binaries or pipx.</li>
             </ol>
             <div class="term">
               <div class="tb"><span>terminal</span><span>shell</span></div>
@@ -927,7 +927,7 @@
         <div class="head">
           <span class="eyebrow">Security advisory</span>
           <h2>CVE-2026-86001 is patched.</h2>
-          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; current releases, including 1.25.0, are outside the affected range.</p>
+          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; current releases, including 1.26.0, are outside the affected range.</p>
         </div>
         <div class="panel honest">
           <span class="lamp hold">Upgrade</span>

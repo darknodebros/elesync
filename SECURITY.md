@@ -15,7 +15,7 @@ EleSync is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
 
 ## Published advisories
 
-- [CVE-2026-86001 — historical dashboard path traversal](docs/security/CVE-2026-86001.md): High (CVSS 7.5), affects versions 1.7.4 to before 1.15.1; patched in 1.15.1. Current releases, including 1.25.0, are outside the affected range.
+- [CVE-2026-86001 — historical dashboard path traversal](docs/security/CVE-2026-86001.md): High (CVSS 7.5), affects versions 1.7.4 to before 1.15.1; patched in 1.15.1. Current releases, including 1.26.0, are outside the affected range.
 
 ## Reporting a Vulnerability
 

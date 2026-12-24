@@ -5,7 +5,7 @@
 class Elesync < Formula
   desc "Local-first AI project workspace with shared MCP context"
   homepage "https://elesync.dev/"
-  version "1.25.0"
+  version "1.26.0"
   license "Apache-2.0"
 
   on_macos do

@@ -399,7 +399,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.25.0** (1322 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+EleSync is at **1.26.0** (1322 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
