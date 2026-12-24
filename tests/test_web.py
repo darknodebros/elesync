@@ -2220,6 +2220,25 @@ class TestConnectAPI(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self._saved_env)
 
+    def test_native_oauth_setup_uses_only_configured_resource(self):
+        from unittest.mock import patch
+
+        import elesync.web as web_mod
+
+        resource = "https://vault.example.test/mcp"
+        with patch.object(web_mod, "_configured_or_new_token") as bearer:
+            for client in ("claude", "chatgpt"):
+                body = {"client": client, "auth": "oauth", "url": "https://other.example/mcp"}
+                with patch.dict(os.environ, ELESYNC_MCP_RESOURCE=resource):
+                    plan = web_mod._api_connect_client(body)
+                    self.assertEqual(plan["kind"], "oauth")
+                    self.assertEqual(plan["server_url"], resource)
+                    self.assertNotIn("token", plan)
+                with patch.dict(os.environ, ELESYNC_MCP_RESOURCE=""):
+                    with self.assertRaisesRegex(ValueError, "ELESYNC_MCP_RESOURCE"):
+                        web_mod._api_connect_client(body)
+            bearer.assert_not_called()
+
     def test_remote_connect_plan_generates_token_and_commands(self):
         from unittest.mock import patch
 
