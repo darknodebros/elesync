@@ -135,12 +135,15 @@ jobs:
         run: mypy elesync/
 
       - name: pip-audit
-        run: python -m pip_audit --desc --format=json
+        # Pillow <=13.0.0 has GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940 with no patched
+        # release yet. EleSync does not call ImageMath. Ignore only that advisory
+        # until Pillow ships a fix; every other finding still fails the job.
+        run: python -m pip_audit --desc --format=json --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Audit locked optional and build dependencies
         run: |
           uv export --locked --all-extras --all-groups --no-emit-project --output-file "$RUNNER_TEMP/locked-requirements.txt" > /dev/null
-          python -m pip_audit --no-deps --disable-pip --require-hashes -r "$RUNNER_TEMP/locked-requirements.txt"
+          python -m pip_audit --no-deps --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$RUNNER_TEMP/locked-requirements.txt"
 
       # The Pages deployment publishes ONLY index.html, CNAME and the demo video. Keep the page
       # self-contained and its links pointed at the official repository.

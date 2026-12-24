@@ -6,9 +6,21 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-24
+
+EleSync 1.25.0 is the Apache-2.0 public launch.
+
 ### Changed
 
 - License: EleSync is now released under the Apache License 2.0. Historical versions previously released under the MIT License, and public-beta builds previously released under the EleSync Public Beta License, remain governed by the licenses attached to those specific releases.
+- README: added a workflow GIF, dashboard screenshots, comparison notes, a 60-second sample-vault quickstart, and a local MCP path separate from remote HTTPS/OAuth setup.
+- SETUP, architecture notes, contributing guide, and issue templates were refreshed for the public launch.
+- Package metadata now points Homepage at https://elesync.dev/ and ships the Apache-2.0 license.
+
+### Security
+
+- Raised the locked CI dependency `docutils` to 0.23.2 so dependency audits clear CVE-2026-144963 and CVE-2026-144966.
+- Pillow 13.0.0 still has no patched release for CVE-2026-137940. CI ignores only that advisory until Pillow ships a fix. EleSync does not call Pillow ImageMath.
 
 ## [1.24.97] - 2026-12-15
 
