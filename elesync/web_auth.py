@@ -417,6 +417,12 @@ class SessionManager:
                 return session["username"]
             return None
 
+    def revoke_all(self) -> None:
+        """Invalidate dashboard sessions before locking this vault."""
+        with self._lock, self._file_lock():
+            self.sessions = {}
+            self._save_sessions()
+
     def revoke_session(self, token: str) -> None:
         """Revoke a session token."""
         if not token:

@@ -19,6 +19,7 @@ import re
 import sqlite3
 import tempfile
 import threading
+import weakref
 from contextlib import contextmanager
 from datetime import UTC
 from pathlib import Path
@@ -149,6 +150,21 @@ class MemoryStore(ProjectMixin, LinkMixin):
         encrypted vault on a memory-constrained host should expect that cost. A
         plaintext vault has no such ceiling: its index is the on-disk `index.db`."""
         self.vault_dir = Path(vault_dir).expanduser()
+        from .vault_security import lease
+
+        self.vault_dir.mkdir(parents=True, exist_ok=True)
+        self._use_lease = lease(self.vault_dir)
+        # Legacy callers may close just the index and drop the store. A SQLite
+        # connection can survive until cyclic GC, pinning the vault on Windows.
+        self._release_lease = weakref.finalize(self, self._use_lease.close)
+        self._closed_for_security = False
+        try:
+            self._open_vault(embedder, key)
+        except BaseException:
+            self._release_lease()
+            raise
+
+    def _open_vault(self, embedder, key):
         self.notes_dir = self.vault_dir / "notes"
         self.notes_dir.mkdir(parents=True, exist_ok=True)
         self._init_obsidian_config(self.vault_dir)
@@ -1969,7 +1985,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
             if getattr(self, "_closed", False):
                 return
             self._closed = True
-            self.db.close()
+            try:
+                self.db.close()
+            finally:
+                self._release_lease()
 
     def __enter__(self) -> MemoryStore:
         return self

@@ -30,6 +30,19 @@ def _load_entry_web():
 
 
 class TestGuiEntryPoint(unittest.TestCase):
+    def test_cancel_unlock_aborts_regular_desktop_launch(self):
+        entry = _load_entry_web()
+        with (
+            mock.patch.object(entry.sys, "argv", ["EleSync.exe"]),
+            mock.patch("elesync.crypto.is_encrypted", return_value=True),
+            mock.patch("elesync.crypto.available", return_value=True),
+            mock.patch.object(entry, "_prompt_for_passphrase", return_value=None) as prompt,
+            mock.patch.object(entry.elesync.cli, "main") as main,
+        ):
+            self.assertEqual(entry.main(), 1)
+            prompt.assert_called_once()
+            main.assert_not_called()
+
     def test_explicit_cli_arguments_do_not_start_web_server(self):
         entry_web = _load_entry_web()
 

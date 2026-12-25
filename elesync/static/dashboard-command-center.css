@@ -460,3 +460,17 @@ p, .empty-sub, .dashboard-card-subtitle { text-wrap:pretty; }
 .compact-select { padding:6px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
 .brand-chatgpt { color:var(--chatgpt); } .brand-claude { color:var(--claude); } .brand-gemini { color:var(--gemini); } .brand-grok { color:var(--grok); }
 .brand-deepseek { color:var(--deepseek); } .brand-copilot { color:var(--copilot); } .brand-telegram { color:var(--telegram); }
+
+#vault-security { overflow-wrap:anywhere; }
+#vault-security [hidden] { display:none !important; }
+#security-status { color:var(--text); font-weight:600; }
+#vault-security p { color:var(--text2); line-height:1.55; margin:10px 0; }
+#security-actions, .security-buttons { display:flex; flex-wrap:wrap; gap:10px; }
+#security-form { max-width:36rem; margin-top:18px; border-top:1px solid var(--border); padding-top:14px; }
+#security-form label { display:block; margin:12px 0; }
+#security-form fieldset { margin:12px 0; min-width:0; border:1px solid var(--border); border-radius:10px; }
+#security-form input[type=password] { display:block; width:100%; margin-top:6px; box-sizing:border-box; font-size:16px; }
+#security-progress { width:100%; }
+@media (max-width:600px) {
+  #vault-security .btn { flex:1 1 100%; min-height:44px; }
+}

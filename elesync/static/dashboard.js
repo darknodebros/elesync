@@ -114,6 +114,7 @@ document.addEventListener('keydown', event => {
 });
 
 function go(name) {
+  clearSecurityForm();
   if (typeof closeDetail === 'function') closeDetail();
   if (_memSelectMode && name !== 'browse') toggleMemorySelect(false);
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -142,7 +143,7 @@ function go(name) {
   else if (name === 'graph') loadGraph(true);
   else if (name === 'add') loadAddProjects();
   else if (name === 'conflicts') loadConflicts();
-  else if (name === 'usb') { usbRefresh(); loadBackupStatus(); }
+  else if (name === 'usb') { usbRefresh(); loadBackupStatus(); loadVaultSecurity(); }
   else if (name === 'projects') refreshProjectsPage();
   else if (name === 'import') loadImportProjects();
   else if (name === 'connect') loadConnect();
@@ -239,8 +240,8 @@ function renderVaultHealth(s) {
   }
 
   chips.push(s.encrypted
-    ? { tone:'ok', text:'Encrypted at rest' }
-    : { tone:'neutral', text:'Not encrypted', tip:'This vault is plaintext. Vault & backups creates a separate encrypted copy; it does not encrypt this vault. See the setup guide for vault-at-rest encryption.', go:'usb' });
+    ? { tone:'ok', text:'Encrypted at rest', go:'usb' }
+    : { tone:'neutral', text:'Not encrypted', tip:'Open Vault security to encrypt this vault or create a separate backup.', go:'usb' });
 
   // Only where semantic search can run: the installed app is built without it,
   // and telling it to run `ele embed` pointed at a command it doesn't have.
@@ -280,6 +281,128 @@ async function backupNow(button) {
   } finally {
     if (button) button.disabled = false;
   }
+}
+
+
+let securityBusy = false;
+function clearSecurityForm() {
+  const form = document.getElementById('security-form');
+  if (form && !securityBusy) {
+    form.reset();
+    form.hidden = true;
+    form.onsubmit = null;
+  }
+}
+
+async function loadVaultSecurity() {
+  if (securityBusy) return;
+  const field = name => document.getElementById('security-' + name);
+  const actions = field('actions');
+  if (!actions) return;
+  clearSecurityForm();
+  actions.replaceChildren();
+  const status = field('status');
+  const result = field('result');
+  const button = (label, run, primary = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = primary ? 'btn btn-primary' : 'btn';
+    b.textContent = label;
+    b.onclick = run;
+    actions.appendChild(b);
+  };
+  let s;
+  try {
+    s = await api('/api/vault/security', {cache:'no-store'});
+  } catch (e) {
+    status.textContent = 'Could not check vault security. ' + e.message;
+    return;
+  }
+  actions.replaceChildren();
+  status.textContent = (s.encrypted ? 'Encrypted at rest' : 'Not encrypted') +
+    (s.protected ? ' · Sign-in enabled' : ' · Sign-in disabled') +
+    (s.local ? (s.last_verified ? ' · Backup verified ' + new Date(s.last_verified).toLocaleString() : ' · No verified backup recorded') : '');
+  field('path').textContent = s.vault;
+  if (!s.local) {
+    status.textContent += ' · Manage security on the computer running EleSync.';
+    return;
+  }
+  if (!s.protected) {
+    button('Set up dashboard sign-in', async () => {
+      await maybeShowSetup(true);
+      document.getElementById('setup-protect').checked = true;
+      setupPassToggle();
+    }, true);
+    return;
+  }
+  if (!s.admin || !s.available) {
+    status.textContent += s.admin ? ' · Encryption support is unavailable.' : ' · Sign in as an administrator to make changes.';
+    return;
+  }
+  function offer(action, label, warning, primary) {
+    button(label, () => {
+      if (securityBusy) return;
+      clearSecurityForm();
+      result.textContent = '';
+      const form = field('form');
+      field('action').textContent = label;
+      field('warning').textContent = warning;
+      const old = action === 'rotate' || action === 'decrypt';
+      const fresh = action !== 'decrypt' && action !== 'lock';
+      field('old-label').hidden = !old;
+      field('current').required = old;
+      field('new-fields').hidden = !fresh;
+      field('phrase-label').textContent = action === 'backup' ? 'Backup passphrase' : 'New vault passphrase';
+      field('new').required = field('confirmation').required = fresh;
+      field('submit').textContent = label;
+      field('cancel').onclick = clearSecurityForm;
+      form.hidden = false;
+      field('password').focus();
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (securityBusy) return;
+        const body = {action, vault:s.vault};
+        for (const id of ['password','current','new','confirmation']) body[id] = field(id).value;
+        if (fresh && body.new !== body.confirmation) {
+          result.textContent = 'Passphrases must match.';
+          return;
+        }
+        clearSecurityForm();
+        securityBusy = true;
+        actions.hidden = true;
+        field('progress').hidden = false;
+        result.textContent = action === 'lock' ? 'Closing the dashboard…' : 'Verifying the backup and vault files. Keep this window open.';
+        try {
+          const data = await api('/api/vault/security', {method:'POST',
+            headers:{'Content-Type':'application/json','X-EleSync-CSRF':s.csrf},body:JSON.stringify(body)});
+          if (data.locked) {
+            document.body.textContent = 'Vault locked. Reopen EleSync with your vault passphrase.';
+            return;
+          }
+          result.textContent = label + ' completed. Verified backup saved to ' + data.backup_path;
+        } catch (e) {
+          result.textContent = e.network ? 'Connection lost. Check vault status before retrying.' : e.message;
+        } finally {
+          securityBusy = false;
+          actions.hidden = false;
+          field('progress').hidden = true;
+          if (document.getElementById('vault-security')) {
+            await loadVaultSecurity();
+            loadBackupStatus();
+          }
+        }
+      };
+    }, primary);
+  }
+  const warning = 'EleSync will verify an encrypted backup in the vault backups folder before converting. Save the new passphrase securely. It unlocks both the vault and this backup. Lost passphrases cannot be recovered.';
+  if (s.encrypted) {
+    offer('lock','Lock vault','This closes the dashboard and signs out all dashboard sessions. Stop other services separately.',true);
+    offer('rotate','Change passphrase',warning + ' Older backups keep their original passphrases.');
+  } else {
+    offer('encrypt','Encrypt this vault',warning,true);
+  }
+  offer('backup','Create encrypted backup','Save the backup passphrase securely. This creates a separate copy and leaves the active vault unchanged.');
+  if (s.encrypted) offer('decrypt','Decrypt vault','After verifying a backup with your current passphrase, EleSync will store notes, project data and the search index in plaintext on disk.');
 }
 
 async function loadBackupStatus() {
