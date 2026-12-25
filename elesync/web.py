@@ -1606,13 +1606,6 @@ def _api_readiness() -> dict:
             else "Connect with your Gemini API key",
         },
         {
-            "id": "perplexity",
-            "label": "Perplexity",
-            "kind": "remote",
-            "status": "advanced",
-            "detail": "Secure connector setup",
-        },
-        {
             "id": "copilot",
             "label": "Copilot",
             "kind": "remote",
@@ -1901,7 +1894,6 @@ _REMOTE_CONNECT_CLIENTS = {
     "chatgpt": "ChatGPT",
     "grok": "Grok",
     "gemini": "Gemini",
-    "perplexity": "Perplexity",
     "copilot": "Copilot",
     "deepseek": "DeepSeek",
 }

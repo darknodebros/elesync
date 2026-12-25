@@ -122,7 +122,7 @@ The installer asks where to keep the vault and visibly lists the AI assistants a
 from **Connect AI** after installation:
 
 ```text
-ChatGPT · Claude · Gemini · Grok · Perplexity · Copilot · DeepSeek
+ChatGPT · Claude · Gemini · Grok · Copilot · DeepSeek
 ```
 
 Claude Desktop is the optional local connection that can be pre-wired during installation.
@@ -277,7 +277,7 @@ project-scoped entries.
 
 ## Remote assistants (HTTPS / OAuth)
 
-ChatGPT, Gemini, Grok, Perplexity, Copilot, DeepSeek, and other remote assistants are a
+ChatGPT, Gemini, Grok, Copilot, DeepSeek, and other remote assistants are a
 separate path. They require a public HTTPS origin and provider authorization. Use the
 **Connect AI** page to generate the current setup instructions. EleSync will show:
 
@@ -399,7 +399,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.26.1** (1353 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+EleSync is at **1.26.1** (1354 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

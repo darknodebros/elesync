@@ -2249,6 +2249,13 @@ class TestConnectAPI(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self._saved_env)
 
+    def test_retired_connector_cannot_generate_credentials(self):
+        import elesync.web as web_mod
+
+        with self.assertRaisesRegex(ValueError, "unsupported client"):
+            web_mod._api_connect_client({"client": "perplexity", "url": "https://example.org/mcp"})
+        self.assertFalse(self.cfg_path.exists())
+
     def test_remote_connect_plan_generates_token_and_commands(self):
         from unittest.mock import patch
 
@@ -2539,6 +2546,9 @@ class TestDashboardJsIntegrity(unittest.TestCase):
         self.assertIn("/api/connect", fns["connectGenerate"])
         self.assertIn('id="page-connect"', web._HTML)
         self.assertIn('id="connect-grid"', web._HTML)
+        self.assertNotIn("id:'perplexity'", self._script())
+        self.assertNotIn('<option value="perplexity">', self._script())
+        self.assertIn('<option value="perplexity">', web._HTML)
         for token in ("chatgpt", "grok", "gemini", "cursor", "claude"):
             self.assertIn(token, self._script())
         self.assertIn("AI collaborators", web._HTML)

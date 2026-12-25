@@ -16,7 +16,6 @@ const CONNECT_CLIENTS = [
   { id:'claude', label:'Claude', kind:'local', color:'var(--claude)', desc:'Claude Desktop local MCP connection.' },
   { id:'gemini', label:'Gemini', kind:'gemini', color:'var(--gemini)', desc:'Connect your Gemini account with a verified API key.' },
   { id:'grok', label:'Grok', kind:'remote', color:'var(--grok)', desc:'Connect Grok to your shared EleSync project context.' },
-  { id:'perplexity', label:'Perplexity', kind:'remote', color:'var(--accent2)', desc:'Connect through a secure HTTPS MCP connector.' },
   { id:'copilot', label:'Copilot', kind:'remote', color:'var(--accent)', desc:'Connect through a secure HTTPS MCP connector.' },
   { id:'deepseek', label:'DeepSeek', kind:'remote', color:'var(--deepseek)', desc:'Connect through a secure HTTPS MCP connector.' },
 ];
