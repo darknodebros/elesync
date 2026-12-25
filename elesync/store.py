@@ -19,6 +19,7 @@ import re
 import sqlite3
 import tempfile
 import threading
+import weakref
 from contextlib import contextmanager
 from datetime import UTC
 from pathlib import Path
@@ -153,11 +154,14 @@ class MemoryStore(ProjectMixin, LinkMixin):
 
         self.vault_dir.mkdir(parents=True, exist_ok=True)
         self._use_lease = lease(self.vault_dir)
+        # Legacy callers may close just the index and drop the store. A SQLite
+        # connection can survive until cyclic GC, pinning the vault on Windows.
+        self._release_lease = weakref.finalize(self, self._use_lease.close)
         self._closed_for_security = False
         try:
             self._open_vault(embedder, key)
         except BaseException:
-            self._use_lease.close()
+            self._release_lease()
             raise
 
     def _open_vault(self, embedder, key):
@@ -1984,7 +1988,7 @@ class MemoryStore(ProjectMixin, LinkMixin):
             try:
                 self.db.close()
             finally:
-                self._use_lease.close()
+                self._release_lease()
 
     def __enter__(self) -> MemoryStore:
         return self
