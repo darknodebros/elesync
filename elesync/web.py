@@ -570,6 +570,9 @@ def _with_store_lease(method):
         previous = getattr(_request_store, "store", None)
         _request_store.store = store
         try:
+            if getattr(store, "_closed_for_security", False):
+                self._send_error(503, "Vault locked. Restart the dashboard.")
+                return
             return method(self, *args, **kwargs)
         finally:
             if previous is None:
@@ -2538,6 +2541,108 @@ class _Handler(BaseHTTPRequestHandler):
             print(f"web: error reading {file_path!r}: {e!r}", file=sys.stderr)
             self._send_error(500, "internal server error")
 
+    def _vault_security(self, username: str):
+        from . import crypto, vault_security
+        from .store import MemoryStore
+
+        local = self._request_is_from_this_computer()
+        token = self._admin_review_session(username) if local else ""
+        store = _get_store()
+        if self.command == "GET":
+            self._send_json(
+                {
+                    "local": local,
+                    "admin": bool(token),
+                    "protected": _auth_enabled(),
+                    "encrypted": store.encrypted,
+                    "available": crypto.available(),
+                    "vault": str(store.vault_dir) if local else "",
+                    "last_verified": vault_security.last_verified(store.vault_dir)
+                    if local
+                    else None,
+                    "csrf": _csrf_token_for(token) if token else "",
+                },
+                cache_control="no-store",
+            )
+            return
+        if not token or not _verify_csrf(token, self.headers.get("X-EleSync-CSRF", "")):
+            self._drain_request_body()
+            self._send_error(403, "Use the local dashboard as a signed-in administrator.")
+            return
+        try:
+            body = self._read_body(max_bytes=16384)
+            if not isinstance(body, dict) or not all(isinstance(v, str) for v in body.values()):
+                raise ValueError
+        except ValueError:
+            self._send_error(400, "Invalid security request.")
+            return
+        action = body.get("action", "")
+        with _state.lock:
+            if self._admin_review_session(username) != token or body.get("vault") != str(
+                store.vault_dir
+            ):
+                self._send_error(403, "Vault or session changed. Refresh the page.")
+                return
+            if _state.store_leases.get(store) != 1:
+                self._send_error(409, "Finish other dashboard requests and retry.")
+                return
+            manager = _state.user_mgr
+            assert manager is not None
+            ip = self.client_address[0]
+            if _sign_in_throttle.wait_seconds(username, ip) > 0:
+                self._send_error(429, "Wait before trying again.")
+                return
+            if not manager.authenticate(username, body.get("password", "")):
+                _sign_in_throttle.failed(username, ip)
+                self._send_error(403, "Incorrect dashboard password.")
+                return
+            _sign_in_throttle.succeeded(username, ip)
+            try:
+                result, key = vault_security.change(
+                    store,
+                    action,
+                    body.get("current", ""),
+                    body.get("new", ""),
+                    body.get("confirmation", ""),
+                )
+                if result.get("locked"):
+                    assert _state.session_mgr is not None
+                    _state.session_mgr.revoke_all()
+                    store.close()
+                    store.key = None
+                    store._closed_for_security = True
+                    try:
+                        self._send_json(result, cache_control="no-store")
+                    finally:
+                        threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return
+                if store._closed_for_security:
+                    store.close()
+                    _state.store = MemoryStore(store.vault_dir, key=key, embedder=store.embedder)
+                    _state.whatsapp_previews.clear()
+                    _state.share_targets.clear()
+                    _state.oauth_transactions.clear()
+                with contextlib.suppress(Exception):
+                    _record_vault_copy(store.vault_dir)
+            except vault_security.MaintenanceError as exc:
+                self._send_error(409, str(exc))
+                return
+            except Exception:
+                if store._closed_for_security:
+                    store.close()
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    self._send_error(
+                        503,
+                        "Maintenance interrupted. Check the vault and verified backup before restarting.",
+                    )
+                else:
+                    self._send_error(
+                        409,
+                        "Could not verify the backup or vault files. Check space and vault integrity.",
+                    )
+                return
+        self._send_json(result, cache_control="no-store")
+
     def _read_body(self, *, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> dict:
         return json.loads(self._read_request_bytes(max_bytes=max_bytes))
 
@@ -3064,6 +3169,9 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_json(response)
             except ValueError as e:
                 self._fail(e, status=404)
+
+        elif path == "/api/vault/security":
+            self._vault_security(username)
 
         elif path == "/api/stats":
             self._send_json(_api_stats())
@@ -3947,6 +4055,9 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_json(_api_backup_now(), 201)
             except Exception as e:
                 self._fail(e)
+
+        elif path == "/api/vault/security":
+            self._vault_security(username)
 
         elif path == "/api/vault/switch":
             if self._refuse_remote_vault_change(username):

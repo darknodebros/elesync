@@ -1,6 +1,6 @@
 // Bump this whenever the application shell changes so installed PWAs discard
 // stale dashboard CSS/JS instead of continuing to render an older interface.
-const CACHE = 'elesync-pwa-v82';
+const CACHE = 'elesync-pwa-v84';
 const SHELL = [
   '/',
   '/static/dashboard.css',

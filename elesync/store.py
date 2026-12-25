@@ -149,6 +149,18 @@ class MemoryStore(ProjectMixin, LinkMixin):
         encrypted vault on a memory-constrained host should expect that cost. A
         plaintext vault has no such ceiling: its index is the on-disk `index.db`."""
         self.vault_dir = Path(vault_dir).expanduser()
+        from .vault_security import lease
+
+        self.vault_dir.mkdir(parents=True, exist_ok=True)
+        self._use_lease = lease(self.vault_dir)
+        self._closed_for_security = False
+        try:
+            self._open_vault(embedder, key)
+        except BaseException:
+            self._use_lease.close()
+            raise
+
+    def _open_vault(self, embedder, key):
         self.notes_dir = self.vault_dir / "notes"
         self.notes_dir.mkdir(parents=True, exist_ok=True)
         self._init_obsidian_config(self.vault_dir)
@@ -1969,7 +1981,10 @@ class MemoryStore(ProjectMixin, LinkMixin):
             if getattr(self, "_closed", False):
                 return
             self._closed = True
-            self.db.close()
+            try:
+                self.db.close()
+            finally:
+                self._use_lease.close()
 
     def __enter__(self) -> MemoryStore:
         return self
