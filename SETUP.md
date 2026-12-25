@@ -403,7 +403,7 @@ unchanged when you later add remote connectors.
 
 ## PART 3 — Remote assistants (HTTPS / OAuth)
 
-ChatGPT, Grok, Gemini, Perplexity, Copilot, and DeepSeek are a separate path.
+ChatGPT, Grok, Gemini, Copilot, and DeepSeek are a separate path.
 They need a reachable HTTPS address and provider authorization. Do this after
 the local workspace and local MCP connection already work.
 
