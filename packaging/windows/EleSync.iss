@@ -175,7 +175,7 @@ begin
   ClientPage := CreateOutputMsgPage(VaultPage.ID,
     'Connect your AI apps',
     'EleSync can connect your private project context to the AI services you choose.',
-    'Claude Desktop is the optional local connection available during installation. ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot, and DeepSeek are available from the Connect AI page after installation. Online AI services need their own authorization and cannot be wired silently by the installer.'#13#10#13#10'Leave Claude Desktop unchecked to connect everything later from the Connect AI page.');
+    'Claude Desktop is the optional local connection available during installation. ChatGPT, Claude, Gemini, Grok, Copilot, and DeepSeek are available from the Connect AI page after installation. Online AI services need their own authorization and cannot be wired silently by the installer.'#13#10#13#10'Leave Claude Desktop unchecked to connect everything later from the Connect AI page.');
 
   { TNewCheckListBox handles DPI scaling, row height, and checkbox+label
     alignment automatically — individual TNewCheckBox controls overlap and
@@ -203,7 +203,7 @@ begin
   AssistantInfo.Height := ScaleY(58);
   AssistantInfo.AutoSize := False;
   AssistantInfo.Caption := 'Available after installation from Connect AI:' + #13#10 +
-    'ChatGPT  •  Claude  •  Gemini  •  Grok  •  Perplexity  •  Copilot  •  DeepSeek' + #13#10 +
+    'ChatGPT  •  Claude  •  Gemini  •  Grok  •  Copilot  •  DeepSeek' + #13#10 +
     'Online assistants require your authorization and a secure HTTPS connection.';
 end;
 
