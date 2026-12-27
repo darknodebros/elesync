@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import secrets
+import sys
 import tempfile
 import threading
 from datetime import UTC, datetime, timedelta
@@ -31,8 +32,27 @@ from .file_lock import exclusive_file_lock
 # Configurable bcrypt work factor (rounds). Default 12; can be lowered in
 # CI/tests by setting the ELE_BCRYPT_ROUNDS environment variable, since a
 # full 12-round hash on every test that touches a password adds up fast
-# across dozens of tests.
-BCRYPT_ROUNDS = int(os.environ.get("ELE_BCRYPT_ROUNDS", "12"))
+# across dozens of tests. Production never accepts a work factor below 12.
+_BCRYPT_MAX_BYTES = 72
+_PREHASH_PREFIX = "$elesync$sha256$"
+_MIN_BCRYPT_ROUNDS = 12
+_TEST_MIN_BCRYPT_ROUNDS = 4
+
+
+def _bcrypt_rounds() -> int:
+    raw = os.environ.get("ELE_BCRYPT_ROUNDS", "12")
+    try:
+        rounds = int(raw)
+    except ValueError:
+        return _MIN_BCRYPT_ROUNDS
+    in_test = "unittest" in sys.modules or "pytest" in sys.modules
+    floor = _TEST_MIN_BCRYPT_ROUNDS if in_test else _MIN_BCRYPT_ROUNDS
+    if rounds < floor:
+        return _MIN_BCRYPT_ROUNDS if not in_test else floor
+    return min(rounds, 31)
+
+
+BCRYPT_ROUNDS = _bcrypt_rounds()
 
 
 def _get_bcrypt():
@@ -51,13 +71,30 @@ def _get_bcrypt():
     return bcrypt
 
 
+def _password_bytes(password: str) -> bytes:
+    return password.encode("utf-8")
+
+
+def _prehash_password(password: str) -> bytes:
+    """SHA-256 pre-hash so bcrypt never sees more than 72 bytes."""
+    return hashlib.sha256(_password_bytes(password)).digest()
+
+
 def hash_password(password: str) -> str:
-    """Hash a password using bcrypt. Returns the hash as a string."""
+    """Hash a password using bcrypt. Returns the hash as a string.
+
+    bcrypt 5+ rejects secrets longer than 72 UTF-8 bytes. Longer passwords
+    are stored as a versioned SHA-256 pre-hash so existing 72-byte hashes
+    keep verifying unchanged.
+    """
     if not password:
         raise ValueError("Password cannot be empty")
     bcrypt = _get_bcrypt()
-    # bcrypt.hashpw returns bytes; decode to string for JSON storage
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode()
+    secret = _password_bytes(password)
+    if len(secret) > _BCRYPT_MAX_BYTES:
+        digest = bcrypt.hashpw(_prehash_password(password), bcrypt.gensalt(rounds=BCRYPT_ROUNDS))
+        return _PREHASH_PREFIX + digest.decode()
+    return bcrypt.hashpw(secret, bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode()
 
 
 def verify_password(password: str, hashed: str) -> bool:
@@ -66,7 +103,18 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
     bcrypt = _get_bcrypt()
     try:
-        return bcrypt.checkpw(password.encode(), hashed.encode())
+        if hashed.startswith(_PREHASH_PREFIX):
+            stored = hashed[len(_PREHASH_PREFIX) :].encode()
+            return bcrypt.checkpw(_prehash_password(password), stored)
+        secret = _password_bytes(password)
+        if len(secret) > _BCRYPT_MAX_BYTES:
+            # bcrypt 4 truncated; bcrypt 5 raises. Try the historical 72-byte
+            # prefix so a password hashed before the upgrade still verifies.
+            try:
+                return bcrypt.checkpw(secret[:_BCRYPT_MAX_BYTES], hashed.encode())
+            except (ValueError, TypeError):
+                return False
+        return bcrypt.checkpw(secret, hashed.encode())
     except (ValueError, TypeError):
         # Malformed hash (e.g. truncated file, wrong format) - treat as
         # "does not match" rather than crashing the caller.
@@ -328,10 +376,23 @@ class SessionManager:
         self.ttl = timedelta(minutes=ttl_minutes)
         self._lock = threading.Lock()
         self.require_existing_user = require_existing_user
+        self._sessions_mtime: float | None = None
         self._load_sessions()
 
     def _file_lock(self):
         return exclusive_file_lock(self.config_dir / "web_sessions.lock")
+
+    def _sessions_mtime_now(self) -> float | None:
+        try:
+            return self.sessions_file.stat().st_mtime
+        except OSError:
+            return None
+
+    def _reload_if_changed(self) -> None:
+        """Pick up revocations written by another process."""
+        mtime = self._sessions_mtime_now()
+        if mtime != self._sessions_mtime:
+            self._load_sessions()
 
     def _load_sessions(self) -> None:
         """Load sessions from disk. Initialize empty if file doesn't exist."""
@@ -343,6 +404,7 @@ class SessionManager:
                 self.sessions = {}
         else:
             self.sessions = {}
+        self._sessions_mtime = self._sessions_mtime_now()
         self._cleanup_expired()
 
     def _save_sessions(self) -> None:
@@ -403,6 +465,7 @@ class SessionManager:
         if not token:
             return None
         with self._lock:
+            self._reload_if_changed()
             self._cleanup_expired()
             token_hash = _hash_token(token)
             session = self.sessions.get(token_hash)

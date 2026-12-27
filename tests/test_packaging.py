@@ -306,7 +306,7 @@ class TestLandingPage(unittest.TestCase):
         spec.loader.exec_module(cls.verify_site)
 
     def test_advisory_destinations_are_exact(self):
-        repo = "https://github.com/darknodebros/EleSync"
+        repo = "https://github.com/darknodebros/elesync"
         record = "https://www.cve.org/CVERecord?id=CVE-2026-86001"
         contact = "mailto:hello@elesync.dev"
         approved = (
@@ -324,7 +324,7 @@ class TestLandingPage(unittest.TestCase):
         for url in (
             f"{repo}/releases/latest?redirect=evil",
             f"{repo}/blob/main/SECURITY.md",
-            f"{repo}/blob/master/docs/security/CVE-2026-86002.md",
+            "https://github.com/darknodebros/elesync-docs/blob/master/docs/security/CVE-2026-86001.md",
             f"{repo}-fork/releases/latest",
             record.replace("86001", "86002"),
             record.replace("cve.org", "cve.org.example"),
@@ -499,7 +499,7 @@ class TestLicenseMetadata(unittest.TestCase):
         """Landing copy and README must present EleSync as free and open-source."""
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         status = re.findall(r'"(Development Status :: [^"]+)"', text)
-        self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        self.assertEqual(status, ["Development Status :: 5 - Production/Stable"])
         self.assertNotIn("public beta", text.lower())
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         intro = readme[: readme.index("## The five-minute path")]

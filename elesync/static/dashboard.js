@@ -57,7 +57,7 @@ function setVaultPathLabel(path) {
   if (me.authenticated) {
     document.getElementById('auth-indicator').innerHTML =
       `<span class="text-secondary text-xs">${esc(me.username)} (${me.role})</span>` +
-      ` <button class="btn btn-sm" onclick="doLogout()">Sign out</button>`;
+      ` <button class="btn btn-sm" data-onclick="doLogout()">Sign out</button>`;
     if (me.role === 'viewer') { isReadOnly = true; document.body.classList.add('read-only-mode'); }
   } else if (me.auth_required) {
     window.location.href = '/login';
@@ -334,7 +334,7 @@ function renderActiveProject(projects) {
   if (!project) {
     if (card) {
       card.classList.add('is-empty-workspace');
-      card.innerHTML = '<div class="empty-workspace-copy"><h2>No projects yet</h2><p>A project groups the notes, imports and AI collaborators for one piece of work. Create one, or import an archive to get started.</p><div class="active-project-actions"><button class="btn btn-primary" onclick="newProject()">' + icon('plus') + 'New project</button><button class="btn" onclick="go(\'import\')">Import</button><button class="btn" onclick="findProjectsInHistory()">Find projects in my history</button></div></div>';
+      card.innerHTML = '<div class="empty-workspace-copy"><h2>No projects yet</h2><p>A project groups the notes, imports and AI collaborators for one piece of work. Create one, or import an archive to get started.</p><div class="active-project-actions"><button class="btn btn-primary" data-onclick="newProject()">' + icon('plus') + 'New project</button><button class="btn" data-onclick="go(\'import\')">Import</button><button class="btn" data-onclick="findProjectsInHistory()">Find projects in my history</button></div></div>';
     }
     renderEmptyCollaborators();
     if (companion) renderCompanionProjectPicker(companion, projects);
@@ -362,7 +362,7 @@ function renderActiveProject(projects) {
 
 function renderCompanionProjectPicker(container, projects) {
   if (!projects.length) {
-    container.innerHTML = '<div class="companion-empty-project"><strong>Create your first project</strong><small>Projects keep notes, imports, and conversations together.</small><button type="button" class="btn btn-primary btn-sm" onclick="newProject()">Create project</button></div>';
+    container.innerHTML = '<div class="companion-empty-project"><strong>Create your first project</strong><small>Projects keep notes, imports, and conversations together.</small><button type="button" class="btn btn-primary btn-sm" data-onclick="newProject()">Create project</button></div>';
     return;
   }
   const options = projects.map(project => `<option value="${_gEsc(project.id)}">${_gEsc(project.name || 'Untitled project')}</option>`).join('');
@@ -378,7 +378,7 @@ function renderCompanionProjectPicker(container, projects) {
 function renderEmptyCollaborators() {
   const el = document.getElementById('overview-collaborators');
   if (!el) return;
-  el.innerHTML = '<div class="empty-state compact"><div class="empty-text">Connect an assistant when you are ready.</div><div class="empty-sub">Create a project first, then choose who can read or update it.</div><button type="button" class="btn btn-primary btn-sm" onclick="newProject()">New project</button></div>';
+  el.innerHTML = '<div class="empty-state compact"><div class="empty-text">Connect an assistant when you are ready.</div><div class="empty-sub">Create a project first, then choose who can read or update it.</div><button type="button" class="btn btn-primary btn-sm" data-onclick="newProject()">New project</button></div>';
 }
 
 function collaboratorRow(client, item) {
@@ -403,12 +403,12 @@ async function loadOverviewCollaborators(projectId) {
     const connected = CONNECT_CLIENTS.filter(client => access.get(client.id));
     const available = CONNECT_CLIENTS.filter(client => !access.get(client.id));
     if (!connected.length) {
-      el.innerHTML = '<div class="empty-state compact"><div class="empty-text">No assistants connected yet.</div><div class="empty-sub">Choose who can read or update this project.</div><button type="button" class="btn btn-primary btn-sm" onclick="go(\'connect\')">Connect</button></div>';
+      el.innerHTML = '<div class="empty-state compact"><div class="empty-text">No assistants connected yet.</div><div class="empty-sub">Choose who can read or update this project.</div><button type="button" class="btn btn-primary btn-sm" data-onclick="go(\'connect\')">Connect</button></div>';
       return;
     }
     el.innerHTML = connected.map(client => collaboratorRow(client, access.get(client.id))).join('') +
       (available.length
-        ? `<button type="button" class="collaborator-connect" onclick="go('connect')"><span><strong>Connect</strong><small>${available.length} more assistant${available.length === 1 ? '' : 's'} available</small></span><i>${icon('plus')}</i></button>`
+        ? `<button type="button" class="collaborator-connect" data-onclick="go('connect')"><span><strong>Connect</strong><small>${available.length} more assistant${available.length === 1 ? '' : 's'} available</small></span><i>${icon('plus')}</i></button>`
         : '');
     el.querySelectorAll('[data-overview-provider]').forEach(row => row.addEventListener('click', () => go('connect')));
   } catch (error) {
@@ -525,7 +525,7 @@ async function loadBrowse(offset) {
     }
     if (!items.length) {
       const empty = (data.total || 0) === 0
-        ? '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Your knowledge space is empty.</div><div class="empty-sub">Import a conversation or save a note to see it organized here.</div><button class="text-button" onclick="go(\'import\')">Import something →</button></div>'
+        ? '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Your knowledge space is empty.</div><div class="empty-sub">Import a conversation or save a note to see it organized here.</div><button class="text-button" data-onclick="go(\'import\')">Import something →</button></div>'
         : '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Nothing matches these filters.</div><div class="empty-sub">Try another time period or add a new memory.</div></div>';
       el.innerHTML = empty;
     } else {
@@ -564,7 +564,7 @@ function renderLoadMore(total) {
   }
   const next = Math.min(PAGE_SIZE, total - shown);
   el.innerHTML = `<div class="pagination"><span class="page-info">Showing ${shown} of ${total}</span>` +
-    `<button class="btn btn-sm" onclick="loadMoreBrowse(this)">Load ${next} more</button></div>`;
+    `<button class="btn btn-sm" data-onclick="loadMoreBrowse(this)">Load ${next} more</button></div>`;
 }
 
 /* ──────────────── Search ──────────────── */

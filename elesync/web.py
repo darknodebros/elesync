@@ -201,7 +201,7 @@ WHATSAPP_PREVIEW_PAGE_SIZE = 200
 WHATSAPP_PREVIEW_CACHE_LIMIT = 3
 DASHBOARD_CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; "
     "font-src 'self'; "
@@ -418,7 +418,7 @@ class _SignInThrottle:
     def wait_seconds(self, username: str, client_ip: str = "") -> float:
         with self._lock:
             waits = [self._delay_for(self._user_key(username, client_ip))]
-            if client_ip:
+            if client_ip and not _loopback_ip(client_ip):
                 waits.append(self._delay_for(self._ip_key(client_ip)))
             return max(waits)
 
@@ -426,7 +426,7 @@ class _SignInThrottle:
         with self._lock:
             now = time.monotonic()
             keys = [self._user_key(username, client_ip)]
-            if client_ip:
+            if client_ip and not _loopback_ip(client_ip):
                 keys.append(self._ip_key(client_ip))
             for key in keys:
                 count, _ = self._failures.pop(key, (0, 0.0))
@@ -436,6 +436,23 @@ class _SignInThrottle:
     def succeeded(self, username: str, client_ip: str = "") -> None:
         with self._lock:
             self._failures.pop(self._user_key(username, client_ip), None)
+
+
+def _loopback_ip(value: str) -> bool:
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def _client_ip_for_throttle(handler) -> str:
+    peer = handler.client_address[0] if handler.client_address else ""
+    trust = os.environ.get("ELESYNC_TRUST_FORWARDED_FOR", "").strip() == "1"
+    if trust and _loopback_ip(peer):
+        forwarded = handler.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+        if forwarded:
+            return forwarded
+    return peer
 
 
 _sign_in_throttle = _SignInThrottle()
@@ -2354,11 +2371,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         # Do not forward anonymous traffic to a missing or legacy upstream.
         credentials = self.headers.get_all("Authorization", [])
-        if (
-            len(credentials) != 1
-            or not credentials[0].startswith("Bearer ")
-            or not credentials[0][7:].strip()
-        ):
+        scheme, _, token = (credentials[0] if len(credentials) == 1 else "").partition(" ")
+        if len(credentials) != 1 or scheme.lower() != "bearer" or not token.strip():
             resource = configured_resource()
             challenge = "Bearer"
             if resource:
@@ -2368,7 +2382,14 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        upstream_port = int(os.environ.get("ELESYNC_MCP_UPSTREAM_PORT", "8000"))
+        try:
+            upstream_port = int(os.environ.get("ELESYNC_MCP_UPSTREAM_PORT", "8000"))
+        except ValueError:
+            self._send_error(502, "MCP upstream unavailable")
+            return
+        if not 1 <= upstream_port <= 65535:
+            self._send_error(502, "MCP upstream unavailable")
+            return
         headers = {
             key: value
             for key, value in self.headers.items()
@@ -2388,23 +2409,29 @@ class _Handler(BaseHTTPRequestHandler):
         if body:
             headers["Content-Length"] = str(len(body))
         conn = None
+        headers_sent = False
         try:
             conn = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=30)
             conn.request(self.command, self.path, body=body or None, headers=headers)
+            if conn.sock is not None:
+                # Streaming MCP/SSE calls can sit idle longer than the connect timeout.
+                conn.sock.settimeout(None)
             response = conn.getresponse()
             self.send_response(response.status, response.reason)
             for key, value in response.getheaders():
                 if key.lower() not in {"connection", "keep-alive", "transfer-encoding"}:
                     self.send_header(key, value)
             self.end_headers()
+            headers_sent = True
             while True:
                 chunk = response.read1(64 * 1024)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
                 self.wfile.flush()
-        except (OSError, http.client.HTTPException) as exc:
-            self._send_error(502, f"MCP upstream unavailable: {exc}")
+        except (OSError, http.client.HTTPException):
+            if not headers_sent:
+                self._send_error(502, "MCP upstream unavailable")
         finally:
             if conn is not None:
                 with contextlib.suppress(Exception):
@@ -2414,7 +2441,14 @@ class _Handler(BaseHTTPRequestHandler):
 
         pass  # silence access logs
 
-    def _send_json(self, data, status: int = 200, *, cache_control: str | None = None):
+    def _send_json(
+        self,
+        data,
+        status: int = 200,
+        *,
+        cache_control: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ):
 
         body = json.dumps(data, default=str).encode("utf-8")
 
@@ -2423,6 +2457,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         if cache_control:
             self.send_header("Cache-Control", cache_control)
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
 
         self.send_header("Content-Length", str(len(body)))
 
@@ -2465,6 +2501,30 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_error(self, status: int, message: str):
 
         self._send_json({"error": message}, status)
+
+    def _send_oauth_token(self, data: dict) -> None:
+        self._send_json(
+            data,
+            cache_control="no-store",
+            extra_headers={"Pragma": "no-cache"},
+        )
+
+    def _send_oauth_token_error(self, exc: Exception) -> None:
+        message = str(exc) if isinstance(exc, self._SAFE_EXC) else "invalid_request"
+        error = "invalid_request"
+        lowered = message.lower()
+        if "unsupported grant" in lowered:
+            error = "unsupported_grant_type"
+        elif "refresh token" in lowered or "authorization code" in lowered or "pkce" in lowered:
+            error = "invalid_grant"
+        elif "client" in lowered:
+            error = "invalid_client"
+        self._send_json(
+            {"error": error, "error_description": message},
+            400,
+            cache_control="no-store",
+            extra_headers={"Pragma": "no-cache"},
+        )
 
     # Domain exceptions carry user-meaningful, safe-to-return messages (a missing
     # field, a vault that isn't there). Anything else is an unexpected internal
@@ -3448,7 +3508,7 @@ class _Handler(BaseHTTPRequestHandler):
 
                     return
 
-                client_ip = self.client_address[0] if self.client_address else ""
+                client_ip = _client_ip_for_throttle(self)
                 wait = _sign_in_throttle.wait_seconds(username, client_ip)
                 if wait > 0:
                     self._send_error(
@@ -3567,9 +3627,9 @@ class _Handler(BaseHTTPRequestHandler):
                     )
                 else:
                     raise ValueError("unsupported grant_type")
-                self._send_json(response)
+                self._send_oauth_token(response)
             except Exception as e:
-                self._fail(e, status=400)
+                self._send_oauth_token_error(e)
             return
 
         if path == "/oauth/revoke":
@@ -4295,6 +4355,8 @@ def serve(
         _state.port = port
         try:
             server = BoundedHTTPServer((host, port), _Handler)
+            port = int(server.server_address[1])
+            _state.port = port
         except OSError as exc:
             if _is_addr_in_use(exc):
                 raise OSError(

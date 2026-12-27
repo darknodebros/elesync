@@ -47,6 +47,16 @@ class TunnelManager:
                     return
 
     def start(self, port):
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            with self.lock:
+                self.error = "Tunnel port must be an integer from 1 to 65535."
+            return False
+        if not 1 <= port <= 65535:
+            with self.lock:
+                self.error = "Tunnel port must be an integer from 1 to 65535."
+            return False
         with self.lock:
             if self.process:
                 self.stop()
@@ -143,25 +153,37 @@ class TunnelManager:
         if not process:
             return
 
-        for line in process.stdout:
-            logger.debug("Companion SSH: %s", line.rstrip())
-            if self.process is not process:
-                continue
-            self.last_output = line.strip()
-            # localhost.run formerly issued *.lhr.life URLs and now also
-            # issues *.localhost.run URLs. Accept both, so pairing does not
-            # silently fail when the provider changes the free-domain suffix.
-            match = TUNNEL_URL_RE.search(line)
-            if match and self.process is process:
-                self.public_url = match.group(0)
+        try:
+            for raw in process.stdout:
+                line = raw if len(raw) <= 4096 else raw[:4096]
+                logger.debug("Companion SSH: %s", line.rstrip())
+                with self.lock:
+                    if self.process is not process:
+                        continue
+                    self.last_output = line.strip()
+                    # localhost.run formerly issued *.lhr.life URLs and now also
+                    # issues *.localhost.run URLs. Accept both, so pairing does not
+                    # silently fail when the provider changes the free-domain suffix.
+                    match = TUNNEL_URL_RE.search(line)
+                    if match and not self.public_url:
+                        self.public_url = match.group(0)
+        finally:
+            stdout = getattr(process, "stdout", None)
+            close = getattr(stdout, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except OSError:
+                    pass
 
-        if (
-            self.process is process
-            and process.poll() is not None
-            and not self.public_url
-            and not self.error
-        ):
-            self.error = "The secure connection closed before it was ready."
+        with self.lock:
+            if (
+                self.process is process
+                and process.poll() is not None
+                and not self.public_url
+                and not self.error
+            ):
+                self.error = "The secure connection closed before it was ready."
 
     def _stop_process(self):
         process = self.process
@@ -173,6 +195,13 @@ class TunnelManager:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=3)
+            stdout = getattr(process, "stdout", None)
+            close = getattr(stdout, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except OSError:
+                    pass
             self.process = None
 
     def stop(self):

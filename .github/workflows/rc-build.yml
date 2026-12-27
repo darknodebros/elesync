@@ -97,7 +97,7 @@ jobs:
           dist/EleSync-macos/EleSync.app/Contents/MacOS/EleSync --version
           python scripts/smoke_linux_release.py dist/ele-macos/ele dist/EleSync-macos/EleSync.app/Contents/MacOS/EleSync
           cp dist/ele-macos/ele upload/ele-macos
-          (cd dist/EleSync-macos && zip -r "$GITHUB_WORKSPACE/upload/EleSync-macos.zip" EleSync.app)
+          (cd dist/EleSync-macos && ditto -c -k --keepParent EleSync.app "$GITHUB_WORKSPACE/upload/EleSync-macos.zip")
       - name: Build Windows installer
         if: matrix.target == 'windows'
         shell: pwsh
