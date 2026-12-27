@@ -292,6 +292,8 @@ class TestStaticRoutes(WebServerTestCase):
         self.assertIn("manifest-src 'self'", csp)
         self.assertIn("worker-src 'self'", csp)
         self.assertIn("img-src 'self' data:", csp)
+        self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
 
     def test_whatsapp_review_requires_an_explicit_dismissal(self):
         """An accidental outside click must not discard a pending chat import."""
@@ -300,10 +302,10 @@ class TestStaticRoutes(WebServerTestCase):
 
         self.assertIn('id="whatsapp-review-dialog"', html)
         self.assertNotIn(
-            'id="whatsapp-review-dialog" onclick="if(event.target===this)closeWhatsAppReview()"',
+            'id="whatsapp-review-dialog" data-onclick="if(event.target===this)closeWhatsAppReview()"',
             html,
         )
-        self.assertIn('onclick="closeWhatsAppReview()">Dismiss import</button>', html)
+        self.assertIn('data-onclick="closeWhatsAppReview()">Dismiss import</button>', html)
 
     def test_file_picker_is_cleared_for_same_file_retries(self):
         with urlopen(_url(self.port, "/static/dashboard-import.js"), timeout=5) as response:
@@ -2081,7 +2083,7 @@ class TestBackupNow(WebServerTestCase):
         for name in ("dashboard.js", "dashboard-connect.js"):
             with urlopen(_url(self.port, f"/static/{name}"), timeout=5) as r:
                 scripts[name] = r.read().decode()
-        self.assertIn('onclick="backupNow(this)">Back up now</button>', html)
+        self.assertIn('data-onclick="backupNow(this)">Back up now</button>', html)
         self.assertNotIn("from a terminal: ele backup", scripts["dashboard.js"])
         self.assertNotIn("Create a new one with: ele backup", scripts["dashboard.js"])
         self.assertNotIn("run ele backup", scripts["dashboard-connect.js"])
@@ -2894,7 +2896,9 @@ class TestSecondReviewPolish(WebServerTestCase):
     def test_switch_vault_is_a_button(self):
         with urlopen(_url(self.port, "/"), timeout=5) as r:
             html = r.read().decode()
-        self.assertIn('<button type="button" class="vault-switch" onclick="vaultDialog()">', html)
+        self.assertIn(
+            '<button type="button" class="vault-switch" data-onclick="vaultDialog()">', html
+        )
         self.assertNotIn('<span class="vault-switch"', html)
 
     def test_pairing_qr_is_only_requested_when_a_phone_can_connect(self):

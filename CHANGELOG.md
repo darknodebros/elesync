@@ -6,6 +6,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Pre-launch audit ES-01 through ES-26: Docker dashboard user creation matches exact usernames, bcrypt accepts long passwords without breaking existing hashes, macOS archives keep bundle symlinks and notarize the CLI, ZIP imports stream bounded decompressed bytes, Homebrew hashes match the published 1.26.1 release, dashboard CSP no longer allows inline scripts, MCP proxy/OAuth/rclone/Gemini/tunnel/REST/auth hardening, website favicon/robots/sitemap/version copy, and related packaging metadata.
+
 ## [1.26.1] - 2026-12-24
 
 EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP wiring, packaging, and release workflow.

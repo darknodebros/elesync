@@ -1217,6 +1217,13 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.commit()
         return inserted
 
+    def id_for_content_hash(self, content_hash: str) -> str | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM memories WHERE content_hash = ?", (content_hash,)
+            ).fetchone()
+        return row["id"] if row else None
+
     def upsert_status(self, item: MemoryItem) -> tuple[str, bool]:
         """Insert, or skip if an identical memory (same content_hash) exists.
         Returns (id, inserted) — id is the existing one on a dedup hit."""

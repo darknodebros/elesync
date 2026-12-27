@@ -87,6 +87,9 @@ def cmd_web_removeuser(args) -> int:
 def cmd_web_listusers(args) -> int:
     _, manager = _user_manager(args)
     users = manager.list_users()
+    exists_name = getattr(args, "exists", None)
+    if exists_name:
+        return 0 if any(user.get("username") == exists_name for user in users) else 1
 
     if not users:
         print("No users configured — this vault's web dashboard is open, no login required.")

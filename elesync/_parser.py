@@ -824,6 +824,11 @@ def build_parser() -> argparse.ArgumentParser:
     pweb_listusers = web_sub.add_parser(
         "listusers", help="List web dashboard logins configured for this vault"
     )
+    pweb_listusers.add_argument(
+        "--exists",
+        metavar="USERNAME",
+        help="Exit 0 if USERNAME exists, 1 otherwise; print nothing",
+    )
     pweb_listusers.set_defaults(web_func=cmd_web_listusers)
 
     psum = sub.add_parser(
