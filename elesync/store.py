@@ -20,6 +20,7 @@ import sqlite3
 import tempfile
 import threading
 from contextlib import contextmanager
+from datetime import UTC
 from pathlib import Path
 
 from . import crypto, embeddings
@@ -1216,6 +1217,13 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.commit()
         return inserted
 
+    def id_for_content_hash(self, content_hash: str) -> str | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM memories WHERE content_hash = ?", (content_hash,)
+            ).fetchone()
+        return row["id"] if row else None
+
     def upsert_status(self, item: MemoryItem) -> tuple[str, bool]:
         """Insert, or skip if an identical memory (same content_hash) exists.
         Returns (id, inserted) — id is the existing one on a dedup hit."""
@@ -1263,9 +1271,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 if progress is not None:
                     progress(n, total)
             if project_id is not None:
-                from datetime import datetime, timezone
+                from datetime import datetime
 
-                now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+                now = datetime.now(UTC).replace(microsecond=0).isoformat()
                 self.db.executemany(
                     "INSERT OR IGNORE INTO project_memories (project_id, memory_id, added_at) VALUES (?, ?, ?)",
                     [(project_id, memory_id, now) for memory_id in stored_ids],
@@ -1945,9 +1953,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
     ) -> None:
         """Persist a resolution record for all pairs in a cluster so they
         won't resurface in future conflict scans."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        ts = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             for a, b in pair_ids:
                 # Canonical order so (a,b) and (b,a) map to the same PK.

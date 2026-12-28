@@ -119,10 +119,10 @@ _T: dict[str, dict[str, str]] = {
         "en": "This vault looks encrypted, but its encryption details (vault.json) are missing or unreadable. If you moved or restored the vault, make sure vault.json is in the vault folder next to the notes/ directory."
     },
     "error_semantic_unavailable": {
-        "en": 'Semantic mode unavailable (the model couldn\'t be loaded — check your connection). Falling back to keyword search. Semantic mode needs fastembed: pip install "fastembed>=0.7.0,<0.9.0".'
+        "en": 'Semantic mode unavailable (the model couldn\'t be loaded — check your connection). Falling back to keyword search. Semantic mode needs fastembed: pip install "fastembed>=0.7.0,<0.11.0".'
     },
     "error_no_embedder": {
-        "en": 'Could not load the embedding model. Make sure fastembed is installed (pip install "fastembed>=0.7.0,<0.9.0") and that you are online for the first run, which downloads the model.'
+        "en": 'Could not load the embedding model. Make sure fastembed is installed (pip install "fastembed>=0.7.0,<0.11.0") and that you are online for the first run, which downloads the model.'
     },
     "error_empty_passphrase": {"en": "Empty passphrase — aborting."},
     "error_passphrase_mismatch": {"en": "Passphrases didn't match — aborting."},

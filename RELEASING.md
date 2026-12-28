@@ -17,13 +17,13 @@ Historical versions previously released under the MIT License remain governed by
 
 To test installers before tagging, open the pull request from a `release/*`
 branch, or add the `rc-build` label to it. `.github/workflows/rc-build.yml` then
-builds the Linux binaries and Windows packages from that exact commit and keeps
+builds the Linux, Windows, and macOS packages from that exact commit and keeps
 them as workflow artifacts for 7 days. It publishes nothing.
 
 ## Public publishing
 
 The current public repository is `darknodebros/elesync`. Release tags publish
-Windows and Linux downloads, a Python wheel and sdist, then PyPI, then the MCP
+Windows, Linux, and Apple Silicon macOS downloads, a Python wheel and sdist, then PyPI, then the MCP
 Registry listing `io.github.darknodebros/elesync`. The license is Apache-2.0
 (see LICENSE).
 GitHub Pages hosts the website; Vercel is no longer the deployment target.
@@ -58,4 +58,23 @@ GitHub immutable releases require all assets to be attached to the draft before 
 
 If a published release is incorrect, create a new patch version rather than attempting to reuse the existing tag.
 
-GitHub releases in `darknodebros/elesync` intentionally distribute Windows and Linux binaries publicly. PyPI and MCP Registry publishing run after GitHub release publication. Linux builds target x86-64 and glibc 2.35+ on Ubuntu 22.04. Both platform builds must pass before publication; platform checksum files are combined before the immutable release is published.
+GitHub releases in `darknodebros/elesync` intentionally distribute Windows, Linux, and Apple Silicon macOS binaries publicly. PyPI and MCP Registry publishing run after GitHub release publication. Linux builds target x86-64 and glibc 2.35+ on Ubuntu 22.04. macOS builds run on `macos-latest` (Apple Silicon) and ship `ele-macos` plus `EleSync-macos.zip`. Checksums are generated with `scripts/write_sha256sums.py` so the macOS job does not depend on GNU `sha256sum`. Every platform build must pass before publication; platform checksum files are combined before the immutable release is published.
+
+## Homebrew tap
+
+The formula template is `packaging/homebrew/elesync.rb`. It installs the standalone
+`ele-macos` (Apple Silicon) or `ele-linux` binary from the matching GitHub release.
+
+After a release is published:
+
+1. Download `SHA256SUMS` from the release and copy the hashes for `ele-macos` and `ele-linux`.
+2. Update `version`, the macOS `sha256`, and the Linux `sha256` in the formula.
+3. Commit the formula to a tap repository, conventionally `darknodebros/homebrew-elesync`, as `Formula/elesync.rb`.
+4. Users then run:
+
+```bash
+brew tap darknodebros/elesync
+brew install elesync
+```
+
+Do not point the formula at a draft release. Immutable GitHub releases freeze assets at publish, so wait until `ele-macos` is on the public release page. Intel Macs should keep using `pipx install elesync`.

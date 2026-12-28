@@ -16,7 +16,7 @@ import base64
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -37,7 +37,7 @@ def _export_payload(items, vault_dir=None, projects=None) -> dict:
 
     payload = {
         "elesync_export": 1,
-        "exported_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "exported_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "count": len(items),
         "memories": [i.to_dict() for i in items],
     }
@@ -83,7 +83,7 @@ def _backup_dir(args) -> Path:
 
 
 def _default_backup_name() -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     return f"elesync-backup-{stamp}.eleb"
 
 

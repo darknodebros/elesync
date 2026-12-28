@@ -135,7 +135,7 @@ def setup_mtls(cert_dir: str | Path, hosts: list[str] | None = None) -> dict:
     cert_dir = Path(cert_dir)
     cert_dir.mkdir(parents=True, exist_ok=True)
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     one_year = datetime.timedelta(days=365)
 
     def _name(cn: str):

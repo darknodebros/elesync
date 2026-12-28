@@ -356,9 +356,12 @@ class TestPatchPassphrase(unittest.TestCase):
             json.dumps({"mcpServers": {"elesync-usb": {"command": "py"}}}),
             encoding="utf-8",
         )
-        with mock.patch(
-            "elesync.credential_store.set_secret",
-            side_effect=OSError("no store"),
+        with (
+            mock.patch(
+                "elesync.credential_store.set_secret",
+                side_effect=OSError("no store"),
+            ),
+            mock.patch.dict(os.environ, {"ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE": "1"}),
         ):
             usb_mod._patch_passphrase_in_config(self.cfg, "elesync-usb", "pw2")
         env = json.loads(self.cfg.read_text())["mcpServers"]["elesync-usb"]["env"]

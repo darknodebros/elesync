@@ -39,7 +39,7 @@ def _try_install_fastembed() -> bool:
                 "-m",
                 "pip",
                 "install",
-                "fastembed>=0.7.0,<0.9.0",
+                "fastembed>=0.7.0,<0.11.0",
                 "pillow>=13.0.0",
                 "--quiet",
             ],

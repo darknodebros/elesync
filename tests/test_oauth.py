@@ -20,9 +20,27 @@ class TestOAuthFoundation(unittest.TestCase):
                 "from elesync.oauth import register_client; import sys; "
                 "register_client(sys.argv[1], 'test', ['https://client.example/cb'])"
             )
-            processes = [subprocess.Popen([sys.executable, "-c", script, vault]) for _ in range(8)]
-            for process in processes:
-                self.assertEqual(process.wait(timeout=30), 0)
+            processes = [
+                subprocess.Popen(
+                    [sys.executable, "-c", script, vault],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                for _ in range(8)
+            ]
+            failures = []
+            try:
+                for process in processes:
+                    _stdout, stderr = process.communicate(timeout=60)
+                    if process.returncode != 0:
+                        failures.append(stderr.strip() or f"exit {process.returncode}")
+            finally:
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                        process.communicate(timeout=10)
+            self.assertEqual(failures, [])
             self.assertEqual(len(oauth._load(vault)["clients"]), 8)
 
     def test_tokens_are_bound_to_the_authorized_resource(self):

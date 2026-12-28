@@ -212,7 +212,7 @@ class TestOAuthApprovalRoles(AuthEnabledWebServerTestCase):
 
         status, headers, _ = self._request(self.ADMIN_USER, "GET")
         self.assertEqual(status, 200)
-        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'none'")
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertEqual(self._request(self.ADMIN_USER, "POST", valid_csrf=False)[0], 403)
         status, headers, _ = self._request(self.ADMIN_USER, "POST")

@@ -24,6 +24,35 @@ _BUSY_ERRNOS = {errno.EACCES, errno.EDEADLK, getattr(errno, "EDEADLOCK", errno.E
 _FIRST_DELAY = 0.01
 _MAX_DELAY = 0.25
 _SLOW_WAIT_SECONDS = 10.0
+_LOCK_BYTE_WAIT_SECONDS = 2.0
+
+
+def _ensure_windows_lock_byte(fd: int) -> None:
+    """Make sure byte 0 exists so ``msvcrt.locking`` can take the range.
+
+    ``msvcrt.locking`` locks a byte range, so the lock file must already contain
+    that byte. Initialising it is racy: process B can observe size 0, then
+    process A writes the byte and locks it. Writing into the locked range raises
+    ``PermissionError`` on Windows, which used to crash OAuth workers. If the
+    write fails because the range is busy, wait until the holder has published
+    the byte, then continue and take the lock normally.
+    """
+    deadline = time.monotonic() + _LOCK_BYTE_WAIT_SECONDS
+    delay = _FIRST_DELAY
+    while True:
+        os.lseek(fd, 0, os.SEEK_SET)
+        if os.fstat(fd).st_size > 0:
+            return
+        try:
+            os.write(fd, b"0")
+            return
+        except OSError as exc:
+            if os.fstat(fd).st_size > 0:
+                return
+            if exc.errno not in _BUSY_ERRNOS or time.monotonic() >= deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, _MAX_DELAY)
 
 
 def _lock_windows(
@@ -61,15 +90,16 @@ def _lock_windows(
 @contextlib.contextmanager
 def exclusive_file_lock(path: str | Path) -> Iterator[None]:
     """Hold an exclusive lock on ``path`` (created if missing) for the block."""
-    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    lock_path = Path(path)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         # sys.platform, not os.name: mypy only narrows platform checks written this way, so the
         # fcntl branch is skipped when type-checking on Windows and the msvcrt one on POSIX.
         if sys.platform == "win32":
             import msvcrt
 
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b"0")
+            _ensure_windows_lock_byte(fd)
             _lock_windows(fd)
             try:
                 yield

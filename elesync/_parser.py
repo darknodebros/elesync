@@ -84,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="ele", description="EleSync — local-first, MCP-native unified AI memory vault."
     )
     p.add_argument("--version", action="version", version=f"EleSync {__version__}")
+    p.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print full tracebacks for operational errors (or set ELESYNC_DEBUG=1)",
+    )
     p.add_argument("--vault", help="Vault directory (default: $ELESYNC_DIR or ~/EleSyncVault)")
     p.add_argument(
         "--semantic",
@@ -508,7 +513,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pc = sub.add_parser(
         "connect",
-        help="Show setup instructions for AI clients that need a remote connector",
+        help="Wire a local MCP client or prepare a remote connector",
     )
     pc.set_defaults(func=cmd_connect)
     connect_sub = pc.add_subparsers(dest="connect_cmd")
@@ -561,10 +566,27 @@ def build_parser() -> argparse.ArgumentParser:
             "--name",
             help="MCP server key to register under (default: elesync)",
         )
+        plc.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Show the detected config path and merged MCP entry without writing files",
+        )
+        plc.add_argument(
+            "--config-path",
+            help="Override the detected MCP config path for this client",
+        )
+        plc.add_argument(
+            "--force",
+            action="store_true",
+            help="Replace a corrupt or unreadable MCP config after backing it up",
+        )
         plc.set_defaults(connect_func=cmd_connect_local, client=name)
 
     add_local_connect_parser("cursor", "Cursor")
     add_local_connect_parser("claude", "Claude Desktop")
+    add_local_connect_parser("claude-desktop", "Claude Desktop")
+    add_local_connect_parser("claude-code", "Claude Code")
+    add_local_connect_parser("windsurf", "Windsurf")
 
     pauth = sub.add_parser("auth", help="Manage the HTTP transport's Bearer token")
     pauth.set_defaults(func=cmd_auth)
@@ -623,6 +645,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     po.add_argument(
         "--print-only", action="store_true", help="Print the config block instead of writing it"
+    )
+    po.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace a corrupt or unreadable MCP config after backing it up",
     )
     # Grouped purely for --help readability; grouping doesn't change parsing.
     po.add_argument(
@@ -796,6 +823,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     pweb_listusers = web_sub.add_parser(
         "listusers", help="List web dashboard logins configured for this vault"
+    )
+    pweb_listusers.add_argument(
+        "--exists",
+        metavar="USERNAME",
+        help="Exit 0 if USERNAME exists, 1 otherwise; print nothing",
     )
     pweb_listusers.set_defaults(web_func=cmd_web_listusers)
 

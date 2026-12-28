@@ -22,6 +22,7 @@ import sqlite3
 import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -171,9 +172,9 @@ class ProjectMixin:
     ) -> None:
         """Append one immutable project event. Caller holds ``self._lock``."""
         import uuid
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        timestamp = created_at or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        timestamp = created_at or datetime.now(UTC).replace(microsecond=0).isoformat()
         self.db.execute(
             "INSERT INTO project_events "
             "(id, project_id, event_type, subject_id, actor, title, detail, created_at) "
@@ -273,12 +274,12 @@ class ProjectMixin:
         self, name: str, description: str = "", *, actor: str = "Local user"
     ) -> dict:
         import uuid
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         name = name.strip()
         if not name:
             raise ValueError("project name is required")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         project_id = self.project_id_factory(name) if self.project_id_factory else ""
         if not project_id or self.project(project_id):
             project_id = uuid.uuid4().hex
@@ -381,7 +382,7 @@ class ProjectMixin:
         checkpoint: dict | None = None,
     ) -> dict:
         import uuid
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         if not self.project(project_id):
             raise ValueError("project not found")
@@ -393,7 +394,7 @@ class ProjectMixin:
             raise ValueError("document title and body are required")
         if kind not in {"knowledge", "task", "decision", "handoff"}:
             raise ValueError("document kind must be knowledge, task, decision, or handoff")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         document: dict = {
             "id": uuid.uuid4().hex,
             "project_id": project_id,
@@ -717,7 +718,7 @@ class ProjectMixin:
         *,
         actor: str = "Local user",
     ) -> dict | None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         if not all(isinstance(value, str) for value in (title, body, kind)):
             raise ValueError("document title, body, and kind must be strings")
@@ -726,7 +727,7 @@ class ProjectMixin:
             raise ValueError("document title and body are required")
         if kind not in {"knowledge", "task", "decision", "handoff"}:
             raise ValueError("document kind must be knowledge, task, decision, or handoff")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             previous = self.db.execute(
                 "SELECT project_id, title, kind, status, completed_at, review, checkpoint "
@@ -808,9 +809,9 @@ class ProjectMixin:
         self, project_id: str, document_id: str, *, actor: str = "Local user"
     ) -> dict | None:
         """Complete one task document and append its completion to the ledger."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             task = self.db.execute(
                 "SELECT title, kind, status FROM project_documents WHERE id = ? AND project_id = ?",
@@ -897,7 +898,7 @@ class ProjectMixin:
         *,
         actor: str = "Local user",
     ) -> dict:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from . import oauth
 
@@ -906,7 +907,7 @@ class ProjectMixin:
         provider = provider.strip().lower()
         if not provider:
             raise ValueError("provider is required")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             # Reduce saved delegations before publishing the new grant. An
             # OAuth storage failure must not report a successful reduction.
@@ -960,9 +961,9 @@ class ProjectMixin:
     def revoke_project_access(
         self, project_id: str, provider: str, *, actor: str = "Local user"
     ) -> bool:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             existing = self.db.execute(
                 "SELECT status FROM project_access WHERE project_id = ? AND provider = ?",
@@ -989,11 +990,11 @@ class ProjectMixin:
         return cur.rowcount > 0
 
     def add_to_project(self, project_id: str, memory_id: str, *, actor: str = "Local user") -> bool:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         if not self.project(project_id) or not self.get(memory_id):
             raise ValueError("project or memory not found")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             cur = self.db.execute(
                 "INSERT OR IGNORE INTO project_memories "
@@ -1033,12 +1034,12 @@ class ProjectMixin:
 
         One commit, one activity entry and one manifest write, instead of one of
         each per memory. Returns how many memories were newly added."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         if not self.project(project_id):
             raise ValueError("project not found")
         wanted = list(dict.fromkeys(str(m) for m in memory_ids if m))
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         added = 0
         with self._lock:
             known: set[str] = set()
@@ -1086,7 +1087,7 @@ class ProjectMixin:
         *,
         actor: str = "Local user",
     ) -> dict | None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         name = name.strip()
         if not name:
@@ -1094,7 +1095,7 @@ class ProjectMixin:
         status = status.strip().lower()
         if status not in {"active", "paused", "archived"}:
             raise ValueError("project status must be active, paused, or archived")
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             cur = self.db.execute(
                 "UPDATE projects SET name = ?, description = ?, status = ?, updated_at = ? WHERE id = ?",

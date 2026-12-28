@@ -434,16 +434,22 @@ class TestConnectClients(unittest.TestCase):
                 self.assertIn(f"https://{client}.example.test/mcp", out)
                 self.assertIn("Authorization: Bearer", out)
 
-    def test_local_connect_clients_print_onboard_commands(self):
-        for client, label, target in (
-            ("cursor", "Cursor", "cursor"),
-            ("claude", "Claude Desktop", "claude-desktop"),
+    def test_local_connect_clients_wire_mcp_config(self):
+        for client, label in (
+            ("cursor", "Cursor"),
+            ("claude", "Claude Desktop"),
+            ("claude-code", "Claude Code"),
+            ("windsurf", "Windsurf"),
         ):
             with self.subTest(client=client):
-                rc, out, err = self._run(["connect", client])
+                config_path = Path(self.tmp.name) / f"{client}.json"
+                rc, out, err = self._run(["connect", client, "--config-path", str(config_path)])
                 self.assertEqual(rc, 0, err)
                 self.assertIn(f"{label} connection setup", out)
-                self.assertIn(f"onboard --target {target}", out)
+                self.assertTrue(config_path.exists())
+                data = json.loads(config_path.read_text(encoding="utf-8"))
+                self.assertIn("elesync", data["mcpServers"])
+                self.assertIn("Next:", out)
 
     def test_connect_claude_uses_the_detected_config_path(self):
         store_config = (
@@ -455,13 +461,16 @@ class TestConnectClients(unittest.TestCase):
             / "Claude"
             / "claude_desktop_config.json"
         )
+        store_config.parent.mkdir(parents=True)
         with mock.patch(
             "elesync.onboarding.default_config_path_for_target", return_value=store_config
         ):
             rc, out, err = self._run(["connect", "claude"])
 
         self.assertEqual(rc, 0, err)
-        self.assertIn(f"--config-path {cli._quote_cli_arg(str(store_config))}", out)
+        self.assertIn(str(store_config), out)
+        data = json.loads(store_config.read_text(encoding="utf-8"))
+        self.assertIn("elesync", data["mcpServers"])
 
 
 if __name__ == "__main__":

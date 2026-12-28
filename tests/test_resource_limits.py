@@ -185,8 +185,13 @@ class TestOAuthRegistrationLimits(unittest.TestCase):
 
     def test_client_capacity_prevents_further_file_growth(self):
         with mock.patch.object(oauth, "MAX_REGISTERED_CLIENTS", 2):
-            self.register()
-            self.register()
+            first = self.register()
+            second = self.register()
+            data = oauth._load(self.vault)
+            expires = 10**12
+            data["tokens"]["tok-a"] = {"client_id": first["client_id"], "expires_at": expires}
+            data["tokens"]["tok-b"] = {"client_id": second["client_id"], "expires_at": expires}
+            oauth._save(self.vault, data)
             path = self.vault / oauth.OAUTH_FILE
             before = path.read_bytes()
             with self.assertRaisesRegex(ValueError, "capacity"):

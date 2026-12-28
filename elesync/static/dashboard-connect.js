@@ -73,7 +73,7 @@ function readinessRow(row) {
     : row.kind === 'backup' && row.state !== 'ok'
       ? '<button class="btn btn-sm btn-primary" data-readiness-backup>Back up now</button>'
       : row.kind === 'local' && row.state === 'off'
-      ? '<button class="btn btn-sm" onclick="connectAuto()">Find app</button>'
+      ? '<button class="btn btn-sm" data-onclick="connectAuto()">Find app</button>'
       : row.kind === 'remote' && row.state === 'off'
         ? `<button class="btn btn-sm" data-readiness-connect="${_gEsc(row.id)}">Set up</button>`
         : '';
@@ -170,18 +170,18 @@ function connectPanelHtml(client) {
     `<div class="tunnel-card" id="tunnel-card">` +
       `<div class="card-title">Prepare secure connection</div>` +
       `<div class="row-center gap-10 mb-12">` +
-        `<button class="btn btn-primary" id="tunnel-start-btn" onclick="tunnelStart()">Create secure link</button>` +
+        `<button class="btn btn-primary" id="tunnel-start-btn" data-onclick="tunnelStart()">Create secure link</button>` +
         `<div id="tunnel-status-text" class="setup-hint">EleSync will create and manage the secure connection for you.</div>` +
       `</div>` +
     `</div>` +
     `<details class="add-optional"><summary>Other connection options</summary><div class="mt-12">` +
     `<div class="grid-2">` +
-      `<div><label class="add-label" for="connect-url">Public HTTPS URL</label><input class="search-input w-full" id="connect-url" placeholder="https://your-domain.example/mcp" oninput="connectValidate()"></div>` +
-      `<div><label class="add-label" for="connect-host">Tunnel/domain hostname</label><input class="search-input w-full" id="connect-host" placeholder="xxxx.lhr.life" oninput="connectValidate()"></div>` +
+      `<div><label class="add-label" for="connect-url">Public HTTPS URL</label><input class="search-input w-full" id="connect-url" placeholder="https://your-domain.example/mcp" data-oninput="connectValidate()"></div>` +
+      `<div><label class="add-label" for="connect-host">Tunnel/domain hostname</label><input class="search-input w-full" id="connect-host" placeholder="xxxx.lhr.life" data-oninput="connectValidate()"></div>` +
     `</div></div></details>` +
     `<div class="row-center flex-wrap mt-12">` +
-      `<label class="setup-choice m-0"><input type="checkbox" id="connect-force-token" onchange="connectValidate()"> Replace token</label>` +
-      `<label class="setup-choice m-0"><input type="checkbox" id="connect-insecure" onchange="connectValidate()"> Local HTTP test only</label>` +
+      `<label class="setup-choice m-0"><input type="checkbox" id="connect-force-token" data-onchange="connectValidate()"> Replace token</label>` +
+      `<label class="setup-choice m-0"><input type="checkbox" id="connect-insecure" data-onchange="connectValidate()"> Local HTTP test only</label>` +
       `<button class="btn btn-primary" id="connect-generate-btn" data-connect-generate="${_gEsc(c.id)}">Generate setup</button>` +
     `</div>` +
     `<div id="connect-error" class="connect-error" style="display:none"></div>` +
@@ -429,7 +429,8 @@ function renderApiKeys(keys) {
   list.innerHTML = keys.map(key => {
     const scope = key.project_id ? projectName(key.project_id) : 'Whole vault';
     const access = key.access === 'write' ? 'Read and save' : 'Read only';
-    const used = key.last_used_at ? `used ${timeAgo(key.last_used_at) || 'just now'} ago` : 'never used';
+    const usedAgo = key.last_used_at ? timeAgo(key.last_used_at) : '';
+    const used = key.last_used_at ? (usedAgo ? `used ${usedAgo} ago` : 'used just now') : 'never used';
     return `<div class="api-key-row"><div class="api-key-label"><strong>${_gEsc(key.name)}</strong>` +
       `<small>${_gEsc(access)} · ${_gEsc(scope)} · <code>${_gEsc(key.preview)}</code> · ${_gEsc(used)}</small></div>` +
       `<button class="btn btn-sm btn-danger write-only" data-revoke-key="${_gEsc(key.id)}" data-key-name="${_gEsc(key.name)}">Revoke</button></div>`;

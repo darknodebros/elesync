@@ -18,6 +18,7 @@ Easiest path:  `ele onboard`  wires this into your AI client for you.
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import os
 from pathlib import Path
@@ -342,7 +343,8 @@ def build_server(
                         else {"WWW-Authenticate": "Bearer"}
                     )
                     auth_header = request.headers.get("Authorization", "")
-                    if not auth_header.startswith("Bearer "):
+                    scheme, _, remainder = auth_header.partition(" ")
+                    if scheme.lower() != "bearer" or not remainder.strip():
                         _auth_logger.warning(
                             "Auth failure: missing or malformed Authorization header from %s %s",
                             request.client.host if request.client else "unknown",
@@ -351,35 +353,44 @@ def build_server(
                         return JSONResponse(
                             {"error": "Unauthorized"}, status_code=401, headers=challenge
                         )
-                    provided = auth_header[len("Bearer ") :]
+                    provided = remainder.strip()
                     access = None
-                    current_token = auth_token or _auth_mod.get_configured_token(_lc())
-                    if not provided or len(request.headers.getlist("authorization")) != 1:
+
+                    def _authorize():
+                        current_token = auth_token or _auth_mod.get_configured_token(_lc())
+                        if not provided or len(request.headers.getlist("authorization")) != 1:
+                            return ("unauthorized", None, None, None)
+                        local_access = None
+                        if current_token and _auth_mod.verify_token(provided, current_token):
+                            local_bound, local_provider = project_id, project_provider
+                        else:
+                            local_access = (
+                                oauth.validate_token(vault_dir, provided, resource)
+                                if resource
+                                else None
+                            )
+                            if not local_access or not local_access.get("permissions"):
+                                return ("unauthorized", None, None, None)
+                            local_bound = local_access.get("project_id")
+                            local_provider = local_access.get("provider")
+                        try:
+                            if not local_bound or not local_provider:
+                                raise PermissionError
+                            if local_access is None:
+                                local_bound = _bound_project_id()
+                            if not local_bound:
+                                raise PermissionError
+                            connection_permissions(store, local_bound, local_provider)
+                        except PermissionError:
+                            return ("forbidden", None, None, None)
+                        return ("ok", local_access, local_bound, local_provider)
+
+                    status, access, bound_id, provider = await asyncio.to_thread(_authorize)
+                    if status == "unauthorized":
                         return JSONResponse(
                             {"error": "Unauthorized"}, status_code=401, headers=challenge
                         )
-                    if current_token and _auth_mod.verify_token(provided, current_token):
-                        bound_id, provider = project_id, project_provider
-                    else:
-                        access = (
-                            oauth.validate_token(vault_dir, provided, resource)
-                            if resource
-                            else None
-                        )
-                        if not access or not access.get("permissions"):
-                            return JSONResponse(
-                                {"error": "Unauthorized"}, status_code=401, headers=challenge
-                            )
-                        bound_id, provider = access.get("project_id"), access.get("provider")
-                    try:
-                        if not bound_id or not provider:
-                            raise PermissionError
-                        if access is None:
-                            bound_id = _bound_project_id()
-                        if not bound_id:
-                            raise PermissionError
-                        connection_permissions(store, bound_id, provider)
-                    except PermissionError:
+                    if status == "forbidden":
                         return JSONResponse({"error": "Forbidden"}, status_code=403)
                     # Bind SDK sessions to this credential on both transports.
                     # Another valid token must not inherit the original session.
@@ -891,8 +902,7 @@ def main() -> None:  # pragma: no cover
     )
     parser.add_argument(
         "--port",
-        type=int,
-        default=int(os.environ.get("ELESYNC_PORT", "8000")),
+        default=os.environ.get("ELESYNC_PORT", "8000"),
         help="Port to bind for http/sse transport (ignored for stdio). Default: 8000",
     )
     parser.add_argument(
@@ -907,12 +917,21 @@ def main() -> None:  # pragma: no cover
         ),
     )
     args = parser.parse_args()
+    try:
+        args.port = int(args.port)
+    except (TypeError, ValueError):
+        print("ELESYNC_PORT must be an integer from 1 to 65535.", file=__import__("sys").stderr)
+        raise SystemExit(2)
+    if not 1 <= args.port <= 65535:
+        print("ELESYNC_PORT must be an integer from 1 to 65535.", file=__import__("sys").stderr)
+        raise SystemExit(2)
 
-    allowed_hosts = args.allowed_host or (
-        os.environ.get("ELESYNC_ALLOWED_HOSTS", "").split(",")
-        if os.environ.get("ELESYNC_ALLOWED_HOSTS")
-        else None
-    )
+    env_hosts = [
+        host.strip()
+        for host in os.environ.get("ELESYNC_ALLOWED_HOSTS", "").split(",")
+        if host.strip()
+    ]
+    allowed_hosts = args.allowed_host or (env_hosts or None)
     # Both installed commands must enforce the same public-exposure guard.
     # Only stdio can operate without network credentials.
     from .cli import cmd_serve

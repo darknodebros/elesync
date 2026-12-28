@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
@@ -22,6 +23,13 @@ from urllib.parse import urlsplit
 from .file_lock import exclusive_file_lock
 
 OAUTH_FILE = ".oauth.json"
+_log = logging.getLogger("elesync.oauth")
+
+
+class OAuthStoreCorrupt(RuntimeError):
+    """The on-disk OAuth store could not be parsed and was preserved."""
+
+
 CODE_TTL = 300
 TOKEN_TTL = 3600
 REFRESH_TOKEN_TTL = 30 * 24 * 3600
@@ -72,16 +80,53 @@ def _path(vault_dir: str | Path) -> Path:
 
 
 def _empty_store() -> dict:
-    return {"clients": {}, "codes": {}, "tokens": {}, "refresh_tokens": {}}
+    return {
+        "clients": {},
+        "codes": {},
+        "tokens": {},
+        "refresh_tokens": {},
+        "rotated_refresh_tokens": {},
+    }
 
 
 def _normalise(data: object) -> dict:
     if not isinstance(data, dict):
         return _empty_store()
-    for key in ("clients", "codes", "tokens", "refresh_tokens"):
+    for key in ("clients", "codes", "tokens", "refresh_tokens", "rotated_refresh_tokens"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return data
+
+
+def _read_store_text(path: Path) -> str:
+    """Read the OAuth store, retrying Windows sharing violations."""
+    delay = 0.01
+    last_error: OSError | None = None
+    for _ in range(8):
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise
+        except OSError as exc:
+            last_error = exc
+            time.sleep(delay)
+            delay = min(delay * 2, 0.25)
+    assert last_error is not None
+    raise last_error
+
+
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    """Replace ``destination`` with ``source``, retrying Windows sharing violations."""
+    delay = 0.01
+    for attempt in range(8):
+        try:
+            os.replace(source, destination)
+            return
+        except OSError:
+            if attempt == 7:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.25)
 
 
 def _load_unlocked(vault_dir: str | Path) -> dict:
@@ -89,9 +134,20 @@ def _load_unlocked(vault_dir: str | Path) -> dict:
     if not path.exists():
         return _empty_store()
     try:
-        return _normalise(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError):
+        return _normalise(json.loads(_read_store_text(path)))
+    except FileNotFoundError:
         return _empty_store()
+    except json.JSONDecodeError as exc:
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        backup = path.with_name(f"{path.name}.corrupt.{stamp}")
+        try:
+            path.replace(backup)
+        except OSError:
+            backup = path
+        _log.error("OAuth store %s is corrupt; preserved as %s", path, backup)
+        raise OAuthStoreCorrupt(
+            "OAuth store is corrupt; a timestamped backup was preserved"
+        ) from exc
 
 
 def _load(vault_dir: str | Path) -> dict:
@@ -103,12 +159,13 @@ def _save_unlocked(vault_dir: str | Path, data: dict) -> None:
     path = _path(vault_dir)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
-        temporary.write_text(json.dumps(_normalise(data), indent=2) + "\n", encoding="utf-8")
-        try:
-            temporary.chmod(0o600)
-        except OSError:
-            pass
-        os.replace(temporary, path)
+        payload = json.dumps(_normalise(data), indent=2) + "\n"
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        _replace_with_retry(temporary, path)
     finally:
         try:
             temporary.unlink()
@@ -133,13 +190,32 @@ def _pkce_challenge(verifier: str) -> str:
 def _prune(data: dict, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     changed = False
-    for bucket in ("codes", "tokens", "refresh_tokens"):
+    for bucket in ("codes", "tokens", "refresh_tokens", "rotated_refresh_tokens"):
         records = data.setdefault(bucket, {})
         expired = [key for key, value in records.items() if value.get("expires_at", 0) < now]
         for key in expired:
             records.pop(key, None)
             changed = True
     return changed
+
+
+def _client_ids_in_use(data: dict) -> set[str]:
+    used: set[str] = set()
+    for bucket in ("codes", "tokens", "refresh_tokens"):
+        for record in data.get(bucket, {}).values():
+            client_id = record.get("client_id")
+            if isinstance(client_id, str) and client_id:
+                used.add(client_id)
+    return used
+
+
+def _prune_idle_clients(data: dict) -> bool:
+    """Drop registered clients that hold no active codes or tokens."""
+    used = _client_ids_in_use(data)
+    idle = [client_id for client_id in data["clients"] if client_id not in used]
+    for client_id in idle:
+        data["clients"].pop(client_id, None)
+    return bool(idle)
 
 
 def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) -> dict:
@@ -171,6 +247,9 @@ def register_client(vault_dir: str | Path, name: str, redirect_uris: list[str]) 
                 raise ValueError("redirect URI must use HTTPS or a loopback HTTP address")
     with _locked(vault_dir):
         data = _load_unlocked(vault_dir)
+        _prune(data)
+        if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
+            _prune_idle_clients(data)
         if len(data["clients"]) >= MAX_REGISTERED_CLIENTS:
             raise ValueError("OAuth client registration capacity reached")
         now = time.time()
@@ -333,6 +412,17 @@ def refresh_access_token(
         data = _load_unlocked(vault_dir)
         _prune(data)
         key = _hash(refresh_token)
+        reused = data.get("rotated_refresh_tokens", {}).get(key)
+        if reused:
+            authorization_id = reused.get("authorization_id")
+            if authorization_id:
+                for bucket in ("tokens", "refresh_tokens"):
+                    for stored_key, stored in list(data[bucket].items()):
+                        if stored.get("authorization_id") == authorization_id:
+                            data[bucket].pop(stored_key, None)
+            data["rotated_refresh_tokens"].pop(key, None)
+            _save_unlocked(vault_dir, data)
+            raise ValueError("refresh token reuse detected")
         record = data["refresh_tokens"].get(key)
         if not record:
             raise ValueError("refresh token expired or invalid")
@@ -343,6 +433,11 @@ def refresh_access_token(
         ):
             raise ValueError("refresh token resource does not match")
         data["refresh_tokens"].pop(key, None)
+        data.setdefault("rotated_refresh_tokens", {})[key] = {
+            "authorization_id": record.get("authorization_id"),
+            "client_id": record.get("client_id"),
+            "expires_at": record.get("expires_at", time.time() + REFRESH_TOKEN_TTL),
+        }
         response = _issue_tokens(data, record)
         _save_unlocked(vault_dir, data)
         return response
@@ -399,7 +494,7 @@ def revoke_token(vault_dir: str | Path, token: str) -> bool:
             return False
         authorization_id = record.get("authorization_id")
         if authorization_id:
-            for bucket in ("tokens", "refresh_tokens"):
+            for bucket in ("tokens", "refresh_tokens", "rotated_refresh_tokens"):
                 for stored_key, stored in list(data[bucket].items()):
                     if stored.get("authorization_id") == authorization_id:
                         data[bucket].pop(stored_key, None)

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 MARKER = "elesync_encryption"
@@ -71,9 +72,21 @@ def write_meta(vault_dir, salt: bytes, opslimit: int, memlimit: int) -> None:
         "opslimit": opslimit,
         "memlimit": memlimit,
     }
-    (Path(vault_dir).expanduser() / META_FILE).write_text(
-        json.dumps(meta, indent=2) + "\n", encoding="utf-8"
-    )
+    path = Path(vault_dir).expanduser() / META_FILE
+    payload = json.dumps(meta, indent=2) + "\n"
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 # -- crypto (requires the optional PyNaCl extra) --------------------------

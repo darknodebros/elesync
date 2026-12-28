@@ -267,7 +267,9 @@ async function loadGraph(refreshProjects = false) {
       ? `${data.shown.toLocaleString()} memories · ${hubs('project')} projects · ${hubs('tag')} shared tags · ${data.edges.length.toLocaleString()} connections`
         + (links ? ` · ${links.toLocaleString()} direct link${links === 1 ? '' : 's'}` : '')
         + (data.truncated ? ` · Showing the newest ${data.shown.toLocaleString()} of ${data.total.toLocaleString()}; choose a project to narrow the view` : '')
-      : 'No memories here yet. Save or import memories to start your graph.';
+      : 'No memories here yet. Import an archive or create a project to start your graph.';
+    const emptyActions = document.getElementById('graph-empty-actions');
+    if (emptyActions) emptyActions.hidden = Boolean(data.shown);
     document.getElementById('graph-search').value = '';
     renderGraph(data);
   } catch (error) {
@@ -276,6 +278,8 @@ async function loadGraph(refreshProjects = false) {
     graphScene = null;
     document.getElementById('graph-inspector').textContent = 'Use Refresh to try again.';
     status.textContent = 'Could not load graph: ' + error.message;
+    const emptyActions = document.getElementById('graph-empty-actions');
+    if (emptyActions) emptyActions.hidden = true;
   }
 }
 
@@ -971,7 +975,9 @@ async function loadHomeGraph() {
     const aspect = Math.max(1, Math.min(3.2, (canvas.clientWidth || 800) / Math.max(1, canvas.clientHeight || 220)));
     homeGraphScene = createGraphScene(canvas, null, graphSample(data, HOME_GRAPH_MEMORIES), {
       embedded: true, page: 'overview',
-      settings: { ...GRAPH_DEFAULTS, colorBy: 'source', center: 0.5, repel: 1.2, distance: 30, nodeSize: 1.15, aspect },
+      settings: { ...GRAPH_DEFAULTS, colorBy: 'source', center: 0.5, repel: 1.2, distance: 30, nodeSize: 1.45, aspect },
     });
   } catch (error) { /* the banner simply stays plain if the graph cannot load */ }
 }
+// dashboard.js boots before this file, so the first Home load has to start here.
+if (document.getElementById('home-graph') && currentPage === 'overview') loadHomeGraph();

@@ -12,7 +12,7 @@ import hashlib
 import re
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import scopes as scopes_mod
 
@@ -40,7 +40,7 @@ VALID_SOURCES_HINT = (
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _normalize_for_hash(text: str) -> str:

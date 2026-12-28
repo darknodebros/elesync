@@ -50,6 +50,7 @@ import shutil
 import subprocess
 import sys
 import uuid
+from datetime import UTC
 from pathlib import Path
 
 _log = logging.getLogger(__name__)
@@ -619,9 +620,9 @@ def detach(drive: str | Path, name: str = "elesync-usb") -> dict:
     del servers[name]
     cfg["mcpServers"] = servers
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     bak = cfg_path.with_suffix(f".{ts}.bak")
     bak.write_text(cfg_path.read_text(encoding="utf-8"), encoding="utf-8")
     cfg_path.write_text(_json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
@@ -685,7 +686,16 @@ def eject(drive: str | Path) -> str:
                 "$d=(New-Object -comObject Shell.Application).Namespace(17)"
                 f".ParseName('{escaped}'); $d.InvokeVerb('Eject')"
             )
-            subprocess.run(["powershell", "-Command", ps], check=False, capture_output=True)
+            result = subprocess.run(
+                ["powershell", "-Command", ps],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "").strip()
+                suffix = f": {detail}" if detail else ""
+                return f"Could not eject {drive}{suffix}"
             return f"Eject request sent for {drive}."
         # Linux — udisksctl
         r = subprocess.run(
@@ -722,6 +732,59 @@ def _validate_key(vault_dir: Path, key: bytes) -> None:
         raise ValueError("Wrong passphrase — could not unlock the vault.")
 
 
+def _client_server_env(cfg: dict, server_key: str) -> dict | None:
+    """Return the env mapping for ``server_key`` across supported client schemas."""
+    servers = cfg.get("mcpServers")
+    if isinstance(servers, dict) and isinstance(servers.get(server_key), dict):
+        env = servers[server_key].setdefault("env", {})
+        return env if isinstance(env, dict) else None
+    for settings_key in ("cline.mcpServers", "roo-cline.mcpServers"):
+        servers = cfg.get(settings_key)
+        if isinstance(servers, dict) and isinstance(servers.get(server_key), dict):
+            env = servers[server_key].setdefault("env", {})
+            return env if isinstance(env, dict) else None
+    context_servers = cfg.get("context_servers")
+    if isinstance(context_servers, dict) and isinstance(context_servers.get(server_key), dict):
+        command = context_servers[server_key].setdefault("command", {})
+        if isinstance(command, dict):
+            env = command.setdefault("env", {})
+            return env if isinstance(env, dict) else None
+    experimental = cfg.get("experimental")
+    if isinstance(experimental, dict):
+        entries = experimental.get("modelContextProtocolServers")
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("name") == server_key:
+                    transport = entry.setdefault("transport", {})
+                    if isinstance(transport, dict):
+                        env = transport.setdefault("env", {})
+                        return env if isinstance(env, dict) else None
+    return None
+
+
+def _atomic_write_config(config_path: Path, payload: dict) -> None:
+    import json as _json
+    import tempfile
+
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(
+        dir=str(config_path.parent), prefix=f".{config_path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(_json.dumps(payload, indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, config_path)
+        try:
+            os.chmod(config_path, 0o600)
+        except OSError:
+            pass
+    except Exception:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def _patch_passphrase_in_config(config_path: Path, server_key: str, passphrase: str) -> None:
     """Persist the vault passphrase so the MCP server can unlock the vault.
 
@@ -731,9 +794,9 @@ def _patch_passphrase_in_config(config_path: Path, server_key: str, passphrase: 
     ``ELESYNC_SERVER_KEY`` in the client's MCP config env.
 
     Fallback (no OS credential store available): write ``ELESYNC_PASSPHRASE``
-    to the config env, which is what older EleSync versions did. The config
-    file is typically world-readable and often sync'd to cloud dotfiles, so
-    the fallback logs a warning.
+    to the config env only when ``ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE`` is set.
+    The config file is typically world-readable and often sync'd to cloud
+    dotfiles, so the fallback logs a warning and otherwise refuses.
     """
     import json as _json
 
@@ -744,21 +807,40 @@ def _patch_passphrase_in_config(config_path: Path, server_key: str, passphrase: 
         credential_store.set_secret(f"vault:{server_key}", passphrase)
         stored_in_keychain = True
     except OSError:
+        allow_plaintext = os.environ.get(
+            "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE", ""
+        ).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if not allow_plaintext:
+            _log.warning(
+                "no OS credential store available — refusing to write the vault "
+                "passphrase to the MCP client config in plaintext. Install the "
+                "'keyring' extra (`pip install 'elesync[keyring]'`) or set "
+                "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE=1 to opt in."
+            )
+            return
         _log.warning(
             "no OS credential store available — vault passphrase will be written "
-            "to the MCP client config in plaintext; install the 'keyring' package "
-            "or use an OS that provides one to keep it out of the config file."
+            "to the MCP client config in plaintext because "
+            "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE is set."
         )
 
     try:
         cfg = _json.loads(config_path.read_text(encoding="utf-8"))
-        env = cfg["mcpServers"][server_key].setdefault("env", {})
+        if not isinstance(cfg, dict):
+            raise ValueError("MCP client config must be a JSON object")
+        env = _client_server_env(cfg, server_key)
+        if env is None:
+            raise KeyError(server_key)
         if stored_in_keychain:
             env["ELESYNC_SERVER_KEY"] = server_key
             env.pop("ELESYNC_PASSPHRASE", None)
         else:
             env["ELESYNC_PASSPHRASE"] = passphrase
-        config_path.write_text(_json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        _atomic_write_config(config_path, cfg)
     except Exception:
         _log.debug("best-effort passphrase injection failed for %s", config_path, exc_info=True)
 

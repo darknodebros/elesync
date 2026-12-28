@@ -203,7 +203,7 @@ Each connected assistant keeps its own identity colour (`--chatgpt #10a37f`, `--
 
 ## Layout
 
-The desktop is a fixed **188px sidebar** (178px on the command center) plus a scrolling main column. The topbar is 52px tall with a faint violet→cyan wash, and content padding is `20px 24px 40px`. The command center caps at **1180px** and centres itself. It is built on a named-area grid: two flexible columns plus a 182px stats column, with areas `"active active stats" / "collaborators imports activity" / "knowledge knowledge activity"`, a 10px gap, and a Companion bar beneath.
+The desktop is a fixed **204px sidebar** plus a scrolling main column. The topbar is 52px tall with a faint violet→cyan wash, and content padding is `20px 24px 40px`. The command center caps at **1180px** and centres itself. It is built on a named-area grid: two flexible columns plus a 182px stats column, with areas `"active active stats" / "collaborators imports activity" / "knowledge knowledge activity"`, a 10px gap, and a Companion bar beneath.
 
 Spacing runs on a 4px base, with 8 / 10 / 12 / 16 / 18 / 20 / 24px as the working steps. Card padding is 18px and dense command-center cards drop to 13px. Grids use 10–12px gaps.
 
@@ -268,8 +268,8 @@ Precise and quiet: hairline, compact, with only the primary allowed to carry lig
 - **Checkboxes:** `accent-color: var(--accent2)`.
 
 ### Navigation
-- **Desktop sidebar:** hull, 188px, with the elephant lockup at the top. Items are 13px/500 dim readout with 16px Phosphor icons. Hover uses a raised-hull fill. The active item gets a violet-tinted fill (`--accent-bg`) with violet text; on the command center it adds a 3px inset violet rule. Advanced actions sit in a native `<details>` "More" group.
-- **Project tabs:** 12px/600 text tabs; active or hover shows cyan text with a 2px cyan underline. They wrap rather than scroll on phones.
+- **Desktop sidebar:** hull, 204px, with the elephant lockup at the top. Labels stay on one line. Items are 13px/500 dim readout with 16px Phosphor icons. Hover uses a raised-hull fill. The active item gets a violet-tinted fill (`--accent-bg`) with violet text; on the command center it adds a 3px inset violet rule. Advanced actions sit in a native `<details>` "More" group.
+- **Project tabs:** 12px/600 text tabs; active or hover shows cyan text with a 2px cyan underline. On phones they stay on one horizontal scrolling row.
 - **Mobile:** a fixed bottom tab bar with icon over a 12px label, evenly spaced, safe-area padded, over a blurred near-opaque void.
 
 ### Project Mission Card (signature)

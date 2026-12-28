@@ -14,10 +14,13 @@ from __future__ import annotations
 import base64
 import contextlib
 import getpass
+import json
 import logging
 import os
+import sqlite3
 import sys
 import threading
+from datetime import UTC
 from pathlib import Path
 
 from . import crypto
@@ -628,9 +631,9 @@ def cmd_summarize(args) -> int:
         if mtype:
             items = [i for i in items if i.type == mtype]
         if since_days:
-            from datetime import datetime, timedelta, timezone
+            from datetime import datetime, timedelta
 
-            cutoff = datetime.now(timezone.utc) - timedelta(days=since_days)
+            cutoff = datetime.now(UTC) - timedelta(days=since_days)
             cutoff_str = cutoff.isoformat()
             items = [i for i in items if i.created_at and i.created_at >= cutoff_str]
 
@@ -869,14 +872,28 @@ _REMOTE_CONNECT_CLIENTS = {
 _LOCAL_CONNECT_CLIENTS = {
     "cursor": ("Cursor", "cursor"),
     "claude": ("Claude Desktop", "claude-desktop"),
+    "claude-desktop": ("Claude Desktop", "claude-desktop"),
+    "claude-code": ("Claude Code", "claude-code"),
+    "windsurf": ("Windsurf", "windsurf"),
+}
+
+
+_LOCAL_CONNECT_RESTART = {
+    "claude-desktop": "Fully quit and restart Claude Desktop so it loads the new EleSync server.",
+    "claude-code": "Start a new Claude Code session so it loads the new EleSync server.",
+    "cursor": "Restart Cursor so it loads the new EleSync server.",
+    "windsurf": "Restart Windsurf so it loads the new EleSync server.",
 }
 
 
 def cmd_connect(args) -> int:
-    """Print setup instructions for clients that cannot use local stdio wiring."""
+    """Wire a local MCP client, or print remote connector setup."""
     if getattr(args, "connect_cmd", None):
         return args.connect_func(args)
-    _err("Choose a client to connect, e.g. `ele connect chatgpt`.")
+    _err(
+        "Choose a client to connect, e.g. `ele connect claude`, "
+        "`ele connect cursor`, or `ele connect chatgpt --url https://example.com/mcp`."
+    )
     return 1
 
 
@@ -885,19 +902,61 @@ def cmd_connect_local(args) -> int:
 
     label, target = _LOCAL_CONNECT_CLIENTS[args.client]
     vault = _resolve_vault(args)
-    onboard_cmd = f"ele --vault {_quote_cli_arg(str(vault))} onboard --target {target}"
-    if target == "claude-desktop":
-        config_path = onboarding.default_config_path_for_target(target)
-        onboard_cmd += f" --config-path {_quote_cli_arg(str(config_path))}"
-    if getattr(args, "name", None):
-        onboard_cmd += f" --name {_quote_cli_arg(args.name)}"
+    name = getattr(args, "name", None) or onboarding.SERVER_KEY
+    config_path = (
+        Path(args.config_path).expanduser()
+        if getattr(args, "config_path", None)
+        else onboarding.default_config_path_for_target(target)
+    )
+    dry_run = bool(getattr(args, "dry_run", False))
+    force = bool(getattr(args, "force", False))
+
     print(f"{label} connection setup\n")
-    print("1. Wire EleSync into the local MCP client:")
-    print(f"   {onboard_cmd}\n")
-    print(f"2. Restart {label} so it loads the new EleSync server.")
-    print("\n3. Test it:")
+    print(f"Vault:  {vault}")
+    print(f"Config: {config_path}")
+
+    if dry_run:
+        result = onboarding.wire_client_config(
+            config_path,
+            str(vault),
+            name=name,
+            target=target,
+            dry_run=True,
+            force=force,
+        )
+        print("\nDry run: no files were written.")
+        if config_path.exists():
+            print("An existing config would be backed up with a timestamped .bak file.")
+        print("Merged MCP config would be:\n")
+        print(json.dumps(result["config"], indent=2))
+        print("\nRe-run without --dry-run to apply this change.")
+        return 0
+
+    MemoryStore(str(vault)).close()
+    try:
+        result = onboarding.wire_client_config(
+            config_path,
+            str(vault),
+            name=name,
+            target=target,
+            force=force,
+        )
+    except (OSError, ValueError) as exc:
+        _err(f"Could not update {label} MCP config at {config_path}: {exc}")
+        return 1
+
+    if result["backed_up"]:
+        print("Backup: existing config copied to a timestamped .bak file.")
+    if result["updated_existing"]:
+        print(f"Updated existing MCP server '{result['server_key']}'.")
+    else:
+        print(f"Added MCP server '{result['server_key']}'.")
+    print("\nNext:")
+    print(f"1. {_LOCAL_CONNECT_RESTART.get(target, f'Restart {label}.')}")
+    print("2. Ask:")
     print('   "What useful memories can you retrieve from EleSync?"')
     print('   "Save this in EleSync: I prefer concise answers."')
+    print("3. Verify anytime with:  ele doctor")
     return 0
 
 
@@ -1083,20 +1142,33 @@ def cmd_web(args) -> int:
 
     from .web import serve
 
-    serve(
-        vault_dir=getattr(args, "vault", None),
-        host=getattr(args, "host", "127.0.0.1"),
-        port=getattr(args, "port", 7477),
-        open_browser=not getattr(args, "no_browser", False),
-        lang=get_language(),
-        tls_cert=getattr(args, "tls_cert", None),
-        tls_key=getattr(args, "tls_key", None),
-        allow_insecure_network=getattr(args, "allow_insecure_network", False),
-    )
+    try:
+        serve(
+            vault_dir=getattr(args, "vault", None),
+            host=getattr(args, "host", "127.0.0.1"),
+            port=getattr(args, "port", 7477),
+            open_browser=not getattr(args, "no_browser", False),
+            lang=get_language(),
+            tls_cert=getattr(args, "tls_cert", None),
+            tls_key=getattr(args, "tls_key", None),
+            allow_insecure_network=getattr(args, "allow_insecure_network", False),
+        )
+    except FileNotFoundError as exc:
+        _err(str(exc) or "A required file was not found while starting the dashboard.")
+        return EXIT_ERROR
+    except NotADirectoryError as exc:
+        _err(
+            str(exc)
+            or "The vault path is a file, not a directory. Pass a vault folder with --vault."
+        )
+        return EXIT_ERROR
+    except OSError as exc:
+        _err(str(exc) or f"Could not start the dashboard: {exc}")
+        return EXIT_ERROR
+    except ValueError as exc:
+        _err(str(exc))
+        return EXIT_ERROR
     return 0
-
-
-# --- web-user commands live in commands/web_users.py -------------------------
 
 
 # --- web-user commands live in commands/web_users.py -------------------------
@@ -1170,16 +1242,21 @@ def cmd_onboard(args) -> int:
         )
         return 0
 
-    res = onboarding.wire_client_config(
-        cfg,
-        vault,
-        scopes=args.scopes,
-        write_scope=args.write_scope,
-        name=name,
-        target=target,
-        audit=args.audit,
-        project_id=args.project_id,
-    )
+    try:
+        res = onboarding.wire_client_config(
+            cfg,
+            vault,
+            scopes=args.scopes,
+            write_scope=args.write_scope,
+            name=name,
+            target=target,
+            audit=args.audit,
+            project_id=args.project_id,
+            force=bool(getattr(args, "force", False)),
+        )
+    except (OSError, ValueError) as exc:
+        _err(f"Could not update MCP config at {cfg}: {exc}")
+        return EXIT_ERROR
     print(_("onboarded"))
     print(_("onboard_vault", str(Path(vault).expanduser())))
     bak = _("onboard_backed_up") if res["backed_up"] else ""
@@ -1653,6 +1730,13 @@ def _rewrite_backup_list(argv: list[str]) -> list[str]:
     return argv
 
 
+def _debug_enabled(argv: list[str] | None = None) -> bool:
+    if os.environ.get("ELESYNC_DEBUG", "").strip() in {"1", "true", "yes"}:
+        return True
+    values = sys.argv[1:] if argv is None else argv
+    return "--debug" in values
+
+
 def main(argv=None) -> int:
     # Some terminals (notably the legacy Windows console at cp1252) can't encode
     # the ✅/⚠️ marks doctor/onboard print, which would crash with UnicodeEncodeError.
@@ -1661,11 +1745,44 @@ def main(argv=None) -> int:
         with contextlib.suppress(AttributeError, ValueError):
             stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     argv = list(sys.argv[1:] if argv is None else argv)
-    args = build_parser().parse_args(_rewrite_backup_list(argv))
-    _init_language(args)
-    if getattr(args, "cmd", None) is None:
-        return _welcome()
-    return args.func(args)
+    debug = _debug_enabled(argv)
+    try:
+        args = build_parser().parse_args(_rewrite_backup_list(argv))
+        _init_language(args)
+        if getattr(args, "cmd", None) is None:
+            return _welcome()
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        return 130
+    except sqlite3.DatabaseError as exc:
+        if debug:
+            raise
+        _err(
+            f"The vault index could not be read ({exc}). "
+            "See docs/vault-recovery.md for recovery steps."
+        )
+        return EXIT_ERROR
+    except UnicodeDecodeError as exc:
+        if debug:
+            raise
+        _err(f"A file is not valid UTF-8 ({exc}). Check the vault or client config encoding.")
+        return EXIT_ERROR
+    except PermissionError as exc:
+        if debug:
+            raise
+        _err(f"Permission denied: {exc}")
+        return EXIT_ERROR
+    except OSError as exc:
+        if debug:
+            raise
+        _err(str(exc) or f"Operating system error: {exc}")
+        return EXIT_ERROR
+    except Exception as exc:
+        if debug:
+            raise
+        _err(f"{type(exc).__name__}: {exc}")
+        return EXIT_ERROR
 
 
 if __name__ == "__main__":

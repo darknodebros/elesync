@@ -10,8 +10,8 @@
 
 ## Your AI changes. Your memory shouldn't.
 
-> **Free public beta.** EleSync is free to download and use while it is in beta.
-> Expect rough edges, back up your vault, and please
+> **Free & open-source (Apache-2.0).** EleSync is free to download and use,
+> personally or commercially. Back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
 EleSync is a private, local-first workspace your AI tools can share. Durable context lives in a folder you control, as plain Markdown files. Approved assistants can read and update that context with explicit project and scope boundaries.
@@ -21,6 +21,8 @@ EleSync is a private, local-first workspace your AI tools can share. Durable con
 [![Watch the 90-second EleSync demo](docs/media/elesync-demo-thumb.jpg)](https://elesync.dev/#demo)
 
 **[▶ Watch the 90-second demo](https://elesync.dev/#demo)**: import your history, let Claude save a fact, catch a contradiction and hand the project to Grok. ([Video file on GitHub](docs/media/elesync-demo.mp4).)
+
+![EleSync Home: active project, connected assistants, and vault stats](docs/screenshots/dashboard-home.png)
 
 ![Project AI Access: choose which assistants can see each project](docs/screenshots/dashboard-project-access.png)
 
@@ -106,7 +108,7 @@ See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
 ## Install
 
 Every release on the [releases page](https://github.com/darknodebros/elesync/releases/latest)
-has a Windows installer, Linux executables, and a Python package. Pick the path for your system.
+has a Windows installer, Linux and macOS executables, and a Python package. Pick the path for your system.
 
 ### Windows: easiest path
 
@@ -155,7 +157,44 @@ Verify downloads against the release's `SHA256SUMS` before running them. For exa
 grep -E '  (ele-linux|EleSync-linux)$' SHA256SUMS | sha256sum --check
 ```
 
-### macOS, other systems, and Python users
+### macOS (Apple Silicon)
+
+Download `ele-macos` and `EleSync-macos.zip` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest).
+These standalone builds target Apple Silicon. Intel Macs should use the Python install below.
+No Python installation is required for the standalone binaries.
+
+```bash
+chmod +x ele-macos
+./ele-macos --version
+./ele-macos web
+```
+
+The GUI app is inside the zip:
+
+```bash
+unzip EleSync-macos.zip
+open EleSync.app
+```
+
+The macOS builds are not notarized unless a release note says otherwise. If Gatekeeper
+blocks the download, clear the quarantine flag after verifying `SHA256SUMS`:
+
+```bash
+xattr -d com.apple.quarantine ele-macos EleSync.app
+```
+
+Verify with `shasum -a 256` (macOS does not ship GNU `sha256sum`):
+
+```bash
+grep -E '  (ele-macos|EleSync-macos.zip)$' SHA256SUMS | shasum -a 256 --check
+```
+
+A Homebrew tap formula lives in `packaging/homebrew/elesync.rb`. After a maintainer
+publishes the tap, install with `brew install elesync`. Until then, use the release
+binaries or pipx.
+
+### Other systems and Python users
 
 Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/) with
 [pipx](https://pipx.pypa.io/):
@@ -181,6 +220,22 @@ ele web
 
 You can also use `pip install .` inside the clone.
 
+### Docker Compose (self-host)
+
+From a clone, set a dashboard password and start the stack. The vault is stored in a
+named volume, and port 7477 is published on `127.0.0.1` only:
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
+```
+
+Open `http://127.0.0.1:7477` and sign in as `admin` with that password. Keep the
+Compose bind on loopback. Publishing `0.0.0.0:7477` would expose the dashboard on
+the network; use TLS and a reverse proxy if you need remote access. See
+[SETUP.md](SETUP.md) for bind, volume, and login details.
+
 ## First AI connection: local MCP
 
 The first win is a local assistant on the same computer: Claude Desktop, Claude Code,
@@ -205,15 +260,20 @@ This entry is project-bound. Memories saved through it are attached to the selec
 It can coexist with a general `elesync` entry; remove or disable the general entry when you
 need strict project-only visibility.
 
-For Cursor or another local coding assistant:
+For Cursor, Claude Code, Windsurf, or Claude Desktop:
 
 ```bash
-ele connect cursor
-ele onboard
+ele --vault ~/EleSyncVault connect cursor
+ele --vault ~/EleSyncVault connect claude-code
+ele --vault ~/EleSyncVault connect windsurf
+ele --vault ~/EleSyncVault connect claude
 ```
 
-Those commands print the local setup and restart step. Local stdio needs no public URL,
-tunnel, or OAuth.
+Each command detects that client's MCP config on Linux, macOS, or Windows, backs up
+any existing file, merges the EleSync server without removing other MCP servers, and
+prints the restart step. Preview the change with `--dry-run`. Local stdio needs no
+public URL, tunnel, or OAuth. `ele onboard` remains available for Claude Desktop
+project-scoped entries.
 
 ## Remote assistants (HTTPS / OAuth)
 
@@ -339,11 +399,11 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.25.0** (1300 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.26.1** (1369 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
 EleSync is licensed under the [Apache License 2.0](LICENSE).
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Public-beta builds previously released under the EleSync Public Beta License remain governed by the license attached to those specific releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Earlier builds released under a previous EleSync license remain governed by the license attached to those specific releases.

@@ -1,7 +1,9 @@
 /* Reveal the shared artwork only after a complete frame has decoded. */
 (() => {
   const elephant = new Image();
-  elephant.src = '/static/elesync-ui-elephant-v2.webp';
+  elephant.src = document.documentElement.dataset.theme === 'cosmic'
+    ? '/static/elesync-ui-elephant-v2-cosmic.webp'
+    : '/static/elesync-ui-elephant-v2.webp';
   elephant.decode().then(() => {
     document.documentElement.classList.add('elephant-ready');
   }).catch(() => { /* Decorative artwork stays hidden if loading fails. */ });

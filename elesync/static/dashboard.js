@@ -57,7 +57,7 @@ function setVaultPathLabel(path) {
   if (me.authenticated) {
     document.getElementById('auth-indicator').innerHTML =
       `<span class="text-secondary text-xs">${esc(me.username)} (${me.role})</span>` +
-      ` <button class="btn btn-sm" onclick="doLogout()">Sign out</button>`;
+      ` <button class="btn btn-sm" data-onclick="doLogout()">Sign out</button>`;
     if (me.role === 'viewer') { isReadOnly = true; document.body.classList.add('read-only-mode'); }
   } else if (me.auth_required) {
     window.location.href = '/login';
@@ -334,8 +334,9 @@ function renderActiveProject(projects) {
   if (!project) {
     if (card) {
       card.classList.add('is-empty-workspace');
-      card.innerHTML = '<div class="empty-workspace-copy"><h2>No projects yet</h2><p>A project groups the notes, imports and AI collaborators for one piece of work. Create one, or let EleSync suggest projects from your history.</p><div class="active-project-actions"><button class="btn btn-primary" onclick="newProject()">' + icon('plus') + 'Create project</button><button class="btn" onclick="findProjectsInHistory()">Find projects in my history</button><button class="btn" onclick="go(\'import\')">Import archive</button></div></div>';
+      card.innerHTML = '<div class="empty-workspace-copy"><h2>No projects yet</h2><p>A project groups the notes, imports and AI collaborators for one piece of work. Create one, or import an archive to get started.</p><div class="active-project-actions"><button class="btn btn-primary" data-onclick="newProject()">' + icon('plus') + 'New project</button><button class="btn" data-onclick="go(\'import\')">Import</button><button class="btn" data-onclick="findProjectsInHistory()">Find projects in my history</button></div></div>';
     }
+    renderEmptyCollaborators();
     if (companion) renderCompanionProjectPicker(companion, projects);
     return;
   }
@@ -361,7 +362,7 @@ function renderActiveProject(projects) {
 
 function renderCompanionProjectPicker(container, projects) {
   if (!projects.length) {
-    container.innerHTML = '<div class="companion-empty-project"><strong>Create your first project</strong><small>Projects keep notes, imports, and conversations together.</small><button type="button" class="btn btn-primary btn-sm" onclick="newProject()">Create project</button></div>';
+    container.innerHTML = '<div class="companion-empty-project"><strong>Create your first project</strong><small>Projects keep notes, imports, and conversations together.</small><button type="button" class="btn btn-primary btn-sm" data-onclick="newProject()">Create project</button></div>';
     return;
   }
   const options = projects.map(project => `<option value="${_gEsc(project.id)}">${_gEsc(project.name || 'Untitled project')}</option>`).join('');
@@ -374,6 +375,23 @@ function renderCompanionProjectPicker(container, projects) {
   });
 }
 
+function renderEmptyCollaborators() {
+  const el = document.getElementById('overview-collaborators');
+  if (!el) return;
+  el.innerHTML = '<div class="empty-state compact"><div class="empty-text">Connect an assistant when you are ready.</div><div class="empty-sub">Create a project first, then choose who can read or update it.</div><button type="button" class="btn btn-primary btn-sm" data-onclick="newProject()">New project</button></div>';
+}
+
+function collaboratorRow(client, item) {
+  const connected = Boolean(item);
+  const mode = connected
+    ? (item.can_write ? 'Connected · can add updates' : (item.can_read ? 'Connected · read-only' : 'Connected · no access'))
+    : 'Not connected';
+  return `<button class="collaborator-row ${connected ? 'is-connected' : 'is-available'}" data-overview-provider="${_gEsc(client.id)}">` +
+    `<span class="collaborator-mark ${client.id}-mark">${_gEsc(client.label.slice(0, 1))}</span>` +
+    `<span><strong>${_gEsc(client.label)}</strong><small>${_gEsc(mode)}</small></span>` +
+    `<i>${icon(connected ? 'check' : 'plus')}</i></button>`;
+}
+
 async function loadOverviewCollaborators(projectId) {
   const el = document.getElementById('overview-collaborators');
   if (!el) return;
@@ -382,17 +400,16 @@ async function loadOverviewCollaborators(projectId) {
     const access = new Map((data.access || [])
       .filter(item => item.status !== 'revoked')
       .map(item => [String(item.provider || '').toLowerCase(), item]));
-    el.innerHTML = CONNECT_CLIENTS.map(client => {
-      const item = access.get(client.id);
-      const connected = Boolean(item);
-      const mode = connected
-        ? (item.can_write ? 'Connected · can add updates' : (item.can_read ? 'Connected · read-only' : 'Connected · no access'))
-        : 'Not connected · set up';
-      return `<button class="collaborator-row ${connected ? 'is-connected' : 'is-available'}" data-overview-provider="${_gEsc(client.id)}">` +
-        `<span class="collaborator-mark ${client.id}-mark">${_gEsc(client.label.slice(0, 1))}</span>` +
-        `<span><strong>${_gEsc(client.label)}</strong><small>${_gEsc(mode)}</small></span>` +
-        `<i>${icon(connected ? 'check' : 'plus')}</i></button>`;
-    }).join('');
+    const connected = CONNECT_CLIENTS.filter(client => access.get(client.id));
+    const available = CONNECT_CLIENTS.filter(client => !access.get(client.id));
+    if (!connected.length) {
+      el.innerHTML = '<div class="empty-state compact"><div class="empty-text">No assistants connected yet.</div><div class="empty-sub">Choose who can read or update this project.</div><button type="button" class="btn btn-primary btn-sm" data-onclick="go(\'connect\')">Connect</button></div>';
+      return;
+    }
+    el.innerHTML = connected.map(client => collaboratorRow(client, access.get(client.id))).join('') +
+      (available.length
+        ? `<button type="button" class="collaborator-connect" data-onclick="go('connect')"><span><strong>Connect</strong><small>${available.length} more assistant${available.length === 1 ? '' : 's'} available</small></span><i>${icon('plus')}</i></button>`
+        : '');
     el.querySelectorAll('[data-overview-provider]').forEach(row => row.addEventListener('click', () => go('connect')));
   } catch (error) {
     el.innerHTML = `<div class="empty-state compact"><div class="empty-text">AI access is unavailable.</div><div class="empty-sub">${_gEsc(error.message)}</div></div>`;
@@ -508,7 +525,7 @@ async function loadBrowse(offset) {
     }
     if (!items.length) {
       const empty = (data.total || 0) === 0
-        ? '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Your knowledge space is empty.</div><div class="empty-sub">Import a conversation or save a note to see it organized here.</div><button class="text-button" onclick="go(\'import\')">Import something →</button></div>'
+        ? '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Your knowledge space is empty.</div><div class="empty-sub">Import a conversation or save a note to see it organized here.</div><button class="text-button" data-onclick="go(\'import\')">Import something →</button></div>'
         : '<div class="empty-state compact"><div class="empty-icon">' + icon('brain') + '</div><div class="empty-text">Nothing matches these filters.</div><div class="empty-sub">Try another time period or add a new memory.</div></div>';
       el.innerHTML = empty;
     } else {
@@ -547,7 +564,7 @@ function renderLoadMore(total) {
   }
   const next = Math.min(PAGE_SIZE, total - shown);
   el.innerHTML = `<div class="pagination"><span class="page-info">Showing ${shown} of ${total}</span>` +
-    `<button class="btn btn-sm" onclick="loadMoreBrowse(this)">Load ${next} more</button></div>`;
+    `<button class="btn btn-sm" data-onclick="loadMoreBrowse(this)">Load ${next} more</button></div>`;
 }
 
 /* ──────────────── Search ──────────────── */
@@ -601,7 +618,7 @@ function memoryTitle(text, source) {
 function memoryPreview(text, title) {
   const lines = String(text || '').split(/\r?\n/).map(cardPlainText).filter(Boolean);
   if (lines.length && (lines[0] === title || lines[0].startsWith(title))) lines.shift();
-  return lines.join(' ').replace(/\s+/g, ' ').trim().slice(0, 155);
+  return lines.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function memoryTypeLabel(type) {
@@ -644,21 +661,20 @@ function renderMemList(containerId, items, clickable) {
       const sc = sourceClass(it.source);
       const tags = (it.tags||[]).slice(0, 2).map(t => `<span class="tag">${esc(t)}</span>`).join('');
       const date = (it.created_at || '').slice(11, 16);
-      const source = _gEsc(sourceLabel(it.source));
       if (it.type === 'conversation') {
         const title = conversationTitle(it.content, it.source);
         const preview = memoryPreview(it.content, title);
         return `<article class="memory-card conversation-card" id="mc-${_gEsc(it.id)}" ${clickable ? `data-mid="${_gEsc(it.id)}"` : ''}>` +
           `<div class="memory-card-top"><span class="memory-kind conversation-kind">Conversation</span><span class="memory-source-chip">${_gEsc(sourceLabel(it.source))}</span><span class="mem-date">${_gEsc(date)}</span></div>` +
           `<div class="memory-card-copy"><h3>${_gEsc(title)}</h3>${preview ? `<p>${_gEsc(preview)}</p>` : ''}</div>` +
-          `<div class="memory-meta"><span class="memory-meta-source">${source}</span><span>${_gEsc(it.created_at || '').slice(0, 10)}</span>${inspectControl(title)}</div></article>`;
+          `<div class="memory-meta"><span>${_gEsc(it.created_at || '').slice(0, 10)}</span>${inspectControl(title)}</div></article>`;
       }
       const title = memoryTitle(it.content, it.source);
       const preview = memoryPreview(it.content, title);
       return `<article class="memory-card note-card" id="mc-${_gEsc(it.id)}" ${clickable ? `data-mid="${_gEsc(it.id)}"` : ''}>` +
         `<div class="memory-card-top"><span class="memory-kind" style="${sc}">${_gEsc(memoryTypeLabel(it.type))}</span><span class="memory-source-chip">${_gEsc(sourceLabel(it.source))}</span><span class="mem-date">${_gEsc(date)}</span></div>` +
         `<div class="memory-card-copy"><h3>${_gEsc(title)}</h3>${preview ? `<p>${_gEsc(preview)}</p>` : ''}</div>` +
-        `<div class="memory-meta"><span class="memory-meta-source">${source}</span>${tags ? `<span class="mem-tags">${tags}</span>` : ''}${inspectControl(title)}</div></article>`;
+        `<div class="memory-meta">${tags ? `<span class="mem-tags">${tags}</span>` : ''}${inspectControl(title)}</div></article>`;
     }).join('');
     return `<section class="memory-day"><h2 class="memory-day-heading">${_gEsc(dateLabel)}<span>${group.items.length}</span></h2><div class="memory-card-grid">${cards}</div></section>`;
   }).join('');

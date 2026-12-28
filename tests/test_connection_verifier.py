@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import ssl
 import tempfile
 import threading
 import unittest
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -19,6 +20,9 @@ from elesync.web import _api_connect_verify
 
 class TestConnectionVerifier(unittest.TestCase):
     def setUp(self):
+        self._private_verify = mock.patch.dict(os.environ, {"ELESYNC_ALLOW_PRIVATE_VERIFY": "1"})
+        self._private_verify.start()
+        self.addCleanup(self._private_verify.stop)
         self.requests = []
         self.status = 200
         self.location = "/destination"
@@ -77,7 +81,7 @@ class TestConnectionVerifier(unittest.TestCase):
         self.assertTrue(result["verified"])
         path, authorization, body = self.requests[0]
         self.assertEqual(path, "/mcp")
-        self.assertEqual(authorization, "Bearer test-bearer")
+        self.assertIsNone(authorization)
         self.assertEqual(json.loads(body)["method"], "initialize")
 
     def test_direct_endpoint_can_be_checked_without_a_token(self):
@@ -105,7 +109,7 @@ class TestConnectionVerifier(unittest.TestCase):
 
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         certificate = (
             x509.CertificateBuilder()
             .subject_name(name)

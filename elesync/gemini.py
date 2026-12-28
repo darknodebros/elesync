@@ -8,11 +8,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import time
 import urllib.error
 import urllib.request
 
 DEFAULT_MODEL = "gemini-2.5-flash"
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
+_MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_MAX_RESPONSE_BYTES = 1_048_576
+_RETRY_STATUSES = {429, 503}
+_RETRY_DELAYS = (0.4, 0.8, 1.6)
 
 
 class GeminiError(Exception):
@@ -48,28 +54,60 @@ def resolve_model(config: dict | None = None) -> str:
     return DEFAULT_MODEL
 
 
-def _call(api_key: str, model: str, contents: list[dict], timeout: float = 60.0) -> str:
+def _validate_model(model: str) -> str:
+    name = (model or "").strip()
+    if not _MODEL_RE.fullmatch(name):
+        raise GeminiError("Gemini model name is invalid.")
+    return name
+
+
+def _read_limited(response, limit: int = _MAX_RESPONSE_BYTES) -> bytes:
+    payload = response.read(limit + 1)
+    if len(payload) > limit:
+        raise GeminiError("Gemini returned an oversized response.")
+    return payload
+
+
+def _call(
+    api_key: str,
+    model: str,
+    contents: list[dict],
+    timeout: float = 60.0,
+    system: str | None = None,
+) -> str:
     if not api_key:
         raise GeminiError("Gemini API key is not configured.")
+    model = _validate_model(model)
     url = f"{API_ROOT}/{model}:generateContent"
-    payload = json.dumps({"contents": contents}).encode("utf-8")
-    request = urllib.request.Request(
-        url,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    request.add_unredirected_header("x-goog-api-key", api_key)
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")[:240]
-        raise GeminiError(f"Gemini API error {exc.code}: {body}") from exc
-    except (urllib.error.URLError, OSError) as exc:
-        raise GeminiError(f"Cannot reach the Gemini API: {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise GeminiError("Gemini returned an invalid response.") from exc
+    body: dict = {"contents": contents}
+    if system:
+        body["systemInstruction"] = {"parts": [{"text": system}]}
+    payload = json.dumps(body).encode("utf-8")
+    last_error: Exception | None = None
+    for _attempt, delay in enumerate((*_RETRY_DELAYS, None)):
+        request = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        request.add_unredirected_header("x-goog-api-key", api_key)
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = json.loads(_read_limited(response).decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code in _RETRY_STATUSES and delay is not None:
+                time.sleep(delay)
+                continue
+            raise GeminiError(f"Gemini API error {exc.code}.") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise GeminiError("Cannot reach the Gemini API.") from exc
+        except json.JSONDecodeError as exc:
+            raise GeminiError("Gemini returned an invalid response.") from exc
+    else:
+        raise GeminiError("Gemini API request failed.") from last_error
 
     try:
         return data["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -91,7 +129,6 @@ def generate(api_key: str, model: str, system: str, user: str) -> str:
     return _call(
         api_key,
         model,
-        [
-            {"role": "user", "parts": [{"text": f"{system}\n\n{user}"}]},
-        ],
+        [{"role": "user", "parts": [{"text": user}]}],
+        system=system,
     )
