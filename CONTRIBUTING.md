@@ -32,15 +32,18 @@ python -m pip install -e ".[dev]"
 
 Do not regenerate `uv.lock` unless you are intentionally changing dependencies.
 
+CI pins uv 0.12.23, so use that version if you are changing dependencies and
+regenerating the lockfile.
+
 ## Tests and lint
 
-CI runs the suite with unittest:
+CI runs the suite with unittest on Python 3.11, 3.12, 3.13, and 3.14:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Lint and type-check the same paths CI uses:
+Lint and type-check the same paths CI uses. These jobs run on Python 3.13:
 
 ```bash
 ruff check elesync/ tests/ scripts/
