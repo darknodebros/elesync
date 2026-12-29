@@ -1901,6 +1901,9 @@ class _VaultSwitchCase(WebServerTestCase):
         self.addCleanup(tmp.cleanup)
         p = Path(tmp.name)
         MemoryStore(p).close()  # materialise the vault (notes/, index.db, meta)
+        from elesync.migration import migrate
+
+        migrate(p, "test-switch-password")
         return str(p)
 
 
@@ -1924,7 +1927,11 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_vault_dir_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"vault_dir": target})
+        code, data = _post(
+            self.port,
+            "/api/vault/switch",
+            {"vault_dir": target, "passphrase": "test-switch-password"},
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
         self.assertIn("stats", data)
@@ -1937,7 +1944,9 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_path_fallback_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"path": target})
+        code, data = _post(
+            self.port, "/api/vault/switch", {"path": target, "passphrase": "test-switch-password"}
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
 
@@ -1948,7 +1957,7 @@ class TestVaultSwitchStaysOnThisComputer(_VaultSwitchCase):
     vault on this computer, so a switch must come from this computer itself."""
 
     def _switch(self, target: str, headers: dict, path: str = "/api/vault/switch"):
-        body = json.dumps({"vault_dir": target}).encode()
+        body = json.dumps({"vault_dir": target, "passphrase": "test-switch-password"}).encode()
         return _raw(self.port, "POST", path, {"Content-Type": "application/json", **headers}, body)
 
     def _assert_not_switched(self, status: int):

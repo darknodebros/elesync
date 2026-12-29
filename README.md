@@ -76,8 +76,37 @@ Custom templates in encrypted vaults use encrypted files with opaque filenames.
 Dashboard uploads are parsed in memory. Private responses instruct browsers not to
 store them. Old browser caches and audit logs may still contain prior data.
 USB credential setup requires secure OS storage to save a password. The previous
-plaintext opt-in is ignored. Existing vaults are not converted. Back up your vault, and use project boundaries,
-scopes and read-only grants to limit assistant access.
+plaintext opt-in is ignored. Use project boundaries, scopes and read-only grants to limit assistant access.
+
+### Upgrading an existing plaintext vault
+
+Version 1.27.0 leaves old vaults in plaintext. Starting with 1.27.1, the dashboard
+and interactive CLI require conversion before normal use. MCP and unattended
+clients refuse plaintext vaults. Open the desktop app or run `ele web` locally.
+Stop other copies of EleSync, pause file sync and allow space for several copies.
+Authenticate as an existing administrator if prompted. Choose your new owner
+password, save the offline recovery key and confirm it. Cancelling leaves the
+vault unavailable to the new clients. Old software and separate copies remain readable.
+
+EleSync encrypts an inventory of supported files and opens a separate restore
+copy before replacing originals. It checks every source digest, note count,
+project manifest and custom template. If interrupted after verification, reopen
+the same vault with the migration password. Leave `.migration-pending` intact.
+If a file changed, a link is present or the layout is unfamiliar, stop and preserve
+the whole directory. Do not delete the vault or the pending backup.
+
+After success, copy `.migration-backup` to secure offline storage. To restore,
+copy that folder to another private location and open the copy as a vault with
+the original migration credentials. The backup retains the original unlock
+information after a later password reset. Sessions, prior accounts, tokens,
+audit records, local settings and older managed archives are retired into
+encrypted files under `legacy/`. They are not automatically reactivated.
+Reconnect clients and review project access. Backups on the same drive cannot
+protect against disk failure.
+
+Cleanup removes supported plaintext files by name. It cannot erase old exports,
+sync history, filesystem snapshots, browser caches or recoverable disk blocks.
+Use full-disk encryption and review external copies separately.
 
 ### Recover an encrypted owner vault
 
@@ -431,7 +460,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.27.1** (1373 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+EleSync is at **1.27.1** (1381 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

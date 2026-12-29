@@ -17,7 +17,9 @@ class TestBuildSummary(unittest.TestCase):
 
     def _store_with_items(self, items):
         d = self._tmp_vault_dir()
-        store = MemoryStore(vault_dir=d)
+        from tests.owner_fixture import owner_vault
+
+        store = MemoryStore(vault_dir=d, key=owner_vault(self, d))
         try:
             store.import_many(items)
         finally:

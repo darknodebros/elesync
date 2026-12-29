@@ -457,37 +457,26 @@ def cmd_encrypt(args) -> int:
         _err(_("error_encryption_extra"))
         return EXIT_PRECONDITION
     vault = _resolve_vault(args)
-    if crypto.is_encrypted(vault):
+    if crypto.is_encrypted(vault) and not (vault / ".migration-pending").exists():
         _err(_("error_already_encrypted"))
         return 1
-    notes = sorted((vault / "notes").glob("*.md"))
-    if not notes:
-        _err(_("error_no_notes", str(vault / "notes")))
-        return 1
-    passphrase = _get_passphrase(confirm=True)
-    salt = crypto.new_salt()
-    ops, mem = crypto.default_limits()
-    print("Deriving key (argon2id) …")
-    key = crypto.derive_key(passphrase, salt, ops, mem)
-    for md in notes:
-        md.with_name(md.name + ".enc").write_bytes(crypto.encrypt(key, md.read_bytes()))
-        md.unlink()
-    projects_path = vault / PROJECTS_FILE
-    if projects_path.exists():
-        (vault / PROJECTS_ENCRYPTED_FILE).write_bytes(
-            crypto.encrypt(key, projects_path.read_bytes())
-        )
-        projects_path.unlink()
-    idx = vault / "index.db"  # plaintext index would leak content — drop it
-    if idx.exists():
-        idx.unlink()
-    crypto.write_meta(vault, salt, ops, mem)
-    print(f"Encrypted {len(notes)} notes at rest. Run `ele decrypt` to open the vault again.")
+    from .migration import WARNING, migrate
+
+    print(WARNING)
+    if not os.environ.get("ELESYNC_PASSPHRASE"):
+        from . import first_run
+
+        first_run.prompt(vault)
+    else:
+        migrate(vault, _get_passphrase(confirm=True))
+    print("Encrypted backup verified. Stored in .migration-backup inside your vault.")
     return 0
 
 
 def cmd_decrypt(args) -> int:
     root = _resolve_vault(args)
+    if (root / ".migration-pending").exists():
+        raise ValueError("Resume migration using ele web first.")
     if (root / ".owner-vault").exists() or (crypto.read_meta(root) or {}).get("owner"):
         _err("The owner vault must stay encrypted.")
         return EXIT_PRECONDITION
@@ -1583,7 +1572,13 @@ def _welcome() -> int:
     store = None
     no_imports = _("welcome_no_imports")
 
-    if crypto.is_encrypted(vp) or not vp.exists() or (vp.is_dir() and not any(vp.iterdir())):
+    if (
+        (vp / "index.db").exists()
+        or any((vp / "notes").glob("*.md"))
+        or crypto.is_encrypted(vp)
+        or not vp.exists()
+        or (vp.is_dir() and not any(vp.iterdir()))
+    ):
         return cmd_web(argparse.Namespace(vault=str(vp)))
 
     try:

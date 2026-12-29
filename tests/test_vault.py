@@ -266,7 +266,7 @@ class TestExportRoundTrip(unittest.TestCase):
             tempfile.TemporaryDirectory() as out_dir,
         ):
             # Build a mixed-source vault.
-            store = MemoryStore(src_dir)
+            store = MemoryStore(src_dir, key=owner_vault(self, src_dir))
             store.import_many(
                 normalize.normalize_file(SAMPLES / "chatgpt_memory.json", source="chatgpt")
             )

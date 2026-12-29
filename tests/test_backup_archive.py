@@ -23,8 +23,8 @@ from elesync.service import MemoryService
 from elesync.store import MemoryStore
 
 
-def _seed(path: str) -> None:
-    svc = MemoryService(MemoryStore(path))
+def _seed(path: str, key) -> None:
+    svc = MemoryService(MemoryStore(path, key=key))
     try:
         svc.remember("Based in Portland", type="fact", tags="loc")
         svc.remember("Prefers tea", type="preference")
@@ -37,7 +37,7 @@ def _prepare_destination(test, dst):
     env = mock.patch.dict(os.environ, ELESYNC_PASSPHRASE=password)
     env.start()
     test.addCleanup(env.stop)
-    first_run.initialize(Path(dst), "owner", password, password)
+    return first_run.initialize(Path(dst), "owner", password, password)
 
 
 def _total(path: str) -> int:
@@ -52,7 +52,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.src = str(Path(self.tmp.name) / "src")
-        _seed(self.src)
+        _seed(self.src, _prepare_destination(self, self.src))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -69,7 +69,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
         self.assertEqual(header["format"], "elesync-backup")
         self.assertEqual(header["format_version"], archive.FORMAT_VERSION)
         self.assertEqual(header["compression"], "gzip")
-        self.assertIsNone(header["encryption"])
+        self.assertIsNotNone(header["encryption"])
         self.assertEqual(header["count"], 2)
 
         dst = str(Path(self.tmp.name) / "dst")
@@ -148,15 +148,9 @@ class TestEncryptedArchive(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.src = str(Path(self.tmp.name) / "src")
-        _seed(self.src)
-        self._prev = os.environ.get("ELESYNC_PASSPHRASE")
-        os.environ["ELESYNC_PASSPHRASE"] = "correct horse battery staple"
+        _seed(self.src, _prepare_destination(self, self.src))
 
     def tearDown(self):
-        if self._prev is None:
-            os.environ.pop("ELESYNC_PASSPHRASE", None)
-        else:
-            os.environ["ELESYNC_PASSPHRASE"] = self._prev
         self.tmp.cleanup()
 
     def test_encrypted_round_trip(self):
