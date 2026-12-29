@@ -134,7 +134,10 @@ def smoke(binary: Path) -> None:
                 print(log.read())
                 for desktop_log in root.rglob("EleSync.log"):
                     for line in desktop_log.read_text(errors="replace").splitlines():
-                        if "unexpected error handling POST /api/connect/runtime:" in line:
+                        if (
+                            "unexpected error handling POST /api/connect/runtime:" in line
+                            or line.startswith(("Waiting for gateway ", "Waiting for mcp "))
+                        ):
                             print(line[:300])
 
 

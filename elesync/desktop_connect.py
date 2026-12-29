@@ -117,7 +117,8 @@ class DesktopConnector:
                     )
                     child.start()
                     self.children[role] = child
-                for _ in range(120):
+                deadline = time.monotonic() + 40
+                while time.monotonic() < deadline:
                     if any(not c.is_alive() for c in self.children.values()):
                         raise RuntimeError("Connector worker exited during startup.")
                     try:
@@ -126,7 +127,7 @@ class DesktopConnector:
                         probe("gateway", host, "/api/projects", 404)
                         probe("gateway", host, META, 200)
                         break
-                    except ConnectionRefusedError:
+                    except (ConnectionRefusedError, TimeoutError):
                         time.sleep(0.25)
                 else:
                     raise RuntimeError("Connector startup timed out.")

@@ -125,12 +125,16 @@ def probe(role, host, path, expected, invalid=False):
         if response.status != expected:
             raise RuntimeError(f"{role} {path} returned {response.status}, expected {expected}")
         return data
+    except TimeoutError as exc:
+        print(f"Waiting for {role} {path}", file=sys.stderr, flush=True)
+        raise TimeoutError(f"{role} {path} timed out") from exc
     finally:
         conn.close()
 
 
 def ready(host, children):
-    for _ in range(120):
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
         for role, child in children.items():
             if child.poll() is not None:
                 raise RuntimeError(f"{role} exited during startup ({child.returncode})")
@@ -139,7 +143,7 @@ def ready(host, children):
             probe("mcp", host, "/mcp", 401)
             probe("gateway", host, "/mcp", 401, invalid=True)
             break
-        except ConnectionRefusedError:
+        except (ConnectionRefusedError, TimeoutError):
             time.sleep(0.25)
     else:
         raise RuntimeError("Services did not become ready")
