@@ -62,6 +62,8 @@ GitHub releases in `darknodebros/elesync` intentionally distribute Windows, Linu
 
 ## Homebrew tap
 
+During release preparation the formula may remain on the immediately preceding changelog entry only while both digests match GitHub’s latest published assets. Update this repository and the tap after publishing.
+
 The formula template is `packaging/homebrew/elesync.rb`. It installs the standalone
 `ele-macos` (Apple Silicon) or `ele-linux` binary from the matching GitHub release.
 
