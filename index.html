@@ -563,7 +563,7 @@
               <li>Assistants pull the project context they need from your vault, on request.</li>
               <li>One memory, shared across every assistant you approve.</li>
               <li>Projects hold the knowledge, tasks, decisions and hand-offs, all searchable.</li>
-              <li>Everything stays in a local folder you can back up, encrypt or carry on a USB stick.</li>
+              <li>Choose where to store your vault. New dashboard vaults use encryption from the start.</li>
               <li>EleSync spots it when your assistants disagree, and lets you pick the truth.</li>
             </ul>
           </div>
@@ -632,8 +632,8 @@
           <article class="panel card c2">
             <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
             <h3>A vault you own</h3>
-            <p>Plain files in a folder you choose. Turn on at-rest encryption, take backups, or run the whole vault from a USB drive.</p>
-            <p class="meta">local · portable · optional encryption</p>
+            <p>Create an encrypted vault with one owner password. Save your recovery key offline, separately from your vault.</p>
+            <p class="meta">local · portable · encrypted setup</p>
           </article>
 
           <article class="panel card c3">
@@ -900,7 +900,7 @@
           <div class="panel">
             <span class="lamp go">Stays on your computer</span>
             <h3>Your vault and index</h3>
-            <p>Memories, projects, imports and the search index live in your vault folder. Back it up, move it, encrypt it, or delete it, because it&rsquo;s yours.</p>
+            <p>You choose where your vault lives. In encrypted vaults, EleSync builds the search index in memory while the vault is unlocked.</p>
           </div>
           <div class="panel">
             <span class="lamp go">You decide</span>
@@ -916,7 +916,7 @@
         <div class="panel honest">
           <span class="lamp hold">Good to know</span>
           <div>
-            <p><b style="color:var(--text)">Vaults are plaintext by default.</b> At-rest encryption is available when you want it. Keep backups either way.</p>
+            <p><b style="color:var(--text)">New vaults created in the EleSync 1.27 dashboard require encryption.</b> Upgrading alone leaves existing plaintext vaults unencrypted. Before converting an older vault, make an encrypted backup and verify that you can restore it. Older copies and exports may still contain readable data.</p>
             <p>HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active project and provider, even on loopback. <code>--insecure</code> can allow unencrypted network transport; it never waives authentication. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
           </div>
         </div>
