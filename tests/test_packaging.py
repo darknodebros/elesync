@@ -339,6 +339,13 @@ class TestLandingPage(unittest.TestCase):
 
     def test_page_passes_the_source_check(self):
         self.assertEqual(self.verify_site.check_source(self.html), [])
+        for stale in ("optional encryption", "Vaults are <b>plaintext</b> by default"):
+            self.assertTrue(self.verify_site.check_source(self.html + stale))
+        self.assertTrue(
+            self.verify_site.check_source(
+                self.html.replace("existing plaintext vaults", "older data")
+            )
+        )
 
     def test_deployment_publishes_only_the_page(self):
         self.assertFalse((ROOT / "vercel.json").exists())

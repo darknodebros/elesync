@@ -22,9 +22,9 @@ from elesync.store import MemoryStore
 from tests.owner_fixture import owner_vault
 
 
-def _superseded_vault(path: str) -> tuple[str, str]:
+def _superseded_vault(path: str, key=None) -> tuple[str, str]:
     """Populate a vault at `path` with a superseded pair; return (old_id, new_id)."""
-    svc = MemoryService(MemoryStore(path))
+    svc = MemoryService(MemoryStore(path, key=key))
     try:
         svc.remember("Based in Westbrook", type="fact", tags="loc")
         svc.remember("Based in Portland", type="fact", tags="loc")
@@ -136,7 +136,7 @@ class TestBackupRestoreCli(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_backup_default_path_writes_timestamped_file(self):
-        _superseded_vault(self.src)
+        _superseded_vault(self.src, owner_vault(self, self.src))
         # No path arg -> a timestamped archive lands in the *managed* backup
         # directory (#92), not the current working directory as in <=1.15.
         managed = Path(self.tmp.name) / "managed"
@@ -148,12 +148,13 @@ class TestBackupRestoreCli(unittest.TestCase):
         header = archive.header_of(made[0])
         self.assertEqual(header["format"], "elesync-backup")
         self.assertEqual(header["count"], 2)
-        self.assertIsNone(header["encryption"])  # unencrypted by default
+        self.assertIsNotNone(header["encryption"])
 
     def test_backup_then_restore_cli(self):
-        old, new = _superseded_vault(self.src)
+        src_key = owner_vault(self, self.src)
+        old, new = _superseded_vault(self.src, src_key)
         backup = str(Path(self.tmp.name) / "b.json")
-        with MemoryStore(self.src) as src:
+        with MemoryStore(self.src, key=src_key) as src:
             project = src.create_project("Move project", "Track the relocation")
             src.add_to_project(project["id"], new)
 

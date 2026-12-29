@@ -273,8 +273,9 @@ class TestSummarizeCli(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as vault_dir:
             from elesync.store import MemoryStore
+            from tests.owner_fixture import owner_vault
 
-            store = MemoryStore(vault_dir)
+            store = MemoryStore(vault_dir, key=owner_vault(self, vault_dir))
             store.upsert(
                 MemoryItem(content="Test memory for dry run", type="fact", source="chatgpt")
             )
@@ -291,7 +292,9 @@ class TestSummarizeCli(unittest.TestCase):
             args.dry_run = True
             args.vault = vault_dir
             with (
-                patch.dict(os.environ, {}, clear=True),
+                patch.dict(
+                    os.environ, {"ELESYNC_PASSPHRASE": os.environ["ELESYNC_PASSPHRASE"]}, clear=True
+                ),
                 patch("elesync.cli._load_config", return_value={}),
             ):
                 result = cmd_summarize(args)

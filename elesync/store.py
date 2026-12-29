@@ -150,6 +150,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
         plaintext vault has no such ceiling: its index is the on-disk `index.db`."""
         self.vault_dir = Path(vault_dir).expanduser()
         self.notes_dir = self.vault_dir / "notes"
+        if (self.vault_dir / ".migration-pending").exists():
+            raise PermissionError("Resume encrypted migration locally first.")
         crypto.check_owner_key(self.vault_dir, key)
         if not crypto.is_encrypted(self.vault_dir) and (
             key

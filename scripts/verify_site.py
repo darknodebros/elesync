@@ -126,6 +126,20 @@ def check_source(html: str) -> list[str]:
     if "github.com/darknodebros/EleSync" in html:
         errors.append("index.html GitHub URLs must use lowercase darknodebros/elesync")
     if "<html" in html.lower():
+        text = " ".join(re.sub(r"<[^>]*>", " ", html).lower().split())
+        if any(
+            phrase in text
+            for phrase in (
+                "vaults are plaintext by default",
+                "optional encryption",
+                "turn on at-rest encryption",
+            )
+        ):
+            errors.append("Remove obsolete optional vault encryption claims")
+        if "require encryption" not in text or "existing plaintext vaults" not in text:
+            errors.append(
+                "Explain required encrypted setup and what happens to existing plaintext vaults"
+            )
         version = _project_version()
         if version not in html:
             errors.append(f"index.html must announce the current version {version}")

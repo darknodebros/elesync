@@ -2206,6 +2206,9 @@ def _api_vault_switch(body: dict) -> dict:
 
     vp = Path(new_dir).expanduser()
 
+    if not _crypto.is_encrypted(vp):
+        raise ValueError("Open this vault locally to complete encrypted setup first.")
+
     if not (vp / "notes").exists():
         raise FileNotFoundError(f"No EleSync vault found at {vp}")
 

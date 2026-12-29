@@ -26,8 +26,8 @@ from elesync.store import MemoryStore
 from tests.owner_fixture import owner_vault
 
 
-def _seed(vault: str) -> None:
-    svc = MemoryService(MemoryStore(vault))
+def _seed(vault: str, key) -> None:
+    svc = MemoryService(MemoryStore(vault, key=key))
     try:
         svc.remember("Based in Westbrook", type="fact", tags="loc")
         svc.remember("Prefers dark mode", type="preference")
@@ -62,7 +62,8 @@ class _VaultCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.vault = str(root / "vault")
-        _seed(self.vault)
+        self.key = owner_vault(self, self.vault)
+        _seed(self.vault, self.key)
         self.backup_dir = root / "backups"
         # Neutralise ambient config/env so a developer's real settings can't
         # steer these tests.
@@ -114,7 +115,7 @@ class TestManifestRecording(_VaultCase):
         self.assertTrue(entry["created_at"])
         self.assertEqual(entry["size"], (self.backup_dir / names[0]).stat().st_size)
         self.assertEqual(entry["format_version"], archive.FORMAT_VERSION)
-        self.assertFalse(entry["encrypted"])
+        self.assertTrue(entry["encrypted"])
         self.assertEqual(entry["sha256"], backups.checksum(self.backup_dir / names[0]))
 
     def test_recorded_checksum_is_of_the_real_bytes(self):
@@ -149,7 +150,7 @@ class TestManifestRecording(_VaultCase):
         self.assertEqual(self.backup(str(target)), 0)
         first = self.manifest()["backups"][0]["sha256"]
 
-        store = MemoryStore(self.vault)
+        store = MemoryStore(self.vault, key=self.key)
         try:
             MemoryService(store).remember("A third memory", type="fact")
         finally:
@@ -341,7 +342,7 @@ class TestRoundTrip(_VaultCase):
     def test_restore_warns_when_the_recorded_checksum_no_longer_matches(self):
         self.backup()
         path = self.backup_dir / self.archives()[0]
-        payload = archive.read(path)
+        payload = archive.read(path, key=self.key)
         payload["memories"] = payload["memories"][:1]
         archive.write(path, payload)  # rewritten behind the manifest's back
 

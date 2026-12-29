@@ -19,10 +19,12 @@ def needs_setup(root: Path) -> bool:
         return True
     if not root.is_dir():
         raise NotADirectoryError(str(root))
+    if (root / ".migration-pending").exists():
+        return True
     if crypto.is_encrypted(root):
         return False
     if (root / "index.db").is_file() or any((root / "notes").glob("*.md")):
-        return False
+        return True
     raise ValueError("Unrecognized non-empty folder. Choose an empty folder for encrypted setup.")
 
 
@@ -62,21 +64,44 @@ def initialize(
         return key
 
 
+def _setup(root, username, password, confirmation, confirm_key, previous=None):
+    if empty(root):
+        return initialize(root, username, password, confirmation, confirm_key=confirm_key)
+    if password != confirmation or not username:
+        raise ValueError("Check your username and password confirmation.")
+    from .migration import migrate
+
+    return migrate(root, password, username, confirm_key, previous)
+
+
 def prompt(root: Path) -> bytes:
     if not sys.stdin or not sys.stdin.isatty():
         raise ValueError(
             "Vault setup required — run ele web in an interactive terminal to create the encrypted vault."
         )
+    if not empty(root):
+        from .migration import WARNING, migrate
+
+        print(WARNING)
+        if (root / ".migration-pending").exists():
+            return migrate(root, getpass.getpass("Resume migration with your master password: "))
+        print("Use your existing administrator username and password if configured.")
     print("Create your encrypted EleSync vault. Use the same password for dashboard login.")
     print("Keep your recovery key offline in a separate safe place.")
     username = input("Username: ").strip()
-    password = getpass.getpass("Master password (12+ characters): ")
-    return initialize(
+    previous = (
+        getpass.getpass("Current administrator password: ")
+        if (root / ".web_auth" / "web_users.json").is_file()
+        else None
+    )
+    password = getpass.getpass("New master password (12+ characters): ")
+    return _setup(
         root,
         username,
         password,
         getpass.getpass("Confirm master password: "),
         confirm_key=recovery.terminal_confirm,
+        previous=previous,
     )
 
 
@@ -105,18 +130,45 @@ def desktop_key(root: Path, *, create: bool) -> bytes:
         return ask("Re-enter your saved recovery key")
 
     try:
-        username = ask("Create your owner username", False).strip() if create else ""
+        migrating = create and not empty(root)
+        if migrating:
+            from .migration import WARNING, migrate
+
+            if not messagebox.askokcancel("Required vault upgrade", WARNING, parent=window):
+                raise InterruptedError("Vault upgrade cancelled.")
+            if (root / ".migration-pending").exists():
+                return migrate(root, ask("Resume migration with your master password"))
+        username = (
+            ask(
+                "Existing administrator or new owner username"
+                if migrating
+                else "Create your owner username",
+                False,
+            ).strip()
+            if create
+            else ""
+        )
+        previous = (
+            ask("Current administrator password")
+            if migrating and (root / ".web_auth" / "web_users.json").is_file()
+            else None
+        )
         while True:
             if create:
                 password = ask(
-                    "Create a master password (12+ characters).\nUse it to sign in and unlock your vault.\nSave the recovery key shown next."
+                    "Choose a master password (12+ characters).\nUse it to sign in and unlock your vault.\nSave the recovery key shown next."
                 )
                 confirmation = ask("Confirm your master password")
                 try:
-                    return initialize(
-                        root, username, password, confirmation, confirm_key=confirm_key
+                    return _setup(
+                        root,
+                        username,
+                        password,
+                        confirmation,
+                        confirm_key=confirm_key,
+                        previous=previous,
                     )
-                except ValueError as exc:
+                except (ValueError, PermissionError) as exc:
                     messagebox.showerror("EleSync", str(exc), parent=window)
                     if not empty(root) or not crypto.available():
                         raise

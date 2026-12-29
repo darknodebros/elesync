@@ -328,7 +328,9 @@ class TestServiceTemplates(TemplateTestCase):
 class TestTemplateCli(TemplateTestCase):
     def setUp(self):
         super().setUp()
-        MemoryStore(self.vault).close()  # Existing legacy vault fixture.
+        from tests.owner_fixture import owner_vault
+
+        self.key = owner_vault(self, self.vault)
         # The CLI ships English-only strings, so no language pinning is
         # needed; kept as a seam in case localization is reintroduced.
         i18n.set_language("en")
@@ -353,10 +355,10 @@ class TestTemplateCli(TemplateTestCase):
     def test_list_exits_nonzero_when_a_file_is_unreadable(self):
         directory = templates.templates_dir(self.vault)
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "broken.json").write_text("{oops", encoding="utf-8")
+        (directory / "broken.json.enc").write_text("{oops", encoding="utf-8")
         code, _, err = self.run_cli("template", "list")
         self.assertEqual(code, 1)
-        self.assertIn("broken.json", err)
+        self.assertIn("broken.json.enc", err)
 
     def test_show_prints_body(self):
         code, out, _ = self.run_cli("template", "show", "meeting")
@@ -373,7 +375,7 @@ class TestTemplateCli(TemplateTestCase):
             "template", "new", "standup", "--from", "meeting", "--body", "{done}"
         )
         self.assertEqual(code, 0)
-        self.assertEqual(templates.get(self.vault, "standup").fields, ["done"])
+        self.assertEqual(templates.get(self.vault, "standup", key=self.key).fields, ["done"])
 
     def test_new_rejects_bad_type(self):
         code, _, err = self.run_cli("template", "new", "x", "--type", "nonsense")
@@ -398,7 +400,7 @@ class TestTemplateCli(TemplateTestCase):
             "detail=platform",
         )
         self.assertEqual(code, 0, err)
-        store = MemoryStore(self.vault)
+        store = MemoryStore(self.vault, key=self.key)
         try:
             saved = store.all()[0]
             self.assertIn("Ana", saved.content)

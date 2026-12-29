@@ -8,6 +8,10 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [1.27.1] - 2026-12-29
 
+### Security
+
+- Require local migration of recognized plaintext vaults before dashboard, CLI and MCP use. Verify an encrypted restore before cleanup and resume interrupted conversions. See the [upgrade instructions](README.md#upgrading-an-existing-plaintext-vault).
+
 ### Changed
 
 - Updated the Homebrew formula template to the published 1.27.0 macOS and Linux binaries and their SHA-256 digests. The bundled connector runtime is unchanged.
