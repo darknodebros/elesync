@@ -29,6 +29,7 @@ def smoke(binary: Path) -> None:
         initialize(root / "vault", "reviewer", password, password, confirm_key=lambda code: code)
         environment = {
             **os.environ,
+            "HOME": str(root),
             "APPDATA": str(root / "config"),
             "ELESYNC_PASSPHRASE": password,
         }
@@ -131,6 +132,10 @@ def smoke(binary: Path) -> None:
                     process.wait()
                 log.seek(0)
                 print(log.read())
+                for desktop_log in root.rglob("EleSync.log"):
+                    for line in desktop_log.read_text(errors="replace").splitlines():
+                        if "unexpected error handling POST /api/connect/runtime:" in line:
+                            print(line[:300])
 
 
 if __name__ == "__main__":
