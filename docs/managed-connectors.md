@@ -5,7 +5,9 @@
 The application includes the Python runtime, OAuth gateway and MCP server. You do not need a separate Python installation or a second local process to manage manually.
 
 1. Open EleSync, unlock the encrypted owner vault and sign in locally. Enable access for the intended project and provider.
-2. Open **AI collaborators**, choose ChatGPT or Claude, and enter your HTTPS hostname. Select **Start connector**. Both providers use the same local gateway. Keep EleSync running.
+2. In development builds with **Start with Tailscale Funnel**, sign in to a Funnel-enabled Tailscale installation, open **AI collaborators**, choose ChatGPT or Claude and confirm public access. EleSync detects the hostname and requests a temporary HTTPS route to the restricted gateway. Existing routes block automatic setup. Keep EleSync open and continue at step 4.
+
+   For manual routing, open **AI collaborators**, choose ChatGPT or Claude, and enter your HTTPS hostname. Select **Start connector**. Both providers use the same local gateway. Keep EleSync running.
 3. Route HTTPS port 443 to 127.0.0.1 port 18081 using your HTTPS proxy or tunnel. Preserve the hostname. Keep the dashboard and MCP port 18000 private. Starting the workers alone does not publish an internet endpoint.
 4. Copy the displayed URL into each provider's custom OAuth connector settings. Check the return origin, selected project and provider before approving.
 5. Use **Stop connector** to close both workers. Reopen the connector after closing the desktop process. Revoke project access separately to invalidate existing grants.
