@@ -5,15 +5,15 @@
 class Elesync < Formula
   desc "Local-first AI project workspace with shared MCP context"
   homepage "https://elesync.dev/"
-  version "1.26.1"
+  version "1.27.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
       url "https://github.com/darknodebros/elesync/releases/download/v#{version}/ele-macos",
           using: :nounzip
-      # Digest of ele-macos from the published v1.26.1 SHA256SUMS file.
-      sha256 "86b04d22a0dc1d3a01423f22e0c498c61e8ed600898b72d7ade04b8b13549612"
+      # Digest of ele-macos from the published v1.27.0 SHA256SUMS file.
+      sha256 "bd191bf1e8a31f4cf93978ce6ec1ab231ee97db209a95b135409a4bb3e05bead"
     end
     on_intel do
       odie "The standalone EleSync macOS binary is Apple Silicon only. Install with: pipx install elesync"
@@ -24,8 +24,8 @@ class Elesync < Formula
     on_intel do
       url "https://github.com/darknodebros/elesync/releases/download/v#{version}/ele-linux",
           using: :nounzip
-      # Digest of ele-linux from the published v1.26.1 SHA256SUMS file.
-      sha256 "24f394669e1bd5fdcb3423b8247c47b36a4ed4a67b6a4e7b44c9ad90380f9628"
+      # Digest of ele-linux from the published v1.27.0 SHA256SUMS file.
+      sha256 "5c63984a392a4a48fdc6ae1379a164b81f6e3787eda12cca2f3af207ec5acfdd"
     end
     on_arm do
       odie "The standalone EleSync Linux binary is x86-64 only. Install with: pipx install elesync"

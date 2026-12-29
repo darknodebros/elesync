@@ -6,6 +6,12 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.1] - 2026-12-29
+
+### Changed
+
+- Updated the Homebrew formula template to the published 1.27.0 macOS and Linux binaries and their SHA-256 digests. The bundled connector runtime is unchanged.
+
 ## [1.27.0] - 2026-12-29
 
 ### Added
