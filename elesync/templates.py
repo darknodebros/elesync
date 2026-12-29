@@ -218,36 +218,70 @@ def templates_dir(vault_dir) -> Path:
     return Path(vault_dir) / TEMPLATES_DIR_NAME
 
 
-def load_all(vault_dir) -> tuple[dict[str, Template], dict[str, str]]:
-    """Every available template, plus the files that could not be read.
+def _check_key(vault_dir, key):
+    from . import crypto
 
-    Returns ``(templates, errors)`` where `errors` maps filename → message. A
-    single unreadable file must not take down `ele template list` — but it must
-    not vanish either, so it is returned rather than logged and forgotten.
+    root = Path(vault_dir)
+    if (root / ".owner-vault").exists() or (root / crypto.META_FILE).exists():
+        if not key or not crypto.is_encrypted(root):
+            raise TemplateError("Unlock the vault to access custom templates.")
+        crypto.check_owner_key(root, key)
 
-    A user template shadows a built-in of the same name; that is the documented
-    way to customise one.
-    """
-    result = builtins()
-    errors: dict[str, str] = {}
+
+def template_path(vault_dir, name, key=None):
+    import hmac
+
+    _check_key(vault_dir, key)
+    name = name.strip().lower()
+    if not _VALID_NAME.fullmatch(name):
+        raise TemplateError("Invalid template name.")
+    if key:
+        name = hmac.digest(key, b"elesync-template:" + name.encode(), "sha256").hex()
+    return templates_dir(vault_dir) / (name + (".json.enc" if key else ".json"))
+
+
+def _load_custom(vault_dir, key):
+    from nacl.exceptions import CryptoError
+
+    from . import crypto
+
+    _check_key(vault_dir, key)
     directory = templates_dir(vault_dir)
-    if not directory.is_dir():
-        return result, errors
-    for path in sorted(directory.glob("*.json")):
+    result, errors = {}, {}
+    if key and any(directory.glob("*.json")):
+        raise TemplateError(
+            "Plaintext templates found. Secure them before using this encrypted vault."
+        )
+    for path in sorted(directory.glob("*.json.enc" if key else "*.json")):
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            tpl = Template.from_dict(path.stem, data)
-        except (OSError, ValueError) as e:
-            errors[path.name] = str(e)
-            continue
-        result[tpl.name] = tpl
+            if key:
+                data = json.loads(crypto.decrypt(key, path.read_bytes()))
+                if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+                    raise TemplateError("Invalid encrypted template.")
+                name = data.pop("name")
+                if template_path(vault_dir, name, key) != path:
+                    raise TemplateError("Template name does not match its file.")
+            else:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                name = path.stem
+            tpl = Template.from_dict(name, data)
+            result[tpl.name] = tpl
+        except (OSError, ValueError, CryptoError) as exc:
+            errors[path.name] = str(exc)
     return result, errors
 
 
-def get(vault_dir, name: str) -> Template:
+def load_all(vault_dir, key=None):
+    custom, errors = _load_custom(vault_dir, key)
+    return {**builtins(), **custom}, errors
+
+
+def get(vault_dir, name: str, key=None) -> Template:
     """One template by name, or TemplateError naming the close matches."""
     wanted = (name or "").strip().lower()
-    available, errors = load_all(vault_dir)
+    available, errors = load_all(vault_dir, key)
+    if key and errors:
+        raise TemplateError("An encrypted template could not be authenticated.")
     if wanted in available:
         return available[wanted]
     if wanted in errors:
@@ -259,44 +293,45 @@ def get(vault_dir, name: str) -> Template:
     )
 
 
-def save(vault_dir, template: Template) -> Path:
-    """Write a template into the vault, overwriting a same-named user template."""
-    directory = templates_dir(vault_dir)
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{template.name}.json"
-    path.write_text(
-        json.dumps(template.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+def save(vault_dir, template: Template, key=None) -> Path:
+    import os
+    import tempfile
+
+    from . import crypto
+
+    path = template_path(vault_dir, template.name, key)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    data = template.to_dict()
+    if key:
+        data["name"] = template.name
+    raw = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
+    if key:
+        raw = crypto.encrypt(key, raw)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
     return path
 
 
-def remove(vault_dir, name: str) -> bool:
-    """Delete a user template. Returns False if there was no file to delete.
-
-    A built-in cannot be deleted — only shadowed — so removing a user file that
-    shadows one restores the built-in rather than leaving a hole.
-    """
-    path = templates_dir(vault_dir) / f"{(name or '').strip().lower()}.json"
+def remove(vault_dir, name: str, key=None) -> bool:
+    path = template_path(vault_dir, name, key)
     if not path.is_file():
         return False
     path.unlink()
     return True
 
 
-def user_defined(vault_dir) -> dict[str, Template]:
-    """Only the templates backed by a file — what `export` needs to carry."""
-    directory = templates_dir(vault_dir)
-    out: dict[str, Template] = {}
-    if not directory.is_dir():
-        return out
-    for path in sorted(directory.glob("*.json")):
-        try:
-            out[path.stem] = Template.from_dict(
-                path.stem, json.loads(path.read_text(encoding="utf-8"))
-            )
-        except (OSError, ValueError):
-            continue  # surfaced by load_all; export must not fail on one bad file
-    return out
+def user_defined(vault_dir, key=None) -> dict[str, Template]:
+    custom, errors = _load_custom(vault_dir, key)
+    if key and errors:
+        raise TemplateError("Cannot back up unreadable encrypted templates.")
+    return custom
 
 
 def apply_defaults(template: Template, *, type=None, tags=None, scopes=None, source=None) -> dict:

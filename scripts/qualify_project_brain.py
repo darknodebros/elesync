@@ -2,18 +2,22 @@
 
 import asyncio
 import json
+import os
+import secrets
 import shutil
 import sys
 import tempfile
 import threading
 from contextlib import asynccontextmanager, contextmanager
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from playwright.async_api import async_playwright, expect
 
-from elesync import web, web_auth
+from elesync import oauth, web, web_auth
 from elesync.store import MemoryStore
 
 
@@ -61,7 +65,10 @@ def dashboard(store):
 
 
 async def briefing(browser, url, project, width):
-    page = await browser.new_page(viewport={"width": width, "height": 820}, is_mobile=width < 500)
+    context = await browser.new_context(
+        viewport={"width": width, "height": 820}, is_mobile=width < 500
+    )
+    page = await context.new_page()
     page.set_default_timeout(6000)
     await page.goto(url)
     await page.fill("#username", "reviewer")
@@ -83,6 +90,76 @@ async def approve(page, record):
     await expect(page.get_by_role("dialog", name="Project briefing")).to_contain_text(
         "Approved by reviewer"
     )
+
+
+async def oauth_pilot(page, url, project, provider, resource):
+    """Simulate a public client without following the callback off loopback."""
+    redirect = {
+        "chatgpt": "https://chatgpt.com/connector/oauth/test-A_1",
+        "claude": "https://claude.ai/api/mcp/auth_callback",
+    }[provider]
+    registered = await page.request.post(
+        url + "/oauth/register",
+        data={"client_name": "Synthetic client", "redirect_uris": [redirect]},
+    )
+    assert registered.status == 201, registered.status
+    client_id = (await registered.json())["client_id"]
+    verifier = secrets.token_urlsafe(48)
+    fields = {
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "resource": resource,
+        "response_type": "code",
+        "code_challenge": oauth._pkce_challenge(verifier),
+        "code_challenge_method": "S256",
+        "state": secrets.token_urlsafe(),
+    }
+    consent = await page.context.new_page()
+    await consent.goto(url + "/oauth/authorize?" + urlencode(fields))
+    await consent.select_option("select[name=choice]", project + ":" + provider, timeout=5000)
+    # Exercise browser CSP on the actual redirect. Intercept HTTPS before any
+    # network traffic leaves the browser, including redirect hops.
+    cdp = await page.context.new_cdp_session(consent)
+
+    async def intercept(event):
+        await cdp.send(
+            "Fetch.fulfillRequest",
+            {
+                "requestId": event["requestId"],
+                "responseCode": 200,
+                "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                "body": "bW9jaw==",
+            },
+        )
+
+    cdp.on("Fetch.requestPaused", intercept)
+    await cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "https://*"}]})
+    await consent.get_by_role("button", name="Approve project access").click()
+    await consent.wait_for_url(redirect + "?**", timeout=5000)
+    callback = consent.url
+    await consent.close()
+    assert callback.startswith(redirect + "?")
+    params = parse_qs(urlsplit(callback).query)
+    assert params["state"] == [fields["state"]]
+    exchanged = await page.request.post(
+        url + "/oauth/token",
+        form={
+            "client_id": client_id,
+            "redirect_uri": redirect,
+            "resource": resource,
+            "grant_type": "authorization_code",
+            "code": params["code"][0],
+            "code_verifier": verifier,
+        },
+    )
+    assert exchanged.ok, exchanged.status
+    token = (await exchanged.json())["access_token"]
+    grant = oauth.validate_token(web._state.vault_dir, token, resource)
+    assert grant and grant["project_id"] == project and grant["provider"] == provider
+    assert grant["permissions"]["can_write"] == (provider == "claude")
+    revoked = await page.request.post(url + "/oauth/revoke", form={"token": token})
+    assert (await revoked.json())["revoked"]
+    assert oauth.validate_token(web._state.vault_dir, token, resource) is None
 
 
 async def pilot(store, url, browser):
@@ -203,6 +280,19 @@ async def pilot(store, url, browser):
           const urls = (await Promise.all(keys.map(async k => (await caches.open(k)).keys()))).flat();
           return urls.length > 0 && urls.every(r => !new URL(r.url).pathname.startsWith('/api/'));
         }""")
+        resource = "https://vault.example.test/mcp"
+        with patch.dict(os.environ, ELESYNC_MCP_RESOURCE=resource):
+            await desktop.click("#nav-connect")
+            for provider in ("chatgpt", "claude"):
+                await desktop.click(f'.connect-card[data-client="{provider}"]')
+                await desktop.click("[data-oauth-setup]")
+                result = desktop.locator("#connect-result")
+                await expect(result.locator("code")).to_have_text(resource)
+                await expect(desktop.locator("#connect-error")).to_be_hidden()
+                await expect(result).not_to_contain_text("Bearer")
+                for device in (desktop, mobile):
+                    await oauth_pilot(device, url, project, provider, resource)
+        print("PASS ChatGPT and Claude setup, synthetic OAuth consent, PKCE and revocation")
         store.revoke_project_access(project, "chatgpt")
         await reader("handoff_resume", denied=True, **resume)
         await reader("context_delta", denied=True, cursor=baseline["cursor"])
@@ -224,7 +314,8 @@ async def main():
     ):
         async with async_playwright() as pw:
             async with await pw.chromium.launch(
-                executable_path=shutil.which("chromium")
+                executable_path=shutil.which("chromium"),
+                args=["--host-resolver-rules=MAP chatgpt.com ~NOTFOUND,MAP claude.ai ~NOTFOUND"],
             ) as browser:
                 await pilot(store, url, browser)
 

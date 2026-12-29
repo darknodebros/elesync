@@ -430,6 +430,13 @@ $env:ELESYNC_PROJECT_ID = "<project-id>"
 $env:ELESYNC_PROJECT_PROVIDER = "chatgpt"
 ```
 
+A generated bearer token is displayed once. Save it in your password manager.
+EleSync stores only a SHA-256 verifier for generated high-entropy tokens.
+Connecting another client shows the server URL and asks you to reuse the saved
+token. If you lose it, select **Replace token** or use `ele auth generate-token --force`.
+Update each client that used the old token. Rotate older plaintext configuration
+tokens before relying on verifier-only storage.
+
 A static token is shared by clients using the same configuration. Use project-scoped
 OAuth for independent client grants. Removing or rotating a static token requires
 reconnecting MCP sessions. Neither mTLS nor `--insecure` waives authorization.
@@ -628,7 +635,7 @@ connect an assistant or turn on an optional external feature.
 
 ### Remote MCP credentials and mTLS certificates
 
-`ele auth revoke` removes the bearer token stored in the EleSync configuration.
+`ele auth revoke` removes the configured verifier or legacy bearer token.
 A running server that was started with bearer authentication rechecks that
 configuration for each request and protected tool call. An `ELESYNC_TOKEN`
 environment variable takes precedence; removing the stored token does not revoke

@@ -19,6 +19,7 @@ from elesync import archive, cli
 from elesync.normalize import normalize_file
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 
 def _superseded_vault(path: str) -> tuple[str, str]:
@@ -157,9 +158,10 @@ class TestBackupRestoreCli(unittest.TestCase):
             src.add_to_project(project["id"], new)
 
         self.assertEqual(cli.main(["--vault", self.src, "backup", backup]), 0)
+        key = owner_vault(self, self.dst)
         self.assertEqual(cli.main(["--vault", self.dst, "restore", backup]), 0)
 
-        with MemoryStore(self.dst) as dst:
+        with MemoryStore(self.dst, key=key) as dst:
             self.assertEqual({i.id for i in dst.all(include_superseded=True)}, {old, new})
             self.assertEqual({i.id for i in dst.all()}, {new})
             self.assertEqual(dst.project(project["id"])["name"], "Move project")

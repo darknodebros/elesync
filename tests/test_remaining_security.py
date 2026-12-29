@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from elesync import cli, crypto, embeddings, gemini, mcp_server, summarize, web
+from tests.owner_fixture import owner_vault
 
 
 class TestRemainingSecurity(unittest.TestCase):
@@ -101,6 +102,7 @@ class TestRemainingSecurity(unittest.TestCase):
             mock.patch.dict("sys.modules", {"starlette.middleware.base": None}),
             self.assertRaisesRegex(RuntimeError, "authentication middleware"),
         ):
+            owner_vault(self, vault)
             mcp_server.build_server(vault, auth_token="test")
 
     def test_provider_credentials_are_not_forwarded_by_redirects(self):
@@ -140,6 +142,7 @@ class TestRemainingSecurity(unittest.TestCase):
             tempfile.TemporaryDirectory() as vault,
             mock.patch.object(cli, "_load_config", return_value=config),
         ):
+            owner_vault(self, vault)
             server = mcp_server.build_server(vault, auth_token="test")
             try:
                 self.assertEqual(server.run_streamable_http_async.__name__, "_ssl_async")

@@ -22,6 +22,8 @@ from __future__ import annotations
 import tempfile
 import unittest
 
+from tests.owner_fixture import owner_vault
+
 try:
     from mcp.server.fastmcp import FastMCP as _FastMCP  # noqa: F401
 
@@ -42,6 +44,7 @@ class _TempVaultMixin:
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.vault_dir = self._tmp.name
+        owner_vault(self, self.vault_dir)
         self._built_servers = []
 
     def tearDown(self):

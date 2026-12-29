@@ -452,6 +452,12 @@ class TestPyInstallerSpec(unittest.TestCase):
         """
         self.assertIn("exclude_binaries=_ONEDIR", self.spec)
 
+    def test_mac_workers_use_app_bundle_without_finder_events(self):
+        self.assertIn('_GUI_ONEDIR = _ONEDIR or sys.platform == "darwin"', self.spec)
+        self.assertIn("exclude_binaries=_GUI_ONEDIR", self.spec)
+        self.assertIn("BUNDLE(\n        coll_gui,", self.spec)
+        self.assertNotIn("argv_emulation=True", self.spec)
+
     def test_dashboard_static_assets_are_bundled(self):
         self.assertIn(
             'STATIC_DATAS = [(str(ROOT / "elesync" / "static"), "elesync/static")]',

@@ -25,7 +25,7 @@ class TestBuildSummary(unittest.TestCase):
         return d
 
     def test_empty_vault(self):
-        d = self._tmp_vault_dir()
+        d = self._store_with_items([])
         out = build_summary(vault_dir=d)
         self.assertIn("empty", out.lower())
         self.assertIn("ele import", out)

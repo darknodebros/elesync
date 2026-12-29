@@ -177,6 +177,17 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
         raise RuntimeError(f"Failed to write {path.name}: {e}") from e
 
 
+def _accounts_path(directory):
+    root = directory.parent
+    if (root / ".owner-vault").exists():
+        from . import crypto
+
+        meta = crypto.read_meta(root)
+        if not meta or "users" in meta:
+            return root / crypto.META_FILE
+    return directory / "web_users.json"
+
+
 class UserManager:
     """Manage users, passwords, and roles for web auth."""
 
@@ -198,9 +209,10 @@ class UserManager:
 
     def _load_users(self) -> None:
         """Load users from disk. Initialize empty if file doesn't exist."""
-        if self.users_file.exists():
+        source = _accounts_path(self.config_dir)
+        if source.exists():
             try:
-                data = json.loads(self.users_file.read_text(encoding="utf-8"))
+                data = json.loads(source.read_text(encoding="utf-8"))
                 users = data.get("users", {})
                 if not isinstance(users, dict) or not all(
                     name
@@ -262,6 +274,8 @@ class UserManager:
 
         hashed = hash_password(password)
         now_iso = datetime.now(UTC).isoformat()
+        if (self.config_dir.parent / ".owner-vault").exists():
+            raise ValueError("Owner vault accounts cannot be added, removed or reset separately.")
         with self._lock, self._file_lock():
             self._load_users()
             existing = self.users.get(username)
@@ -277,6 +291,8 @@ class UserManager:
 
     def remove_user(self, username: str) -> None:
         """Remove a user."""
+        if (self.config_dir.parent / ".owner-vault").exists():
+            raise ValueError("Owner vault accounts cannot be added, removed or reset separately.")
         with self._lock, self._file_lock():
             self._load_users()
             if username in self.users:
@@ -291,6 +307,8 @@ class UserManager:
         ~100ms by design, and holding the lock for that long would let one
         slow auth attempt block every other read/write on this manager."""
         with self._lock:
+            if (self.config_dir.parent / ".owner-vault").exists():
+                self._load_users()
             user = self.users.get(username)
         if user is None:
             # Still run a bcrypt comparison against a dummy hash so that
@@ -429,7 +447,7 @@ class SessionManager:
     def _user_generation(self, username: str) -> str | None:
         """Invalidate cookies on account removal, replacement or password reset."""
         try:
-            data = json.loads((self.config_dir / "web_users.json").read_text(encoding="utf-8"))
+            data = json.loads(_accounts_path(self.config_dir).read_text(encoding="utf-8"))
             user = data["users"][username]
             return user.get("generation", "legacy")
         except (ValueError, KeyError, TypeError, AttributeError, OSError):

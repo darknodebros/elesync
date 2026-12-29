@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from elesync import archive, cli, crypto
+from elesync import archive, cli, crypto, first_run
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
 
@@ -32,8 +32,16 @@ def _seed(path: str) -> None:
         svc.store.close()
 
 
+def _prepare_destination(test, dst):
+    password = os.environ.get("ELESYNC_PASSPHRASE") or "test-only-vault-pass"
+    env = mock.patch.dict(os.environ, ELESYNC_PASSPHRASE=password)
+    env.start()
+    test.addCleanup(env.stop)
+    first_run.initialize(Path(dst), "owner", password, password)
+
+
 def _total(path: str) -> int:
-    store = MemoryStore(path)
+    store = cli._store(mock.Mock(vault=path, semantic=False, mode="auto"))
     try:
         return store.stats()["total"]
     finally:
@@ -65,6 +73,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
         self.assertEqual(header["count"], 2)
 
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", bpath]), 0)
         self.assertEqual(_total(dst), 2)
 
@@ -72,6 +81,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
         bpath = str(Path(self.tmp.name) / "b.eleb")
         cli.main(["--vault", self.src, "backup", bpath])
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", bpath]), 0)
         self.assertEqual(cli.main(["--vault", dst, "restore", bpath]), 0)  # re-run
         self.assertEqual(_total(dst), 2)  # no duplicates
@@ -81,6 +91,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
         self.assertEqual(cli.main(["--vault", self.src, "export", jpath]), 0)
         self.assertFalse(archive.is_archive(jpath))  # plain JSON, no magic
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", jpath]), 0)
         self.assertEqual(_total(dst), 2)
 
@@ -97,6 +108,7 @@ class TestArchiveRoundTrip(unittest.TestCase):
         with self.assertRaises(archive.ArchiveError):
             archive.header_of(bpath)
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         # restore surfaces it as a clean non-zero exit, not a traceback
         self.assertEqual(cli.main(["--vault", dst, "restore", str(bpath)]), 1)
 
@@ -158,6 +170,7 @@ class TestEncryptedArchive(unittest.TestCase):
         self.assertEqual(header["count"], 2)
 
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", bpath]), 0)
         self.assertEqual(_total(dst), 2)
 
@@ -172,6 +185,7 @@ class TestEncryptedArchive(unittest.TestCase):
         self.assertEqual(cli.main(["--vault", self.src, "backup", "--encrypt", bpath]), 0)
         os.environ["ELESYNC_PASSPHRASE"] = "the wrong passphrase"
         dst = str(Path(self.tmp.name) / "dst")
+        _prepare_destination(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", bpath]), 1)
         # nothing was written into the destination vault
         self.assertEqual(_total(dst), 0)

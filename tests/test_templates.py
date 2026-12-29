@@ -328,6 +328,7 @@ class TestServiceTemplates(TemplateTestCase):
 class TestTemplateCli(TemplateTestCase):
     def setUp(self):
         super().setUp()
+        MemoryStore(self.vault).close()  # Existing legacy vault fixture.
         # The CLI ships English-only strings, so no language pinning is
         # needed; kept as a seam in case localization is reintroduced.
         i18n.set_language("en")

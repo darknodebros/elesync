@@ -229,7 +229,8 @@ async function pasteImport() {
 }
 
 let _whatsappReview = null;
-const WHATSAPP_SELF_KEY = 'elesync-whatsapp-self';
+// Clear the identity saved by earlier dashboard versions.
+try { localStorage.removeItem('elesync-whatsapp-self'); } catch (error) { /* private mode */ }
 const WHATSAPP_CHOOSE = '__choose__';
 const WHATSAPP_CONSENT = {
   title: 'Save other people\'s messages?',
@@ -237,8 +238,7 @@ const WHATSAPP_CONSENT = {
   confirmLabel: 'They agreed, save them',
 };
 
-/* WhatsApp exports do not say which sender is the person exporting, so guess it: the name they picked last
-   time, the only sender of a one-person chat, or, in a two-person chat exported as "WhatsApp Chat with Ana"
+/* WhatsApp exports do not say which sender is the person exporting, so guess it: the only sender of a one-person chat, or, in a two-person chat exported as "WhatsApp Chat with Ana"
    (or "Chat de WhatsApp con Ana"), the sender who is not Ana. Returns '' when it cannot tell. */
 function guessWhatsAppSelf(senders, filename, remembered) {
   if (remembered && senders.includes(remembered)) return remembered;
@@ -309,10 +309,7 @@ async function reviewWhatsApp(file, text) {
     body: JSON.stringify({raw_text: text, filename: file.name}),
   });
   _whatsappReview = {file, preview, offset: 0, deselected: new Set()};
-  let remembered = '';
-  try { remembered = localStorage.getItem(WHATSAPP_SELF_KEY) || ''; } catch (error) { /* private mode */ }
-  const self = guessWhatsAppSelf(preview.senders, file.name, remembered);
-  // Only the user's own messages are selected by default; everyone else's needs an explicit choice and consent.
+  const self = guessWhatsAppSelf(preview.senders, file.name, '');
   const senderSelect = document.getElementById('whatsapp-sender-filter');
   senderSelect.innerHTML = (self ? '' : `<option value="${WHATSAPP_CHOOSE}">Choose which sender is you</option>`) +
     preview.senders.map(sender => `<option value="${_gEsc(sender)}">${_gEsc(sender)}${sender === self ? ' (you)' : ''}</option>`).join('') +
@@ -339,9 +336,6 @@ async function approveWhatsApp(saveFull) {
   const othersIncluded = saveFull || selectedSender === '' || selectedSender === WHATSAPP_CHOOSE;
   if (othersIncluded && review.preview.senders.length > 1 && !(await confirmDialog(WHATSAPP_CONSENT))) return;
   if (_whatsappReview !== review) return;
-  if (selectedSender && selectedSender !== WHATSAPP_CHOOSE) {
-    try { localStorage.setItem(WHATSAPP_SELF_KEY, selectedSender); } catch (error) { /* private mode */ }
-  }
   const keepOnly = saveFull || selectedSender === WHATSAPP_CHOOSE ? '' : selectedSender;
   const excludedSenders = keepOnly ? review.preview.senders.filter(sender => sender !== keepOnly) : [];
   const redactPhones = document.getElementById('whatsapp-redact-phones').checked;

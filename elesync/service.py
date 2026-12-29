@@ -108,6 +108,7 @@ class MemoryService(LinkServiceMixin):
         project_write: bool = True,
         project_read_conversations: bool = True,
         reader_id: str = "",
+        bound_provider: str = "",
     ):
         """`grant` is the set of scopes this client may see (None = unrestricted,
         the default). `write_scopes` is what `remember` tags new memories with when
@@ -119,6 +120,7 @@ class MemoryService(LinkServiceMixin):
         `audit` receives an append-only log entry for every operation.  Pass
         ``AuditLog(None)`` (or ``None``) to disable."""
         self.store = store
+        self.bound_provider = bound_provider
         self.grant = grant
         self.write_scopes = scopes_mod.parse(write_scopes or [])
         self.readonly = readonly
@@ -238,8 +240,7 @@ class MemoryService(LinkServiceMixin):
             self.access.require_read()
         except PermissionError:
             return RecallResult(access_denied=True)
-        detail = f"project={self.project_id[:8]}" if self.project_id else f"query={query!r}"
-        self.audit.log("RECALL", client=self._client_label, detail=f"{detail} limit={limit}")
+        detail = f"project={self.project_id[:8]}" if self.project_id else "unscoped"
         if self.project_id:
             try:
                 project_id = self._bound_project_id()
@@ -265,7 +266,20 @@ class MemoryService(LinkServiceMixin):
         conflicts = conflicts_mod.find_conflicts(
             hits, resolved_pairs=resolved, vectors=self._vectors()
         )
+        self.audit.log(
+            "RECALL",
+            client=self._client_label,
+            detail=f"{detail} limit={limit} {self._audit_hits(hits)}",
+        )
         return RecallResult(memories=hits, conflicts=conflicts)
+
+    @staticmethod
+    def _audit_hits(hits: list[MemoryItem]) -> str:
+        # Match the short identifiers used on writes. Never log queries or content.
+        ids = ",".join(
+            item.id[:8] for item in hits[:50] if re.fullmatch(r"[a-fA-F0-9]{8,}", item.id)
+        )
+        return f"count={len(hits)} memory_ids={ids}"
 
     def recall(
         self,
@@ -448,7 +462,7 @@ class MemoryService(LinkServiceMixin):
             return str(error)
         if self.project_id:
             return "History is unavailable for project-scoped connections."
-        self.audit.log("HISTORY", client=self._client_label, detail=f"id={memory_id!r}")
+        self.audit.log("HISTORY", client=self._client_label, detail="lookup")
         target, err = self._resolve(memory_id)
         if target is None:
             return err
@@ -535,7 +549,7 @@ class MemoryService(LinkServiceMixin):
         self.audit.log(
             "PROJECT_RECALL",
             client=self._client_label,
-            detail=f"project={project['id'][:8]} limit={limit}",
+            detail=f"project={project['id'][:8]} limit={limit} {self._audit_hits(hits)}",
         )
         if not documents and not hits:
             return f"No matching project material in project '{project['name']}'."
@@ -1298,7 +1312,7 @@ class MemoryService(LinkServiceMixin):
             from . import templates as templates_mod
 
             try:
-                tpl = templates_mod.get(self.store.vault_dir, template)
+                tpl = templates_mod.get(self.store.vault_dir, template, self.store.key)
                 if fields:
                     if content:
                         return (
@@ -1323,7 +1337,9 @@ class MemoryService(LinkServiceMixin):
                 scopes = ",".join(merged["scopes"])
         if not content.strip():
             return "Nothing to save: content was empty."
-        if (source or "ai") == "ai":
+        if self.bound_provider:
+            source = self.bound_provider
+        elif (source or "ai") == "ai":
             # Most assistants don't pass `source`. The connection already knows
             # which assistant is calling, so record that instead of the generic
             # "ai" (it is what briefs and handoff prompts attribute the fact to).
@@ -1688,11 +1704,12 @@ class MemoryService(LinkServiceMixin):
         else:
             counts = self.store.scope_counts(grant=self.grant)
         if not counts:
-            return "Vault empty."
+            return "No visible project memories." if self.project_id else "Vault empty."
         # general first, then the rest alphabetically.
         ordered = sorted(counts.items(), key=lambda kv: (kv[0] != scopes_mod.GENERAL, kv[0]))
         lines = [f"  {label:<16} {n}" for label, n in ordered]
-        return "Scopes ({}):\n{}".format(scopes_mod.describe(self.grant), "\n".join(lines))
+        label = "assigned project" if self.project_id else scopes_mod.describe(self.grant)
+        return "Scopes ({}):\n{}".format(label, "\n".join(lines))
 
     def recent(self, n: int = 25) -> str:
         try:
@@ -1720,7 +1737,7 @@ class MemoryService(LinkServiceMixin):
             return "Templates are unavailable for project-scoped connections."
         from . import templates as templates_mod
 
-        available, errors = templates_mod.load_all(self.store.vault_dir)
+        available, errors = templates_mod.load_all(self.store.vault_dir, self.store.key)
         if not available:
             return "No templates available."
         blocks = []

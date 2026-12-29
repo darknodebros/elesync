@@ -454,7 +454,7 @@ def install_portable(
             items = [MemoryItem.from_dict(item) for item in payload.get("memories", [])]
             result = store.import_many(items)
             store.restore_projects(payload.get("projects"))
-            _restore_templates(store.vault_dir, payload)
+            _restore_templates(store.vault_dir, payload, key=store.key)
         finally:
             store.close()
 
@@ -578,6 +578,9 @@ def attach(drive: str | Path, passphrase: str, name: str = "elesync-usb") -> dic
         meta["opslimit"],
         meta["memlimit"],
     )
+    from .recovery import unwrap
+
+    key = unwrap(meta, key)
     # Validate passphrase by trying to open the store.
     _validate_key(vp, key)
 
@@ -793,40 +796,19 @@ def _patch_passphrase_in_config(config_path: Path, server_key: str, passphrase: 
     package) keyed by ``server_key`` and record only the non-secret
     ``ELESYNC_SERVER_KEY`` in the client's MCP config env.
 
-    Fallback (no OS credential store available): write ``ELESYNC_PASSPHRASE``
-    to the config env only when ``ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE`` is set.
-    The config file is typically world-readable and often sync'd to cloud
-    dotfiles, so the fallback logs a warning and otherwise refuses.
+    Fail closed if secure storage is unavailable.
     """
     import json as _json
 
     from . import credential_store
 
-    stored_in_keychain = False
     try:
         credential_store.set_secret(f"vault:{server_key}", passphrase)
-        stored_in_keychain = True
     except OSError:
-        allow_plaintext = os.environ.get(
-            "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE", ""
-        ).strip().lower() in {
-            "1",
-            "true",
-            "yes",
-        }
-        if not allow_plaintext:
-            _log.warning(
-                "no OS credential store available — refusing to write the vault "
-                "passphrase to the MCP client config in plaintext. Install the "
-                "'keyring' extra (`pip install 'elesync[keyring]'`) or set "
-                "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE=1 to opt in."
-            )
-            return
         _log.warning(
-            "no OS credential store available — vault passphrase will be written "
-            "to the MCP client config in plaintext because "
-            "ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE is set."
+            "No OS credential store available. No passphrase was written to client config."
         )
+        return
 
     try:
         cfg = _json.loads(config_path.read_text(encoding="utf-8"))
@@ -835,11 +817,8 @@ def _patch_passphrase_in_config(config_path: Path, server_key: str, passphrase: 
         env = _client_server_env(cfg, server_key)
         if env is None:
             raise KeyError(server_key)
-        if stored_in_keychain:
-            env["ELESYNC_SERVER_KEY"] = server_key
-            env.pop("ELESYNC_PASSPHRASE", None)
-        else:
-            env["ELESYNC_PASSPHRASE"] = passphrase
+        env["ELESYNC_SERVER_KEY"] = server_key
+        env.pop("ELESYNC_PASSPHRASE", None)
         _atomic_write_config(config_path, cfg)
     except Exception:
         _log.debug("best-effort passphrase injection failed for %s", config_path, exc_info=True)

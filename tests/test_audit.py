@@ -228,6 +228,7 @@ class TestServiceAuditIntegration(unittest.TestCase):
     def test_recall_logged(self):
         self.svc.recall("something")
         entries = self.audit.read(operation="RECALL")
+        self.assertNotIn("something", self.audit.log_file.read_text())
         self.assertEqual(len(entries), 1)
 
     def test_forget_logged(self):
@@ -307,6 +308,7 @@ class TestMCPAuditTool(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.vault = self.tmp.name
+        MemoryStore(self.vault).close()  # MCP clients cannot initialize empty vaults.
         os.environ["ELESYNC_DIR"] = self.vault
         os.environ["ELESYNC_AUDIT"] = "1"
 
