@@ -99,6 +99,10 @@ class TestRoutesEndToEnd(unittest.TestCase):
         from elesync.web import serve
 
         cls._tmp = tempfile.TemporaryDirectory()
+        from elesync.store import MemoryStore
+
+        with MemoryStore(cls._tmp.name):
+            pass
         cls.port = 8917
         threading.Thread(
             target=lambda: serve(vault_dir=cls._tmp.name, port=cls.port, open_browser=False),

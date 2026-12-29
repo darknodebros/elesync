@@ -129,7 +129,11 @@ class TestZeroCliLaunch(unittest.TestCase):
 
         self.assertEqual(result, 0)
         serve.assert_called_once_with(
-            vault_dir=vault,
+            vault_dir=str(vault),
+            host="127.0.0.1",
+            tls_cert=None,
+            tls_key=None,
+            allow_insecure_network=False,
             port=7477,
             open_browser=True,
             lang=cli.get_language(),

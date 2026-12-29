@@ -19,35 +19,35 @@ def cmd_add(args) -> int:
         "source": args.source or "manual",
         "scopes": cli.scopes_mod.parse(args.scopes or ""),
     }
-    if getattr(args, "template", None):
-        try:
-            tpl = templates.get(cli._resolve_vault(args), args.template)
-            values = cli._parse_set_values(getattr(args, "set", None))
-            if tpl.body.strip():
-                if content:
-                    raise ValueError(
-                        f"Template {tpl.name!r} supplies its own content; pass --set "
-                        "key=value instead of a positional content argument."
-                    )
-                content = tpl.render(values)
-            elif values:
-                raise ValueError(
-                    f"Template {tpl.name!r} has no body, so --set has nothing to fill."
-                )
-            fields = templates.apply_defaults(
-                tpl,
-                type=args.type if args.type != "note" else None,
-                tags=args.tags,
-                scopes=cli.scopes_mod.parse(args.scopes) if args.scopes else None,
-                source=args.source,
-            )
-        except (templates.TemplateError, ValueError) as error:
-            cli._err(error)
-            return 1
-    if not content:
-        cli._err(cli._("add_needs_content"))
-        return 1
     with cli._store(args) as store:
+        if getattr(args, "template", None):
+            try:
+                tpl = templates.get(store.vault_dir, args.template, store.key)
+                values = cli._parse_set_values(getattr(args, "set", None))
+                if tpl.body.strip():
+                    if content:
+                        raise ValueError(
+                            f"Template {tpl.name!r} supplies its own content; pass --set "
+                            "key=value instead of a positional content argument."
+                        )
+                    content = tpl.render(values)
+                elif values:
+                    raise ValueError(
+                        f"Template {tpl.name!r} has no body, so --set has nothing to fill."
+                    )
+                fields = templates.apply_defaults(
+                    tpl,
+                    type=args.type if args.type != "note" else None,
+                    tags=args.tags,
+                    scopes=cli.scopes_mod.parse(args.scopes) if args.scopes else None,
+                    source=args.source,
+                )
+            except (templates.TemplateError, ValueError) as error:
+                cli._err(error)
+                return 1
+        if not content:
+            cli._err(cli._("add_needs_content"))
+            return 1
         item = MemoryItem(
             content=content,
             type=fields["type"],

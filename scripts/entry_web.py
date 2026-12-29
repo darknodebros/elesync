@@ -9,11 +9,14 @@ CLI (ele) remains available as a separate binary for power users.
 """
 
 import json
+import multiprocessing
 import os
 import sys
 from pathlib import Path
 
-import elesync.cli
+multiprocessing.freeze_support()
+
+import elesync.cli  # noqa: E402
 
 
 def _portable_vault() -> Path | None:
@@ -64,6 +67,13 @@ def _prompt_for_passphrase(vault: Path) -> str | None:
                 else base64.b64decode(meta["salt"])
             )
             key = crypto.derive_key(passphrase, salt, meta["opslimit"], meta["memlimit"])
+            from elesync.recovery import unwrap
+
+            try:
+                key = unwrap(meta, key)
+            except PermissionError:
+                messagebox.showerror("EleSync", "Unable to unlock this vault.")
+                continue
             if _verify_key(vault, key):
                 return passphrase
             messagebox.showerror("EleSync", "That password did not unlock this vault.")

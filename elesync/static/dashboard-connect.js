@@ -158,14 +158,24 @@ function connectPanelHtml(client) {
       `<div class="row-center flex-wrap mt-12"><button class="btn btn-primary" id="connect-gemini-btn">Verify and connect</button><span id="gemini-status" class="setup-hint"></span></div></div>` +
       `<div id="connect-error" class="connect-error" style="display:none"></div><div class="mt-14" id="connect-result"></div>`;
   }
+  const oauth = ['chatgpt', 'claude'].includes(c.id)
+    ? `<div class="tunnel-card"><div class="card-title">Remote login with OAuth</div>
+       <div data-runtime hidden>
+         <p>Run the connector on this computer. Route your HTTPS hostname to the private gateway on 127.0.0.1:18081. Keep the dashboard private.</p>
+         <label class="add-label" for="connector-host">HTTPS hostname</label>
+         <input class="search-input w-full" id="connector-host" placeholder="vault.example.org" autocomplete="off" spellcheck="false">
+         <button class="btn mt-8" type="button" data-runtime-toggle>Start connector</button>
+         <p role="status" data-runtime-status></p>
+       </div>
+       <button class="btn" data-oauth-setup>Show OAuth setup</button></div>` : '';
   if (c.kind === 'local') {
-    return `<div class="connect-selected"><div><div class="connect-heading">${_gEsc(c.label)}</div>` +
+    return oauth + `<div class="connect-selected"><div><div class="connect-heading">${_gEsc(c.label)}</div>` +
       `<div class="empty-sub">This client runs on your computer, so EleSync can wire it through local MCP config.</div></div></div>` +
       `<button class="btn btn-primary" id="connect-generate-btn" data-connect-generate="${_gEsc(c.id)}">Connect this app</button>` +
       `<div id="connect-error" class="connect-error" style="display:none"></div>` +
       `<div class="mt-14" id="connect-result"></div>`;
   }
-  return `<div class="connect-selected"><div><div class="connect-heading">${_gEsc(c.label)}</div>` +
+  return oauth + `<div class="connect-selected"><div><div class="connect-heading">${_gEsc(c.label)}</div>` +
     `<div class="empty-sub">Use this when ${_gEsc(c.label)} supports adding a custom MCP connector URL.</div></div></div>` +
     `<div class="tunnel-card" id="tunnel-card">` +
       `<div class="card-title">Prepare secure connection</div>` +
@@ -188,10 +198,47 @@ function connectPanelHtml(client) {
     `<div class="mt-14" id="connect-result"></div>`;
 }
 
+async function connectorRuntime(panel, client) {
+  const box = panel.querySelector('[data-runtime]');
+  if (!box) return;
+  const input = box.querySelector('input');
+  const button = box.querySelector('button');
+  const status = box.querySelector('[role=status]');
+  const setup = panel.querySelector('[data-oauth-setup]');
+  const request = action => api('/api/connect/runtime', {method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({action,host:input.value.trim()})});
+  function render(state) {
+    box.hidden = state.external;
+    button.textContent = state.active ? 'Stop connector' : 'Start connector';
+    input.disabled = state.active;
+    if (state.active) input.value = new URL(state.url).hostname;
+    button.dataset.active = state.active ? 'yes' : 'no';
+    status.textContent = state.active ? 'Running locally. Both providers use this gateway.' : '';
+    setup.hidden = !state.active && !state.external;
+  }
+  try { render(await request('status')); } catch { return; }
+  button.addEventListener('click', async () => {
+    const stop = button.dataset.active === 'yes';
+    if (stop && !window.confirm('Stop the gateway for both ChatGPT and Claude?')) return;
+    button.disabled = true;
+    status.textContent = stop ? 'Stopping…' : 'Starting…';
+    try {
+      const state = await request(stop ? 'stop' : 'start');
+      if (!box.isConnected) return;
+      render(state);
+      panel.querySelector('#connect-result').textContent = '';
+      if (state.active) await connectGenerate(client,true);
+    } catch (e) { status.textContent = e.message; }
+    finally { button.disabled = false; }
+  });
+}
+
 function connectSelect(client) {
   document.querySelectorAll('.connect-card').forEach(el => el.classList.toggle('selected', el.dataset.client === client));
   const panel = document.getElementById('connect-panel');
   panel.innerHTML = `<div class="card-title">Setup details</div>${connectPanelHtml(client)}`;
+  connectorRuntime(panel, client);
+  panel.querySelector('[data-oauth-setup]')?.addEventListener('click', () => connectGenerate(client, true));
   panel.querySelectorAll('[data-connect-generate]').forEach(btn => {
     btn.addEventListener('click', () => connectGenerate(btn.dataset.connectGenerate || client));
   });
@@ -335,13 +382,14 @@ function renderTunnelStatus(res) {
   }
 }
 
-async function connectGenerate(client) {
-  if (!connectValidate()) return;
+async function connectGenerate(client, oauth = false) {
+  if (!oauth && !connectValidate()) return;
+  if (oauth) document.getElementById('connect-error').style.display = 'none';
   const c = connectClientMeta(client);
   const resultEl = document.getElementById('connect-result');
   resultEl.innerHTML = skel([92, 80, 88]);
-  const body = { client };
-  if (c.kind === 'remote') {
+  const body = oauth ? { client, auth: 'oauth' } : { client };
+  if (!oauth && c.kind === 'remote') {
     body.url = document.getElementById('connect-url').value;
     body.allowed_host = document.getElementById('connect-host').value;
     body.force_token = document.getElementById('connect-force-token').checked;
@@ -358,6 +406,11 @@ async function connectGenerate(client) {
 }
 
 function renderConnectPlan(plan) {
+  if (plan.kind === 'oauth') {
+    return `<div class="connect-output"><div class="connect-output-title">${_gEsc(plan.label)} OAuth setup</div>` +
+      connectCopyRow('Server URL', plan.server_url) +
+      `<ol class="connect-steps">${plan.steps.map(s => `<li>${_gEsc(s)}</li>`).join('')}</ol></div>`;
+  }
   if (plan.kind === 'local') {
     return `<div class="connect-output"><div class="connect-output-title">${_gEsc(plan.label)} local setup</div>` +
       `<div class="empty-sub">EleSync prepared the local connection. Restart ${_gEsc(plan.label)} to finish.</div>` +
@@ -367,10 +420,11 @@ function renderConnectPlan(plan) {
   }
   return `<div class="connect-output"><div class="connect-output-title">Finish ${_gEsc(plan.label)} connection</div>` +
     `<div class="empty-sub">EleSync prepared the secure connection details for ${_gEsc(plan.label)}.</div>` +
-    `<button class="btn btn-primary btn-sm" data-verify-connection="1" data-verify-url="${_gEsc(plan.server_url)}" data-verify-token="${_gEsc(plan.token)}">Check connection</button><div class="connect-verify-result mt-8"></div>` +
+    (plan.token ? `<button class="btn btn-primary btn-sm" data-verify-connection="1" data-verify-url="${_gEsc(plan.server_url)}" data-verify-token="${_gEsc(plan.token)}">Check connection</button><div class="connect-verify-result mt-8"></div>` :
+      '<p>Use your saved bearer token. Replacing it disconnects existing clients.</p>') +
     `<details class="technical-details"><summary>Show connection details</summary><div class="technical-details-body">` +
     connectCopyRow('Server URL', plan.server_url) +
-    connectCopyRow('Authorization header', 'Authorization: Bearer ' + plan.token) +
+    (plan.token ? connectCopyRow('Authorization header', 'Authorization: Bearer ' + plan.token) : '') +
     connectCopyRow('Local serve command', plan.serve_command) +
     connectCopyRow('Tunnel target', plan.local_target) +
     `<ol class="connect-steps">${(plan.steps||[]).map(s => `<li>${_gEsc(s)}</li>`).join('')}</ol></div></details></div>`;

@@ -98,7 +98,7 @@ class LinkServiceMixin:
             self.access.require_read()
         except PermissionError as error:
             return str(error)
-        self.audit.log("RELATED", client=self._client_label, detail=f"id={memory_ref!r}")
+        self.audit.log("RELATED", client=self._client_label, detail="lookup")
         memory_id, err = self._resolve(memory_ref)
         if memory_id is None:
             return err

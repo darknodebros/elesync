@@ -1812,6 +1812,7 @@ async function vaultSwitch() {
 
 /* ──────────────── Logout ──────────────── */
 async function doLogout() {
+  try { localStorage.removeItem('elesync-whatsapp-self'); } catch (error) { /* private mode */ }
   await fetch('/api/logout', { method: 'POST' });
   window.location.href = '/login';
 }

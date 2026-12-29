@@ -234,7 +234,7 @@ begin
     Result := False;
     Exit;
   end;
-  if not ForceDirectories(VaultPath + '\notes') then
+  if not ForceDirectories(VaultPath) then
   begin
     MsgBox(CustomMessage('VaultCreateFailed'), mbError, MB_OK);
     Result := False;

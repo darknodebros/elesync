@@ -11,6 +11,8 @@ import json
 import tempfile
 import unittest
 
+from tests.owner_fixture import owner_vault
+
 REQUIRED = object()
 
 # tool -> {param: (json type, default or REQUIRED)}
@@ -130,6 +132,7 @@ class TestMCPContract(unittest.TestCase):
         from elesync.mcp_server import build_server
 
         self.tmp = tempfile.TemporaryDirectory()
+        owner_vault(self, self.tmp.name)
         self.server = build_server(self.tmp.name)
         self.store = self.server.elesync_store
 
@@ -142,6 +145,32 @@ class TestMCPContract(unittest.TestCase):
     def test_tool_names_are_locked(self) -> None:
         tools = asyncio.run(self.server.list_tools())
         self.assertEqual(sorted(t.name for t in tools), sorted(CONTRACT))
+
+    def test_tool_effects(self) -> None:
+        destructive = {"forget", "remember", "link_memories"}
+        writes = destructive | {
+            "decision_propose",
+            "project_definition_propose",
+            "job_run_propose",
+            "handoff_create",
+            "save_project_document",
+        }
+        repeatable = {
+            "forget",
+            "link_memories",
+            "job_run_propose",
+            "decision_propose",
+            "project_definition_propose",
+        }
+        for tool in asyncio.run(self.server.list_tools()):
+            with self.subTest(tool=tool.name):
+                hints = tool.annotations
+                self.assertIs(hints.readOnlyHint, tool.name not in writes)
+                self.assertIs(hints.destructiveHint, tool.name in destructive)
+                self.assertIs(
+                    hints.idempotentHint, tool.name not in writes or tool.name in repeatable
+                )
+                self.assertIs(hints.openWorldHint, False)
 
     def test_tool_parameters_are_locked(self) -> None:
         tools = {t.name: t for t in asyncio.run(self.server.list_tools())}

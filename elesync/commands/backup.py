@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
-def _export_payload(items, vault_dir=None, projects=None) -> dict:
+def _export_payload(items, vault_dir=None, projects=None, key=None) -> dict:
     """The portable, self-describing backup format shared by `export` and `backup`.
     Includes superseded memories (history) so a restore is lossless: `from_elesync`
     reconstructs each MemoryItem by id, preserving supersession links.
@@ -42,7 +42,7 @@ def _export_payload(items, vault_dir=None, projects=None) -> dict:
         "memories": [i.to_dict() for i in items],
     }
     if vault_dir is not None:
-        user_templates = templates.user_defined(vault_dir)
+        user_templates = templates.user_defined(vault_dir, key)
         if user_templates:
             payload["templates"] = {n: t.to_dict() for n, t in sorted(user_templates.items())}
     if projects is not None:
@@ -58,7 +58,7 @@ def cmd_export(args) -> int:
         items = store.all(include_superseded=True)
         Path(args.path).expanduser().write_text(
             json.dumps(
-                _export_payload(items, store.vault_dir, store.project_snapshot()),
+                _export_payload(items, store.vault_dir, store.project_snapshot(), key=store.key),
                 indent=2,
                 ensure_ascii=False,
             ),
@@ -122,10 +122,12 @@ def cmd_backup(args) -> int:
         if managed:
             path = directory / _default_backup_name()
         items = store.all(include_superseded=True)
-        payload = _export_payload(items, store.vault_dir, store.project_snapshot())
+        payload = _export_payload(items, store.vault_dir, store.project_snapshot(), key=store.key)
         key = None
         kdf_meta = None
-        if args.encrypt:
+        if (store.vault_dir / ".owner-vault").exists():
+            key, kdf_meta = owner_backup_key(store)
+        elif args.encrypt:
             passphrase = _get_passphrase(confirm=True)
             salt = crypto.new_salt()
             ops, mem = crypto.default_limits()
@@ -166,8 +168,24 @@ def cmd_backup(args) -> int:
     return 0
 
 
-def save_managed_backup(payload: dict, directory: Path, keep: int | None) -> dict:
-    """The dashboard's "Back up now": write ``payload`` as an unencrypted archive in
+def owner_backup_key(store):
+    from .. import crypto
+
+    meta = crypto.read_meta(store.vault_dir)
+    if not store.key or not meta or not meta.get("owner"):
+        raise ValueError("Encrypted backup requires an unlocked owner vault.")
+    crypto.check_owner_key(store.vault_dir, store.key)
+    return store.key, {
+        k: meta[k]
+        for k in ("kdf", "cipher", "salt", "opslimit", "memlimit", "wrapped_key")
+        if k in meta
+    }
+
+
+def save_managed_backup(
+    payload: dict, directory: Path, keep: int | None, *, key=None, kdf_meta=None
+) -> dict:
+    """The dashboard's "Back up now": write ``payload`` as an archive in
     the managed ``directory``, record it, then apply ``keep`` retention.
 
     Same archive and same create-then-prune order as `ele backup`: if the record
@@ -178,7 +196,7 @@ def save_managed_backup(payload: dict, directory: Path, keep: int | None) -> dic
 
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / _default_backup_name()
-    archive.write(path, payload)
+    archive.write(path, payload, key=key, kdf_meta=kdf_meta)
     result: dict = {"path": str(path), "memories": payload["count"], "pruned": 0}
     try:
         result["created_at"] = backups.record(path).get("created_at")
@@ -364,7 +382,7 @@ def cmd_backup_pull(args) -> int:
     return 0
 
 
-def _restore_items_from_archive(path: str):
+def _restore_items_from_archive(path: str, current_key=None):
     """Read a `.eleb` archive into `(MemoryItems, raw payload)`. The raw payload is
     returned alongside so the caller can restore non-memory content (templates)
     without decrypting the archive a second time. Derives the key (passphrase via
@@ -381,6 +399,12 @@ def _restore_items_from_archive(path: str):
             _err(_("error_encryption_extra"))
             raise SystemExit(EXIT_PRECONDITION)
         meta = header["encryption"]
+        if current_key:
+            try:
+                payload = archive.read(path, key=current_key)
+                return normalize.from_elesync(payload, source_ref=Path(path).name), payload
+            except archive.DecryptError:
+                pass
         passphrase = _get_passphrase(confirm=False)
         key = crypto.derive_key(
             passphrase,
@@ -388,6 +412,12 @@ def _restore_items_from_archive(path: str):
             meta["opslimit"],
             meta["memlimit"],
         )
+        from ..recovery import unwrap
+
+        try:
+            key = unwrap(meta, key)
+        except PermissionError as exc:
+            raise archive.DecryptError("Wrong backup password") from exc
     payload = archive.read(path, key=key)  # raises DecryptError / ArchiveError
     return normalize.from_elesync(payload, source_ref=Path(path).name), payload
 
@@ -425,7 +455,7 @@ def cmd_restore(args) -> int:
         if archive.is_archive(args.path):
             _warn_if_checksum_changed(args.path)
             try:
-                items, payload = _restore_items_from_archive(args.path)
+                items, payload = _restore_items_from_archive(args.path, store.key)
             except archive.DecryptError:
                 _err(_("error_wrong_passphrase"))
                 return 1
@@ -454,7 +484,7 @@ def cmd_restore(args) -> int:
             _err(f"Project restoration failed. Memories may already be imported. {exc}")
             return 1
         print(_("restored", result["added"], result["skipped_duplicates"], result["total"]))
-        added = _restore_templates(store.vault_dir, payload)
+        added = _restore_templates(store.vault_dir, payload, key=store.key)
         if added:
             print(_("restored_templates", added))
         return 0
@@ -462,7 +492,7 @@ def cmd_restore(args) -> int:
         store.close()
 
 
-def _restore_templates(vault_dir, payload) -> int:
+def _restore_templates(vault_dir, payload, key=None) -> int:
     """Write templates carried in a backup, without clobbering local ones.
 
     Restore is idempotent for memories (content hash) and must be for templates
@@ -482,11 +512,13 @@ def _restore_templates(vault_dir, payload) -> int:
             tpl = templates.Template.from_dict(name, data)
         except templates.TemplateError:
             continue  # a corrupt entry must not abort a memory restore
-        if (templates.templates_dir(vault_dir) / f"{tpl.name}.json").exists():
+        if templates.template_path(vault_dir, tpl.name, key).exists():
             continue
         try:
-            templates.save(vault_dir, tpl)
+            templates.save(vault_dir, tpl, key)
         except OSError:
+            if key:
+                raise
             continue
         added += 1
     return added

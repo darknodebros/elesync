@@ -23,6 +23,7 @@ from unittest import mock
 from elesync import archive, backups, cli
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 
 def _seed(vault: str) -> None:
@@ -329,8 +330,9 @@ class TestRoundTrip(_VaultCase):
         self.backup()
         name = self.archives()[0]
         dst = str(Path(self.tmp.name) / "restored")
+        key = owner_vault(self, dst)
         self.assertEqual(cli.main(["--vault", dst, "restore", str(self.backup_dir / name)]), 0)
-        store = MemoryStore(dst)
+        store = MemoryStore(dst, key=key)
         try:
             self.assertEqual(store.stats()["total"], 2)
         finally:
@@ -344,6 +346,7 @@ class TestRoundTrip(_VaultCase):
         archive.write(path, payload)  # rewritten behind the manifest's back
 
         dst = str(Path(self.tmp.name) / "restored")
+        owner_vault(self, dst)
         with mock.patch("builtins.print") as printed:
             self.assertEqual(cli.main(["--vault", dst, "restore", str(path)]), 0)
         said = " ".join(str(c.args[0]) for c in printed.call_args_list if c.args)

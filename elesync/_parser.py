@@ -464,6 +464,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prs.set_defaults(func=cmd_restore)
 
+    from .recovery import command as recovery_command
+
+    sub.add_parser(
+        "recover", help="Reset owner password with the offline recovery key"
+    ).set_defaults(func=recovery_command)
+    sub.add_parser(
+        "recovery-key", help="Issue a new offline key using the owner password"
+    ).set_defaults(func=recovery_command)
+
     pen = sub.add_parser("encrypt", help="Encrypt the vault at rest")
     pen.set_defaults(func=cmd_encrypt)
 
@@ -517,6 +526,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pc.set_defaults(func=cmd_connect)
     connect_sub = pc.add_subparsers(dest="connect_cmd")
+
+    def start_managed(args):
+        from .managed import run
+
+        return run(args)
+
+    managed = connect_sub.add_parser("start", help="Run dashboard, MCP and OAuth gateway together")
+    managed.add_argument("--allowed-host", required=True)
+    managed.add_argument(
+        "--funnel", action="store_true", help="Publish the restricted gateway via Tailscale HTTPS"
+    )
+    managed.set_defaults(connect_func=start_managed)
 
     def add_remote_connect_parser(name: str, label: str):
         prc = connect_sub.add_parser(

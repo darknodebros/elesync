@@ -150,6 +150,15 @@ class MemoryStore(ProjectMixin, LinkMixin):
         plaintext vault has no such ceiling: its index is the on-disk `index.db`."""
         self.vault_dir = Path(vault_dir).expanduser()
         self.notes_dir = self.vault_dir / "notes"
+        crypto.check_owner_key(self.vault_dir, key)
+        if not crypto.is_encrypted(self.vault_dir) and (
+            key
+            or (self.vault_dir / crypto.META_FILE).exists()
+            or any(self.notes_dir.glob("*.md.enc"))
+            or (self.vault_dir / "projects.json.enc").exists()
+            or (self.vault_dir / ".owner-vault").exists()
+        ):
+            raise PermissionError("Missing or invalid vault encryption metadata.")
         self.notes_dir.mkdir(parents=True, exist_ok=True)
         self._init_obsidian_config(self.vault_dir)
         self.embedder = embedder
@@ -168,6 +177,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
         # calls that FastMCP may dispatch on worker threads; a single re-entrant
         # lock serialises every DB touch so the shared connection stays safe.
         self.db = sqlite3.connect(self.db_path, check_same_thread=False)
+        if self.encrypted:
+            self.db.execute("PRAGMA temp_store=MEMORY")
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._vault_ready = False

@@ -12,6 +12,7 @@ from unittest import mock
 from elesync.models import MemoryItem
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 
 class ProjectFakeEmbedder:
@@ -449,6 +450,7 @@ class TestMCPProjectTools(unittest.TestCase):
         from elesync.mcp_server import build_server
 
         self.tmp = tempfile.TemporaryDirectory()
+        owner_vault(self, self.tmp.name)
         self.server = build_server(self.tmp.name)
         self.store = self.server.elesync_store
 
