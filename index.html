@@ -916,7 +916,7 @@
         <div class="panel honest">
           <span class="lamp hold">Good to know</span>
           <div>
-            <p><b style="color:var(--text)">New vaults created in the EleSync 1.27 dashboard require encryption.</b> Upgrading alone leaves existing plaintext vaults unencrypted. Before converting an older vault, make an encrypted backup and verify that you can restore it. Older copies and exports may still contain readable data.</p>
+            <p><b style="color:var(--text)">New vaults created in the EleSync 1.27 dashboard require encryption.</b> Starting with EleSync 1.27.1, you must encrypt existing plaintext vaults before you can use them again. EleSync creates and verifies an encrypted backup before replacing the original files. Older copies and exports may still contain readable data.</p>
             <p>HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active project and provider, even on loopback. <code>--insecure</code> can allow unencrypted network transport; it never waives authentication. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
           </div>
         </div>
