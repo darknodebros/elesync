@@ -5,7 +5,9 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 from . import crypto, recovery, templates
@@ -171,7 +173,41 @@ def _prepare(root, stage, password, username, confirm, previous):
     return inventory
 
 
-def _verify(folder, password):
+def _check_index(root, restored):
+    """Refuse to retire a database containing material absent from durable files."""
+    index = root / "index.db"
+    if not index.is_file() or not index.stat().st_size:
+        return
+    for suffix in ("-wal", "-journal"):
+        sidecar = root / ("index.db" + suffix)
+        if sidecar.exists() and sidecar.stat().st_size:
+            raise ValueError(
+                "Unsettled database. Close the previous version cleanly before upgrading."
+            )
+    # Read-only immutable mode avoids creating journals, shared memory or new sidecars.
+    with closing(
+        sqlite3.connect(index.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    ) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA temp_store=MEMORY")
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for table, columns in (
+            ("memories", "id,content"),
+            ("projects", "id"),
+            ("project_documents", "id"),
+            ("project_memories", "project_id,memory_id"),
+        ):
+            if table not in tables:
+                continue
+            query = f"SELECT {columns} FROM {table}"
+            records = {tuple(row) for row in restored.db.execute(query)}
+            if any(row not in records for row in db.execute(query)):
+                raise ValueError(
+                    "The index contains data missing from the restored vault. Repair the source before migration."
+                )
+
+
+def _verify(folder, password, source=None):
     for path in folder.rglob("*"):
         if path.is_symlink():
             raise ValueError("Unsafe link in migration backup.")
@@ -207,12 +243,15 @@ def _verify(folder, password):
                 n.startswith("notes/") for n in inventory
             ):
                 raise ValueError("Backup failed to restore all notes and projects.")
+            if source is not None:
+                _check_index(source, restored)
             if "projects.json" not in inventory:
                 if not (folder / "projects.json.enc").exists():
                     _write(folder / "projects.json.enc", (clone / "projects.json.enc").read_bytes())
-            elif not json.loads(
-                crypto.decrypt(key, (folder / "projects.json.enc").read_bytes())
-            ) == json.loads(crypto.decrypt(key, (clone / "projects.json.enc").read_bytes())):
+            elif (
+                json.loads(crypto.decrypt(key, (folder / "projects.json.enc").read_bytes()))
+                != restored.project_snapshot()
+            ):
                 raise ValueError(
                     "Project manifest would change during restore. Resolve project recovery first."
                 )
@@ -291,7 +330,7 @@ def migrate(root, password, username=None, confirm=None, previous=None):
             with tempfile.TemporaryDirectory(dir=root.parent, prefix=".elesync-upgrade-") as tmp:
                 stage = Path(tmp) / "backup"
                 expected = _prepare(root, stage, password, username, confirm, previous)
-                key, inventory = _verify(stage, password)
+                key, inventory = _verify(stage, password, root)
                 if inventory != expected or {
                     p.relative_to(root).as_posix() for p in _source(root)
                 } != set(expected):

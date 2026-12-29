@@ -50,9 +50,9 @@ class MigrationTests(unittest.TestCase):
     def test_corrupt_backup_preserves_source(self):
         original = migration._verify
 
-        def damaged(folder, password):
+        def damaged(folder, password, source):
             next((folder / "notes").glob("*.enc")).write_bytes(b"damaged")
-            return original(folder, password)
+            return original(folder, password, source)
 
         from nacl.exceptions import CryptoError
 
@@ -117,8 +117,8 @@ class MigrationTests(unittest.TestCase):
     def test_changed_source_aborts_without_overwrite(self):
         original = migration._verify
 
-        def change(folder, password):
-            key, inventory = original(folder, password)
+        def change(folder, password, source):
+            key, inventory = original(folder, password, source)
             self.note.write_text("changed")
             return key, inventory
 
@@ -138,4 +138,11 @@ class MigrationTests(unittest.TestCase):
         ):
             first_run.desktop_key(self.root, create=True)
         self.assertTrue(self.note.exists())
+        self.assertFalse(crypto.is_encrypted(self.root))
+
+    def test_index_only_memory_blocks_cleanup(self):
+        self.note.unlink()
+        with self.assertRaisesRegex(ValueError, "index contains"):
+            self.upgrade()
+        self.assertTrue((self.root / "index.db").exists())
         self.assertFalse(crypto.is_encrypted(self.root))
