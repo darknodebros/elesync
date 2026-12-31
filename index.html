@@ -917,6 +917,7 @@
           <span class="lamp hold">Good to know</span>
           <div>
             <p><b style="color:var(--text)">New vaults created in the EleSync 1.27 dashboard require encryption.</b> Starting with EleSync 1.27.1, you must encrypt existing plaintext vaults before you can use them again. EleSync creates and verifies an encrypted backup before replacing the original files. Older copies and exports may still contain readable data.</p>
+            <p>In EleSync 1.27.2, desktop setup lets you copy your recovery key and paste it to confirm. Save it separately before continuing. Clipboard history may retain a copy.</p>
             <p>HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active project and provider, even on loopback. <code>--insecure</code> can allow unencrypted network transport; it never waives authentication. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
           </div>
         </div>
@@ -929,7 +930,7 @@
         <div class="head">
           <span class="eyebrow">Security advisory</span>
           <h2>CVE-2026-86001 is patched.</h2>
-          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; versions from 1.15.1 onward, including 1.27.1, are outside the affected range.</p>
+          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; versions from 1.15.1 onward, including 1.27.2, are outside the affected range.</p>
         </div>
         <div class="panel honest">
           <span class="lamp hold">Upgrade</span>
