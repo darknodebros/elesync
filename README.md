@@ -69,7 +69,7 @@ for a single client. EleSync is the workspace those assistants share.
 Start with `ele web` in an interactive terminal or open the desktop app. For a new empty
 vault, create one owner username and a master password of at least 12 characters.
 Unlock with that password and use the same credentials for dashboard sign-in.
-Save and confirm the offline recovery key during setup. Notes and project records are
+Save and confirm the offline recovery key during setup. In the desktop app, choose **Copy recovery key**, save it separately in a password manager, then paste the saved key into the confirmation field. Clipboard history may retain a copy. Notes and project records are
 encrypted at rest. The search index stays in memory. Usernames, file names and
 operational metadata remain visible. Explicit exports may contain plaintext.
 Custom templates in encrypted vaults use encrypted files with opaque filenames.
@@ -460,7 +460,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.27.1** (1382 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+EleSync is at **1.27.2** (1382 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

@@ -6,6 +6,12 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-31
+
+### Fixed
+
+- Desktop setup, vault migration and password recovery now show a selectable recovery key with Copy and Paste buttons. You can retry confirmation without starting over. Save the key separately before confirming. Clipboard history may retain a copy.
+
 ## [1.27.1] - 2026-12-29
 
 ### Security

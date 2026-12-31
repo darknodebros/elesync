@@ -77,19 +77,15 @@ def test_desktop_recovery(tmp_path):
     )
     replies = iter(["incorrect", saved[0], NEW, NEW])
 
-    def respond(title, label, **kwargs):
-        if label.startswith("Re-enter"):
-            return saved[-1]
-        return next(replies)
-
-    def remember(title, message, **kwargs):
-        saved.append(message.split()[-1])
+    def remember(window, code):
+        saved.append(code)
+        return code
 
     with (
         patch("tkinter.Tk"),
-        patch("tkinter.simpledialog.askstring", side_effect=respond),
+        patch("tkinter.simpledialog.askstring", side_effect=replies),
         patch("tkinter.messagebox.askyesno", return_value=True),
-        patch("tkinter.messagebox.showinfo", side_effect=remember),
+        patch.object(first_run, "_confirm_desktop_key", side_effect=remember),
     ):
         assert first_run.desktop_key(root, create=False) == key
     assert len(saved) == 2 and saved[0] != saved[1]
