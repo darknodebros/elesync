@@ -11,6 +11,7 @@ python -m elesync.cli serve            # start the MCP server
 
 from __future__ import annotations
 
+import argparse
 import base64
 import contextlib
 import getpass
@@ -144,15 +145,11 @@ def _store(args, create: bool = False) -> MemoryStore:
     target a fresh location rather than erroring when the vault doesn't exist yet."""
     vault_path = _resolve_vault(args)
     vault = str(vault_path)
-    if not vault_path.exists():
-        if create:
-            vault_path.mkdir(parents=True, exist_ok=True)
-        else:
-            _err(
-                f"Vault not found at {vault_path} — run 'ele vault list' to see available vaults, "
-                "or 'ele vault add' to register one."
-            )
-            raise SystemExit(1)
+    from . import first_run
+
+    if first_run.needs_setup(vault_path):
+        owner_key = first_run.prompt(vault_path)
+        return MemoryStore(vault, embedder=_embedder(args), key=owner_key)
     key = None
     if crypto.is_encrypted(vault):
         if not crypto.available():
@@ -168,6 +165,9 @@ def _store(args, create: bool = False) -> MemoryStore:
             meta["opslimit"],
             meta["memlimit"],
         )
+        from .recovery import unwrap
+
+        key = unwrap(meta, key)
         if not _verify_key(vault, key):
             _err(_("error_wrong_passphrase"))
             raise SystemExit(1)
@@ -428,9 +428,8 @@ def cmd_embed(args) -> int:
     if emb is None:
         _err(_("error_no_embedder"))
         return EXIT_PRECONDITION
-    with MemoryStore(
-        args.vault or os.environ.get("ELESYNC_DIR", "~/EleSyncVault"), embedder=emb
-    ) as store:
+    with _store(args) as store:
+        store.embedder = emb
         print(_("embedding_started", emb.model_name))
         n = store.embed_missing()
         print(_("embedded", n))
@@ -458,36 +457,29 @@ def cmd_encrypt(args) -> int:
         _err(_("error_encryption_extra"))
         return EXIT_PRECONDITION
     vault = _resolve_vault(args)
-    if crypto.is_encrypted(vault):
+    if crypto.is_encrypted(vault) and not (vault / ".migration-pending").exists():
         _err(_("error_already_encrypted"))
         return 1
-    notes = sorted((vault / "notes").glob("*.md"))
-    if not notes:
-        _err(_("error_no_notes", str(vault / "notes")))
-        return 1
-    passphrase = _get_passphrase(confirm=True)
-    salt = crypto.new_salt()
-    ops, mem = crypto.default_limits()
-    print("Deriving key (argon2id) …")
-    key = crypto.derive_key(passphrase, salt, ops, mem)
-    for md in notes:
-        md.with_name(md.name + ".enc").write_bytes(crypto.encrypt(key, md.read_bytes()))
-        md.unlink()
-    projects_path = vault / PROJECTS_FILE
-    if projects_path.exists():
-        (vault / PROJECTS_ENCRYPTED_FILE).write_bytes(
-            crypto.encrypt(key, projects_path.read_bytes())
-        )
-        projects_path.unlink()
-    idx = vault / "index.db"  # plaintext index would leak content — drop it
-    if idx.exists():
-        idx.unlink()
-    crypto.write_meta(vault, salt, ops, mem)
-    print(f"Encrypted {len(notes)} notes at rest. Run `ele decrypt` to open the vault again.")
+    from .migration import WARNING, migrate
+
+    print(WARNING)
+    if not os.environ.get("ELESYNC_PASSPHRASE"):
+        from . import first_run
+
+        first_run.prompt(vault)
+    else:
+        migrate(vault, _get_passphrase(confirm=True))
+    print("Encrypted backup verified. Stored in .migration-backup inside your vault.")
     return 0
 
 
 def cmd_decrypt(args) -> int:
+    root = _resolve_vault(args)
+    if (root / ".migration-pending").exists():
+        raise ValueError("Resume migration using ele web first.")
+    if (root / ".owner-vault").exists() or (crypto.read_meta(root) or {}).get("owner"):
+        _err("The owner vault must stay encrypted.")
+        return EXIT_PRECONDITION
     if not crypto.available():
         _err(_("error_encryption_extra"))
         return EXIT_PRECONDITION
@@ -741,7 +733,7 @@ def cmd_auth_generate_token(args) -> int:
     from . import auth as _auth_mod
 
     cfg = _load_config()
-    existing = cfg.get("http", {}).get("auth", {}).get("token")
+    existing = _auth_mod.token_present(cfg)
     if existing and not getattr(args, "force", False):
         _err(
             "A token is already configured. Re-run with --force to replace it "
@@ -749,13 +741,8 @@ def cmd_auth_generate_token(args) -> int:
         )
         return 1
 
-    token = _auth_mod.generate_token()
-    cfg.setdefault("http", {}).setdefault("auth", {})
-    cfg["http"]["auth"]["mode"] = "token"
-    cfg["http"]["auth"]["token"] = token
-    _save_config(cfg)
-
-    print(f"🔑  Token written to {_config_path()}\n")
+    token = _auth_mod.issue_token(cfg, _save_config, force=bool(getattr(args, "force", False)))
+    print("Token created. Only its verifier is saved.")
     print(f"    {token}\n")
     print("    Clients must send:  Authorization: Bearer <token>")
     print("    This is the only time it is printed — copy it now.")
@@ -763,13 +750,20 @@ def cmd_auth_generate_token(args) -> int:
 
 
 def cmd_auth_revoke(args) -> int:
-    cfg = _load_config()
-    if not cfg.get("http", {}).get("auth", {}).get("token"):
-        print("No token is configured; nothing to revoke.")
+    from copy import deepcopy
+
+    from . import auth
+
+    cfg = deepcopy(_load_config())
+    if not auth.token_present(cfg):
+        print("No token is configured.")
         return 0
-    cfg["http"]["auth"].pop("token", None)
-    cfg["http"]["auth"]["mode"] = "none"
-    _save_config(cfg)
+    settings = cfg["http"]["auth"]
+    settings.pop("token", None)
+    settings.pop("token_sha256", None)
+    settings["mode"] = "none"
+    if not _save_config(cfg):
+        raise OSError("Could not save revocation.")
     print("🔓  Token revoked. Running authenticated servers reject the revoked token.")
     if os.environ.get("ELESYNC_TOKEN"):
         print("    Note: ELESYNC_TOKEN is still set in this environment and takes priority.")
@@ -805,7 +799,9 @@ def cmd_auth_setup_mtls(args) -> int:
     # A token and mTLS are independent auth layers; clear any stale token so
     # the user gets a clean mTLS-only setup unless they explicitly add a token.
     cfg["http"]["auth"].pop("token", None)
-    _save_config(cfg)
+    cfg["http"]["auth"].pop("token_sha256", None)
+    if not _save_config(cfg):
+        raise OSError("Could not save mTLS settings.")
 
     print(f"🔐  mTLS certificates generated in {cert_dir}\n")
     print("    Server (for ele serve):")
@@ -821,7 +817,7 @@ def cmd_auth_setup_mtls(args) -> int:
     return 0
 
 
-def _configured_or_new_token(*, force: bool = False) -> tuple[str, bool]:
+def _configured_or_new_token(*, force: bool = False) -> tuple[str | None, bool]:
     """Return the configured HTTP Bearer token, generating one when needed.
 
     The ChatGPT connection flow should be safe by default: a remote MCP endpoint
@@ -836,20 +832,13 @@ def _configured_or_new_token(*, force: bool = False) -> tuple[str, bool]:
             raise ValueError(
                 "Cannot replace token while ELESYNC_TOKEN is set. Unset ELESYNC_TOKEN first."
             )
-        return env_token, False
+        return None, False
 
     with _CONFIG_LOCK:
         cfg = _load_config()
-        existing = cfg.get("http", {}).get("auth", {}).get("token")
-        if existing and not force:
-            return existing, False
-
-        token = _auth_mod.generate_token()
-        cfg.setdefault("http", {}).setdefault("auth", {})
-        cfg["http"]["auth"]["mode"] = "token"
-        cfg["http"]["auth"]["token"] = token
-        _save_config(cfg)
-        return token, True
+        if _auth_mod.token_present(cfg) and not force:
+            return None, False
+        return _auth_mod.issue_token(cfg, _save_config, force=force), True
 
 
 def _quote_cli_arg(value: str) -> str:
@@ -932,7 +921,6 @@ def cmd_connect_local(args) -> int:
         print("\nRe-run without --dry-run to apply this change.")
         return 0
 
-    MemoryStore(str(vault)).close()
     try:
         result = onboarding.wire_client_config(
             config_path,
@@ -1011,11 +999,10 @@ def cmd_connect_remote(args) -> int:
 
     print(f"{label} connection setup\n")
     if generated:
-        print(f"1. Token created and stored in {_config_path()}.")
+        print("1. Token created. Only its verifier is saved.")
     else:
         print("1. Existing Bearer token will be used.")
-    print("   Copy this token now:")
-    print(f"   {token}\n")
+        print("   Use your saved token. --force-token disconnects existing clients.")
     print("2. Set ELESYNC_PROJECT_ID and ELESYNC_PROJECT_PROVIDER to an active project grant.")
     print("   Start EleSync's MCP HTTP server:")
     print(f"   {serve_cmd}\n")
@@ -1024,7 +1011,7 @@ def cmd_connect_remote(args) -> int:
     print(f"4. In {label}, add a custom MCP connector with:")
     print(f"   Server URL: {connector_url}")
     print("   Authentication header:")
-    print(f"   Authorization: Bearer {token}\n")
+    print(f"   Authorization: Bearer {token or '<your saved token>'}\n")
     print(f"5. Test it in {label}:")
     print('   "What useful memories can you retrieve from EleSync?"')
     print('   "Save this in EleSync: I prefer concise answers."')
@@ -1209,9 +1196,6 @@ def cmd_onboard(args) -> int:
         else onboarding.default_config_path_for_target(target)
     )
     name = args.name or onboarding.SERVER_KEY
-
-    # Make sure the vault exists.
-    MemoryStore(vault).close()
 
     if args.print_only:
         print(
@@ -1588,8 +1572,14 @@ def _welcome() -> int:
     store = None
     no_imports = _("welcome_no_imports")
 
-    if hasattr(sys, "frozen") and not _load_config().get("vault_dir"):
-        return _setup_vault(vp)
+    if (
+        (vp / "index.db").exists()
+        or any((vp / "notes").glob("*.md"))
+        or crypto.is_encrypted(vp)
+        or not vp.exists()
+        or (vp.is_dir() and not any(vp.iterdir()))
+    ):
+        return cmd_web(argparse.Namespace(vault=str(vp)))
 
     try:
         if (vp / "notes").exists() and any((vp / "notes").iterdir()):
@@ -1631,49 +1621,6 @@ def _welcome() -> int:
     from .web import serve
 
     serve(vault_dir=vp, port=7477, open_browser=True, lang=get_language())
-    return 0
-
-
-def _setup_vault(default_path: Path) -> int:
-    """First-run setup for standalone exe: let user choose vault path."""
-    from .i18n import _ as _tr
-
-    print("🐘  EleSync — first-time setup\n")
-    print(_tr("welcome_vault", str(default_path)))
-    print()
-    chosen = default_path
-    while True:
-        ans = input("Use this path? [Y/n] ").strip().lower()
-        if ans in ("", "y", "yes"):
-            break
-        elif ans in ("n", "no"):
-            custom = input("Enter vault path (e.g. D:\\MyVault) [Enter = cancel]: ").strip()
-            if custom:
-                chosen = Path(custom).expanduser().resolve()
-                break
-            print("  Keeping default path. Use ELESYNC_DIR env var to change it later.")
-            break
-        else:
-            print("  Please answer Y or n.")
-    print()
-    try:
-        chosen.mkdir(parents=True, exist_ok=True)
-        (chosen / "notes").mkdir(parents=True, exist_ok=True)
-        _save_config({"vault_dir": str(chosen)})
-        print(f"✓ Vault ready at: {chosen}")
-    except OSError as e:
-        _err(f"Could not create vault: {e}")
-        return 1
-    print()
-    print("Quick start:")
-    print("  Go to the Import tab in the web UI and drop AI export files")
-    print("  Or use the CLI: ele import <file> --source chatgpt")
-    print("  See: https://elesync.dev/guide\n")
-    print(_("privacy_pledge"))
-    print("\n🌐  Launching web UI in your browser…")
-    from .web import serve
-
-    serve(vault_dir=chosen, port=7477, open_browser=True, lang=get_language())
     return 0
 
 

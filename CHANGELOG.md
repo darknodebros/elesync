@@ -6,6 +6,34 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-31
+
+### Fixed
+
+- Desktop setup, vault migration and password recovery now show a selectable recovery key with Copy and Paste buttons. You can retry confirmation without starting over. Save the key separately before confirming. Clipboard history may retain a copy.
+
+## [1.27.1] - 2026-12-29
+
+### Security
+
+- Require local migration of recognized plaintext vaults before dashboard, CLI and MCP use. Verify an encrypted restore before cleanup and resume interrupted conversions. See the [upgrade instructions](README.md#upgrading-an-existing-plaintext-vault).
+
+### Changed
+
+- Updated the Homebrew formula template to the published 1.27.0 macOS and Linux binaries and their SHA-256 digests. The bundled connector runtime is unchanged.
+
+## [1.27.0] - 2026-12-29
+
+### Added
+
+- Encrypted owner setup and offline recovery for new vaults. Existing plaintext vaults are not automatically migrated.
+- ChatGPT and Claude project OAuth login with bundled desktop connector workers and an optional POSIX CLI supervisor. See [setup](docs/managed-connectors.md).
+- Project grant attribution, scoped recall auditing and consistent project denial errors. The connector uses the provider from the grant when saving memories.
+
+### Fixed
+
+- Pre-launch audit ES-01 through ES-26: Docker dashboard user creation matches exact usernames, bcrypt accepts long passwords without breaking existing hashes, macOS archives keep bundle symlinks and notarize the CLI, ZIP imports stream bounded decompressed bytes, Homebrew hashes match the published 1.26.1 release, dashboard CSP no longer allows inline scripts, MCP proxy/OAuth/rclone/Gemini/tunnel/REST/auth hardening, website favicon/robots/sitemap/version copy, and related packaging metadata.
+
 ## [1.26.1] - 2026-12-24
 
 EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP wiring, packaging, and release workflow.

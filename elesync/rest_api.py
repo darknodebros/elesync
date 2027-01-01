@@ -299,6 +299,27 @@ class RestApi:
         self.projects = project_service
         self.audit = audit
 
+    def _upsert_project_scoped(self, item, project_id: str) -> tuple[str, bool]:
+        """Dedup inside one project without revealing memories from other projects."""
+        existing = self.store.id_for_content_hash(item.content_hash)
+        if existing and project_id in {p["id"] for p in self.store.memory_projects(existing)}:
+            return existing, False
+        from .models import MemoryItem
+
+        scoped = MemoryItem(
+            content=item.content,
+            source=item.source,
+            type=item.type,
+            tags=item.tags,
+            content_hash=_hash(f"{project_id}|{item.content_hash}"),
+        )
+        scoped_id = self.store.id_for_content_hash(scoped.content_hash)
+        if scoped_id:
+            return scoped_id, False
+        if existing:
+            return self.store.upsert_status(scoped)
+        return self.store.upsert_status(item)
+
     def handle(
         self, method: str, path: str, query: dict, read_body: Callable[[], object], key: dict
     ) -> tuple[int, dict]:
@@ -464,15 +485,10 @@ class RestApi:
         from .models import MemoryItem
 
         item = MemoryItem(content=content.strip(), source=source, type=mtype, tags=tags)
-        stored_id, inserted = self.store.upsert_status(item)
-        if bound and not inserted:
-            in_scope = bound in {p["id"] for p in self.store.memory_projects(stored_id)}
-            if not in_scope:
-                # Identical text already exists outside this key's project. Linking it in
-                # would let a project key pull in (then read or delete) memories it was
-                # never given, so refuse without revealing which memory it is, as MCP does.
-                self._log("REMEMBER", key, detail="api duplicate outside project, refused")
-                raise ApiError(409, "already_exists", "this memory already exists in your vault")
+        if bound:
+            stored_id, inserted = self._upsert_project_scoped(item, bound)
+        else:
+            stored_id, inserted = self.store.upsert_status(item)
         if project_id:
             self.projects.add_memory(project_id, stored_id)
         stored = self.store.get(stored_id)

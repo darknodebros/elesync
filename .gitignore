@@ -138,3 +138,6 @@ htmlcov/
 !/templates/
 !/tests/
 !/server.json
+!/favicon.ico
+!/robots.txt
+!/sitemap.xml

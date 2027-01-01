@@ -13,6 +13,7 @@ from pathlib import Path
 from elesync import cli, normalize
 from elesync.models import MEMORY_TYPES, MemoryItem
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 SAMPLES = Path(__file__).parent / "sample_data"
 
@@ -227,7 +228,9 @@ class TestCLI(unittest.TestCase):
             rc = _run_cli(["--vault", str(vault), "doctor", "--fix", "--config-path", str(config)])
             self.assertEqual(rc, 0)
             self.assertTrue(vault.exists())
-            self.assertTrue((vault / "notes").exists())
+            from elesync.first_run import needs_setup
+
+            self.assertTrue(needs_setup(vault))
             self.assertTrue(config.exists())
             data = json.loads(config.read_text(encoding="utf-8"))
             self.assertIn("elesync", data["mcpServers"])
@@ -263,7 +266,7 @@ class TestExportRoundTrip(unittest.TestCase):
             tempfile.TemporaryDirectory() as out_dir,
         ):
             # Build a mixed-source vault.
-            store = MemoryStore(src_dir)
+            store = MemoryStore(src_dir, key=owner_vault(self, src_dir))
             store.import_many(
                 normalize.normalize_file(SAMPLES / "chatgpt_memory.json", source="chatgpt")
             )
@@ -280,9 +283,10 @@ class TestExportRoundTrip(unittest.TestCase):
             self.assertTrue(payload["elesync_export"])
             self.assertEqual(payload["count"], original)
 
+            key = owner_vault(self, dst_dir)
             # Import into a fresh vault: every memory lands, none lost or duplicated.
             self.assertEqual(_run_cli(["--vault", dst_dir, "import", str(out)]), 0)
-            dst = MemoryStore(dst_dir)
+            dst = MemoryStore(dst_dir, key=key)
             self.assertEqual(dst.count(), original)
             # Re-importing the same export is a no-op (the round-trip is idempotent).
             again = dst.import_many(normalize.normalize_file(out))
@@ -294,14 +298,15 @@ class TestExportRoundTrip(unittest.TestCase):
 class TestForgetCLI(unittest.TestCase):
     def test_forget_by_prefix_deletes_and_exits_zero(self):
         with tempfile.TemporaryDirectory() as d:
+            key = owner_vault(self, d)
             self.assertEqual(_run_cli(["--vault", d, "add", "delete me", "--type", "note"]), 0)
-            store = MemoryStore(d)
+            store = MemoryStore(d, key=key)
             memories = store.all()
             self.assertGreater(len(memories), 0)
             mem_id = memories[0].id
             store.close()
             self.assertEqual(_run_cli(["--vault", d, "forget", mem_id[:8]]), 0)
-            store2 = MemoryStore(d)
+            store2 = MemoryStore(d, key=key)
             self.assertEqual(store2.count(), 0)
             store2.close()
 
@@ -334,6 +339,7 @@ class TestForgetCLI(unittest.TestCase):
 class TestSyncCLI(unittest.TestCase):
     def test_sync_writes_gitignore_for_the_index(self):
         with tempfile.TemporaryDirectory() as d:
+            owner_vault(self, d)
             self.assertEqual(_run_cli(["--vault", d, "add", "a memory", "--type", "note"]), 0)
             self.assertEqual(_run_cli(["--vault", d, "sync"]), 0)
             gitignore = (Path(d) / ".gitignore").read_text(encoding="utf-8")

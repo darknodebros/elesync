@@ -8,7 +8,10 @@ installed.
 
 import re
 import tempfile
+import tomllib
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from elesync import embeddings
 from elesync.models import MemoryItem
@@ -122,6 +125,26 @@ class TestSemanticFallbackAndBackfill(unittest.TestCase):
             hits = sem.search("where does the user live")
             self.assertIn("Westbrook", hits[0].content)
             sem.close()
+
+
+class TestFastembedVersionGuidance(unittest.TestCase):
+    def test_installer_and_cli_guidance_match_semantic_extra(self):
+        project_root = Path(__file__).resolve().parents[1]
+        pyproject = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
+        requirement = next(
+            dep
+            for dep in pyproject["project"]["optional-dependencies"]["semantic"]
+            if dep.startswith("fastembed")
+        )
+
+        with patch.object(embeddings.subprocess, "check_call") as check_call:
+            self.assertTrue(embeddings._try_install_fastembed())
+        self.assertIn(requirement, check_call.call_args.args[0])
+
+        from elesync import i18n
+
+        for key in ("error_semantic_unavailable", "error_no_embedder"):
+            self.assertIn(requirement, i18n._(key))
 
 
 def _fastembed_available() -> bool:

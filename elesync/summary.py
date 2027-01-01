@@ -75,10 +75,11 @@ def build_summary(
     short: bool = False,
 ) -> str:
     """Return the formatted summary as a string."""
-    from elesync import default_vault_dir
-    from elesync.store import MemoryStore
+    from argparse import Namespace
 
-    store = MemoryStore(vault_dir=default_vault_dir(vault_dir))
+    from .cli import _store
+
+    store = _store(Namespace(vault=vault_dir))
     try:
         all_items = store.all()
     finally:

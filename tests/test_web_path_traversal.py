@@ -99,9 +99,16 @@ class TestRoutesEndToEnd(unittest.TestCase):
         from elesync.web import serve
 
         cls._tmp = tempfile.TemporaryDirectory()
+        from elesync.first_run import initialize
+
+        key = initialize(
+            Path(cls._tmp.name), "test", "synthetic-passphrase", "synthetic-passphrase"
+        )
         cls.port = 8917
         threading.Thread(
-            target=lambda: serve(vault_dir=cls._tmp.name, port=cls.port, open_browser=False),
+            target=lambda: serve(
+                vault_dir=cls._tmp.name, port=cls.port, open_browser=False, owner_key=key
+            ),
             daemon=True,
         ).start()
         time.sleep(2)

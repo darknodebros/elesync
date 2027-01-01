@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
@@ -22,6 +23,13 @@ from urllib.parse import urlsplit
 from .file_lock import exclusive_file_lock
 
 OAUTH_FILE = ".oauth.json"
+_log = logging.getLogger("elesync.oauth")
+
+
+class OAuthStoreCorrupt(RuntimeError):
+    """The on-disk OAuth store could not be parsed and was preserved."""
+
+
 CODE_TTL = 300
 TOKEN_TTL = 3600
 REFRESH_TOKEN_TTL = 30 * 24 * 3600
@@ -72,13 +80,19 @@ def _path(vault_dir: str | Path) -> Path:
 
 
 def _empty_store() -> dict:
-    return {"clients": {}, "codes": {}, "tokens": {}, "refresh_tokens": {}}
+    return {
+        "clients": {},
+        "codes": {},
+        "tokens": {},
+        "refresh_tokens": {},
+        "rotated_refresh_tokens": {},
+    }
 
 
 def _normalise(data: object) -> dict:
     if not isinstance(data, dict):
         return _empty_store()
-    for key in ("clients", "codes", "tokens", "refresh_tokens"):
+    for key in ("clients", "codes", "tokens", "refresh_tokens", "rotated_refresh_tokens"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return data
@@ -123,10 +137,17 @@ def _load_unlocked(vault_dir: str | Path) -> dict:
         return _normalise(json.loads(_read_store_text(path)))
     except FileNotFoundError:
         return _empty_store()
-    except json.JSONDecodeError:
-        # A concurrent replace should never expose a torn file, but a leftover
-        # corrupt store is treated as empty so registration can recreate it.
-        return _empty_store()
+    except json.JSONDecodeError as exc:
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        backup = path.with_name(f"{path.name}.corrupt.{stamp}")
+        try:
+            path.replace(backup)
+        except OSError:
+            backup = path
+        _log.error("OAuth store %s is corrupt; preserved as %s", path, backup)
+        raise OAuthStoreCorrupt(
+            "OAuth store is corrupt; a timestamped backup was preserved"
+        ) from exc
 
 
 def _load(vault_dir: str | Path) -> dict:
@@ -169,7 +190,7 @@ def _pkce_challenge(verifier: str) -> str:
 def _prune(data: dict, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     changed = False
-    for bucket in ("codes", "tokens", "refresh_tokens"):
+    for bucket in ("codes", "tokens", "refresh_tokens", "rotated_refresh_tokens"):
         records = data.setdefault(bucket, {})
         expired = [key for key, value in records.items() if value.get("expires_at", 0) < now]
         for key in expired:
@@ -391,6 +412,17 @@ def refresh_access_token(
         data = _load_unlocked(vault_dir)
         _prune(data)
         key = _hash(refresh_token)
+        reused = data.get("rotated_refresh_tokens", {}).get(key)
+        if reused:
+            authorization_id = reused.get("authorization_id")
+            if authorization_id:
+                for bucket in ("tokens", "refresh_tokens"):
+                    for stored_key, stored in list(data[bucket].items()):
+                        if stored.get("authorization_id") == authorization_id:
+                            data[bucket].pop(stored_key, None)
+            data["rotated_refresh_tokens"].pop(key, None)
+            _save_unlocked(vault_dir, data)
+            raise ValueError("refresh token reuse detected")
         record = data["refresh_tokens"].get(key)
         if not record:
             raise ValueError("refresh token expired or invalid")
@@ -401,6 +433,11 @@ def refresh_access_token(
         ):
             raise ValueError("refresh token resource does not match")
         data["refresh_tokens"].pop(key, None)
+        data.setdefault("rotated_refresh_tokens", {})[key] = {
+            "authorization_id": record.get("authorization_id"),
+            "client_id": record.get("client_id"),
+            "expires_at": record.get("expires_at", time.time() + REFRESH_TOKEN_TTL),
+        }
         response = _issue_tokens(data, record)
         _save_unlocked(vault_dir, data)
         return response
@@ -457,7 +494,7 @@ def revoke_token(vault_dir: str | Path, token: str) -> bool:
             return False
         authorization_id = record.get("authorization_id")
         if authorization_id:
-            for bucket in ("tokens", "refresh_tokens"):
+            for bucket in ("tokens", "refresh_tokens", "rotated_refresh_tokens"):
                 for stored_key, stored in list(data[bucket].items()):
                     if stored.get("authorization_id") == authorization_id:
                         data[bucket].pop(stored_key, None)

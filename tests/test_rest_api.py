@@ -149,11 +149,15 @@ class TestRestApi(unittest.TestCase):
         self.assertEqual(self.call("GET", f"/api/v1/projects/{other}", bound)[0], 404)
         self.assertEqual(self.save("x", key=bound, project_id=other)[0], 404)
         # Saving the exact text of an outside memory must not pull it into the project
-        # (security review, 2026-10-08): 409, no id, and it stays invisible to the key.
+        # and must not reveal that the text already exists elsewhere.
         status, body = self.save("outside the project", key=bound)
-        self.assertEqual((status, body["error"]["code"]), (409, "already_exists"))
+        self.assertEqual(status, 201)
+        self.assertTrue(body["meta"]["created"])
+        local_copy = body["data"]["id"]
+        self.assertNotEqual(local_copy, outside)
         self.assertNotIn(outside, json.dumps(body))
         self.assertNotIn(mine, {p["id"] for p in self.store.memory_projects(outside)})
+        self.assertIn(mine, {p["id"] for p in self.store.memory_projects(local_copy)})
         self.assertEqual(self.call("GET", f"/api/v1/memories/{outside}", bound)[0], 404)
         self.assertEqual(self.call("DELETE", f"/api/v1/memories/{outside}", bound)[0], 404)
         self.assertIsNotNone(self.store.get(outside))

@@ -228,6 +228,7 @@ class TestServiceAuditIntegration(unittest.TestCase):
     def test_recall_logged(self):
         self.svc.recall("something")
         entries = self.audit.read(operation="RECALL")
+        self.assertNotIn("something", self.audit.log_file.read_text())
         self.assertEqual(len(entries), 1)
 
     def test_forget_logged(self):
@@ -307,6 +308,9 @@ class TestMCPAuditTool(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.vault = self.tmp.name
+        from tests.owner_fixture import owner_vault
+
+        self.key = owner_vault(self, self.vault)
         os.environ["ELESYNC_DIR"] = self.vault
         os.environ["ELESYNC_AUDIT"] = "1"
 
@@ -394,7 +398,7 @@ class TestMCPAuditTool(unittest.TestCase):
     def test_revoked_project_connection_is_refused_and_logged(self):
         import asyncio
 
-        store = MemoryStore(Path(self.vault))
+        store = MemoryStore(Path(self.vault), key=self.key)
         project = store.create_project("Kyoto trip")
         store.set_project_access(project["id"], "chatgpt", True, True, False)
         ProjectService(store).revoke_access(project["id"], "chatgpt")

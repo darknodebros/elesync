@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 
 from elesync import cli, oauth, onboarding, rest_api, usb, web, web_auth
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 
 def _mode(path: Path) -> int:
@@ -35,6 +36,7 @@ class TestF01WebStartupErrors(unittest.TestCase):
         port = blocker.getsockname()[1]
         try:
             with tempfile.TemporaryDirectory() as vault:
+                owner_vault(self, vault)
                 with self.assertRaises(OSError) as raised:
                     web.serve(vault_dir=vault, host="127.0.0.1", port=port, open_browser=False)
                 message = str(raised.exception)
@@ -46,6 +48,7 @@ class TestF01WebStartupErrors(unittest.TestCase):
 
     def test_missing_tls_files_do_not_leave_the_store_open(self):
         with tempfile.TemporaryDirectory() as vault:
+            owner_vault(self, vault)
             with self.assertRaises(FileNotFoundError):
                 web.serve(
                     vault_dir=vault,
@@ -271,7 +274,7 @@ class TestF08CorruptClientConfig(unittest.TestCase):
 
 
 class TestF09UsbPassphraseFallback(unittest.TestCase):
-    def test_plaintext_fallback_requires_opt_in_and_supports_zed(self):
+    def test_plaintext_fallback_disabled_for_zed(self):
         with tempfile.TemporaryDirectory() as folder:
             cfg = Path(folder) / "settings.json"
             cfg.write_text(
@@ -290,8 +293,11 @@ class TestF09UsbPassphraseFallback(unittest.TestCase):
             ):
                 usb._patch_passphrase_in_config(cfg, "elesync-usb", "secret")
             data = json.loads(cfg.read_text(encoding="utf-8"))
-            env = data["context_servers"]["elesync-usb"]["command"]["env"]
-            self.assertEqual(env["ELESYNC_PASSPHRASE"], "secret")
+            self.assertNotIn("secret", cfg.read_text())
+            with mock.patch("elesync.credential_store.set_secret"):
+                usb._patch_passphrase_in_config(cfg, "elesync-usb", "secret")
+            self.assertNotIn("secret", cfg.read_text())
+            self.assertIn("ELESYNC_SERVER_KEY", cfg.read_text())
             if os.name != "nt":
                 self.assertEqual(_mode(cfg), 0o600)
 
@@ -396,7 +402,8 @@ class TestF15DockerHardening(unittest.TestCase):
         compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("uv.lock", dockerfile)
         self.assertIn("uv sync --locked", dockerfile)
-        self.assertIn("grep -Fq", entrypoint)
+        self.assertIn("listusers --exists", entrypoint)
+        self.assertNotIn("grep -Fq", entrypoint)
         self.assertIn("does not rotate", entrypoint)
         self.assertIn("no-new-privileges", compose)
         self.assertIn("cap_drop", compose)

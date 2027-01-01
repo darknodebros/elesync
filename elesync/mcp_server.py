@@ -18,6 +18,7 @@ Easiest path:  `ele onboard`  wires this into your AI client for you.
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import os
 from pathlib import Path
@@ -54,6 +55,7 @@ def build_server(
     port: int = 8000,
     allowed_hosts: list[str] | None = None,
     auth_token: str | None = None,
+    owner_key: bytes | None = None,
 ):
     if FastMCP is None:  # pragma: no cover
         raise ImportError('MCP SDK not found or incompatible. Run:  pip install "mcp>=1.2.0,<2"')
@@ -68,6 +70,12 @@ def build_server(
             "Point ELESYNC_DIR at the vault that holds the project, or remove this "
             "server from your MCP client config."
         )
+    from .first_run import needs_setup
+
+    if needs_setup(Path(vault_dir).expanduser()):
+        raise RuntimeError(
+            "Run ele web locally to create your encrypted vault before connecting MCP."
+        )
     # Opt into semantic recall when ELESYNC_SEMANTIC is set and the extra is present.
     embedder = None
     if os.environ.get("ELESYNC_SEMANTIC"):
@@ -79,7 +87,10 @@ def build_server(
     key = None
     from . import crypto
 
-    if crypto.is_encrypted(vault_dir):
+    if owner_key is not None:
+        crypto.check_owner_key(vault_dir, owner_key)
+        key = owner_key
+    elif crypto.is_encrypted(vault_dir):
         import base64
 
         pw = os.environ.get("ELESYNC_PASSPHRASE")
@@ -107,6 +118,9 @@ def build_server(
         key = crypto.derive_key(
             pw, base64.b64decode(meta["salt"]), meta["opslimit"], meta["memlimit"]
         )
+        from .recovery import unwrap
+
+        key = unwrap(meta, key)
     # Scoped sharing: this client only sees the scopes it's granted (ELESYNC_SCOPES),
     # and records new memories into ELESYNC_WRITE_SCOPE by default. Unset == the full
     # vault, so existing single-client setups are unchanged.
@@ -219,6 +233,7 @@ def build_server(
         resolved_project_id = None if access else _bound_project_id()
         active_project_id = access.get("project_id") if access else resolved_project_id
         permissions = access.get("permissions", {}) if access else None
+        provider = str((access or {}).get("provider") or project_provider).strip().lower()
         if access:
             # A token is a ceiling on delegated access, not a replacement for
             # the current dashboard grant. Recheck on every tool/resource call,
@@ -268,6 +283,7 @@ def build_server(
             readonly=readonly,
             audit=audit,
             project_id=active_project_id,
+            bound_provider=provider if active_project_id else "",
             project_read=bool(permissions.get("can_read", False)),
             project_write=bool(permissions.get("can_write", False)),
             project_read_conversations=bool(permissions.get("can_read_conversations", False)),
@@ -342,7 +358,8 @@ def build_server(
                         else {"WWW-Authenticate": "Bearer"}
                     )
                     auth_header = request.headers.get("Authorization", "")
-                    if not auth_header.startswith("Bearer "):
+                    scheme, _, remainder = auth_header.partition(" ")
+                    if scheme.lower() != "bearer" or not remainder.strip():
                         _auth_logger.warning(
                             "Auth failure: missing or malformed Authorization header from %s %s",
                             request.client.host if request.client else "unknown",
@@ -351,35 +368,44 @@ def build_server(
                         return JSONResponse(
                             {"error": "Unauthorized"}, status_code=401, headers=challenge
                         )
-                    provided = auth_header[len("Bearer ") :]
+                    provided = remainder.strip()
                     access = None
-                    current_token = auth_token or _auth_mod.get_configured_token(_lc())
-                    if not provided or len(request.headers.getlist("authorization")) != 1:
+
+                    def _authorize():
+                        current_token = auth_token or _auth_mod.get_configured_token(_lc())
+                        if not provided or len(request.headers.getlist("authorization")) != 1:
+                            return ("unauthorized", None, None, None)
+                        local_access = None
+                        if current_token and _auth_mod.verify_token(provided, current_token):
+                            local_bound, local_provider = project_id, project_provider
+                        else:
+                            local_access = (
+                                oauth.validate_token(vault_dir, provided, resource)
+                                if resource
+                                else None
+                            )
+                            if not local_access or not local_access.get("permissions"):
+                                return ("unauthorized", None, None, None)
+                            local_bound = local_access.get("project_id")
+                            local_provider = local_access.get("provider")
+                        try:
+                            if not local_bound or not local_provider:
+                                raise PermissionError
+                            if local_access is None:
+                                local_bound = _bound_project_id()
+                            if not local_bound:
+                                raise PermissionError
+                            connection_permissions(store, local_bound, local_provider)
+                        except PermissionError:
+                            return ("forbidden", None, None, None)
+                        return ("ok", local_access, local_bound, local_provider)
+
+                    status, access, bound_id, provider = await asyncio.to_thread(_authorize)
+                    if status == "unauthorized":
                         return JSONResponse(
                             {"error": "Unauthorized"}, status_code=401, headers=challenge
                         )
-                    if current_token and _auth_mod.verify_token(provided, current_token):
-                        bound_id, provider = project_id, project_provider
-                    else:
-                        access = (
-                            oauth.validate_token(vault_dir, provided, resource)
-                            if resource
-                            else None
-                        )
-                        if not access or not access.get("permissions"):
-                            return JSONResponse(
-                                {"error": "Unauthorized"}, status_code=401, headers=challenge
-                            )
-                        bound_id, provider = access.get("project_id"), access.get("provider")
-                    try:
-                        if not bound_id or not provider:
-                            raise PermissionError
-                        if access is None:
-                            bound_id = _bound_project_id()
-                        if not bound_id:
-                            raise PermissionError
-                        connection_permissions(store, bound_id, provider)
-                    except PermissionError:
+                    if status == "forbidden":
                         return JSONResponse({"error": "Forbidden"}, status_code=403)
                     # Bind SDK sessions to this credential on both transports.
                     # Another valid token must not inherit the original session.
@@ -481,7 +507,25 @@ def build_server(
             if getattr(mcp, _runner_name, None) is not None:
                 setattr(mcp, _runner_name, _make_ssl_runner(_app_builder_name))
 
-    @mcp.tool()
+    from mcp.types import ToolAnnotations
+
+    # Describe the broadest effect across arguments and grants. In particular,
+    # remember can supersede, links can be removed and handoff IDs are optional.
+    def hints(*, read=False, destructive=False, repeatable=False):
+        return ToolAnnotations(
+            readOnlyHint=read,
+            destructiveHint=destructive,
+            idempotentHint=repeatable,
+            openWorldHint=False,
+        )
+
+    read_hint = hints(read=True, repeatable=True)
+    append_hint = hints()
+    retryable_hint = hints(repeatable=True)
+    replace_hint = hints(destructive=True)
+    remove_hint = hints(destructive=True, repeatable=True)
+
+    @mcp.tool(annotations=read_hint)
     def recall(
         query: str,
         limit: int = 8,
@@ -501,21 +545,24 @@ def build_server(
             query, limit=limit, source=source, type=type, semantic_weight=sw
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def list_projects() -> str:
         """List the user's EleSync projects and their short ids. Use this before
         `recall_project` when the user refers to a project by name."""
         return _active_service().list_projects()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def recall_project(project_id: str, query: str, limit: int = 8) -> str:
         """Search durable documents, chats, and memories in one EleSync project.
         `project_id` accepts the unique short id from `list_projects` or the full
         id. This is safer and more relevant than a whole-vault recall for
         project-specific work."""
-        return _active_service().recall_project(project_id, query, limit=limit)
+        service = _active_service()
+        # Raise at the MCP boundary so clients receive isError for access denials.
+        service.access.require_read(project_id.strip())
+        return service.recall_project(project_id, query, limit=limit)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_context(
         project_id: str,
         query: str = "",
@@ -548,7 +595,7 @@ def build_server(
             indent=2,
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_bootstrap(project_id: str) -> str:
         """Read this briefing at the start of work on a project.
 
@@ -561,7 +608,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_bootstrap(project_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def context_delta(project_id: str, cursor: str = "") -> str:
         """Synchronize the authorized project briefing incrementally.
 
@@ -574,7 +621,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_delta(project_id, cursor))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def context_health(project_id: str) -> str:
         """Check visible project instructions, review dates, conflicts, and handoffs.
 
@@ -585,7 +632,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_health(project_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def project_definition(project_id: str, definition_id: str) -> str:
         """Read the complete SOP or recurring job and its human approval state.
 
@@ -596,7 +643,7 @@ def build_server(
 
         return _json.dumps(_active_service().project_definition(project_id, definition_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=retryable_hint)
     def project_definition_propose(
         project_id: str,
         kind: str,
@@ -628,7 +675,7 @@ def build_server(
         )
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=retryable_hint)
     def job_run_propose(
         project_id: str,
         job_id: str,
@@ -646,7 +693,7 @@ def build_server(
         document = _active_service().propose_job_run(project_id, job_id, run_id, summary, evidence)
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def handoff_create(
         project_id: str,
         title: str,
@@ -680,7 +727,7 @@ def build_server(
             )
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def handoff_resume(project_id: str, checkpoint_id: str) -> str:
         """Read a saved checkpoint and check whether its visible project context has changed.
 
@@ -692,7 +739,7 @@ def build_server(
 
         return _json.dumps(_active_service().resume_handoff_checkpoint(project_id, checkpoint_id))
 
-    @mcp.tool()
+    @mcp.tool(annotations=retryable_hint)
     def decision_propose(
         project_id: str,
         key: str,
@@ -714,7 +761,7 @@ def build_server(
         )
         return _json.dumps({"id": document["id"], "approval": document["review"]["state"]})
 
-    @mcp.tool()
+    @mcp.tool(annotations=append_hint)
     def save_project_document(
         project_id: str,
         title: str,
@@ -737,7 +784,7 @@ def build_server(
             f"Saved {kind} document '{document['title']}' to project {document['project_id'][:8]}."
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=replace_hint)
     def remember(
         content: str,
         type: str = "note",
@@ -750,8 +797,8 @@ def build_server(
     ) -> str:
         """Save a new memory to the user's vault so every other AI can see it too.
         Use for durable facts, preferences, project state — not throwaway chatter.
-        Pass your identity in `source` (e.g. 'claude', 'chatgpt', 'gemini') so
-        provenance and conflict detection work correctly across AIs.
+        Project connections record the provider from the grant. Other connections
+        can pass the assistant name in `source`.
         `scopes` (comma-separated, e.g. "legal" or "writing,coding") puts the memory
         in a compartment only clients granted that scope can read; omit it to make
         the memory general (visible to all) unless this client has a default scope.
@@ -774,31 +821,31 @@ def build_server(
             fields=fields,
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=remove_hint)
     def forget(memory_id: str) -> str:
         """Delete a memory by id (full or 8-char prefix shown by recall)."""
         return _active_service().forget(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def memory_status() -> str:
         """Summary of what's in the vault: totals by source and type (limited to the
         memories this client's scope can see)."""
         return _active_service().status()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def list_scopes() -> str:
         """List the memory scope compartments this client can see, with how many
         memories each holds. `general` is the default, everyone-can-see bucket."""
         return _active_service().scope_summary()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def find_conflicts() -> str:
         """Surface facts in the vault that look like they're about the same thing but
         disagree (e.g. two different stated locations), each with its source and date.
         Use this to spot stale/contradictory memory and confirm with the user."""
         return _active_service().conflicts()
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def history(memory_id: str) -> str:
         """Show the supersession history of a memory (id or 8-char prefix): every
         version that led to or replaced it, oldest first, with when each changed.
@@ -807,7 +854,7 @@ def build_server(
         resolving a conflict)."""
         return _active_service().history(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=remove_hint)
     def link_memories(
         source_id: str, target_id: str, relation: str = "related", remove: bool = False
     ) -> str:
@@ -819,14 +866,14 @@ def build_server(
         `remember(..., supersedes=...)` instead when a memory replaces another."""
         return _active_service().link_memories(source_id, target_id, relation, remove)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def related_memories(memory_id: str) -> str:
         """List the memories directly linked to or from a memory (id or 8-char
         prefix), with each link's relation and direction. Use it after `recall`
         to follow why something was decided or what depends on it."""
         return _active_service().related_memories(memory_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read_hint)
     def audit_log(last: int = 50, operation: str = "", client: str = "") -> str:
         """View the audit trail of operations on this vault.  Shows who did what
         and when — useful for reviewing which AI clients are reading or writing
@@ -891,8 +938,7 @@ def main() -> None:  # pragma: no cover
     )
     parser.add_argument(
         "--port",
-        type=int,
-        default=int(os.environ.get("ELESYNC_PORT", "8000")),
+        default=os.environ.get("ELESYNC_PORT", "8000"),
         help="Port to bind for http/sse transport (ignored for stdio). Default: 8000",
     )
     parser.add_argument(
@@ -907,12 +953,21 @@ def main() -> None:  # pragma: no cover
         ),
     )
     args = parser.parse_args()
+    try:
+        args.port = int(args.port)
+    except (TypeError, ValueError):
+        print("ELESYNC_PORT must be an integer from 1 to 65535.", file=__import__("sys").stderr)
+        raise SystemExit(2)
+    if not 1 <= args.port <= 65535:
+        print("ELESYNC_PORT must be an integer from 1 to 65535.", file=__import__("sys").stderr)
+        raise SystemExit(2)
 
-    allowed_hosts = args.allowed_host or (
-        os.environ.get("ELESYNC_ALLOWED_HOSTS", "").split(",")
-        if os.environ.get("ELESYNC_ALLOWED_HOSTS")
-        else None
-    )
+    env_hosts = [
+        host.strip()
+        for host in os.environ.get("ELESYNC_ALLOWED_HOSTS", "").split(",")
+        if host.strip()
+    ]
+    allowed_hosts = args.allowed_host or (env_hosts or None)
     # Both installed commands must enforce the same public-exposure guard.
     # Only stdio can operate without network credentials.
     from .cli import cmd_serve

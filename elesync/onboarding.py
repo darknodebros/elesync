@@ -604,7 +604,7 @@ def run_doctor(vault_dir: str, config_path: Path | None = None) -> list[tuple[st
     # Vault dir writable
     vp = Path(vault_dir).expanduser()
     try:
-        (vp / "notes").mkdir(parents=True, exist_ok=True)
+        vp.mkdir(parents=True, exist_ok=True)
         probe = vp / ".write_probe"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
@@ -745,7 +745,7 @@ def fix_doctor(vault_dir: str, config_path: Path | None = None) -> list[str]:
         fixes.append(f"Created vault directory {vp}")
 
     notes_dir = vp / "notes"
-    if not notes_dir.exists():
+    if not notes_dir.exists() and (vp / "meta.json").exists():
         notes_dir.mkdir(parents=True, exist_ok=True)
         fixes.append(f"Created notes directory {notes_dir}")
 

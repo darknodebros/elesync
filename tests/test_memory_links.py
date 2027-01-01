@@ -17,6 +17,7 @@ from elesync.graph import memory_graph
 from elesync.models import MAX_LINKS, MemoryItem, normalize_links
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 OTHER = "b" * 32
 
@@ -241,6 +242,7 @@ class TestLinkTools(unittest.TestCase):
         from elesync.mcp_server import build_server
 
         self.tmp = tempfile.TemporaryDirectory()
+        owner_vault(self, self.tmp.name)
         self.server = build_server(self.tmp.name)
         self.store = self.server.elesync_store
 

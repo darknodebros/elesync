@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch  # noqa: F401  (used by TestCmdImportStdin)
 
 from elesync.normalize import from_plaintext, normalize_file
+from tests.owner_fixture import owner_vault
 
 
 class TestFromPlaintext(unittest.TestCase):
@@ -103,6 +104,7 @@ class TestCmdImportStdin(unittest.TestCase):
                     "lang": None,
                 },
             )()
+            owner_vault(self, vault)
             result = cmd_import(args)
             self.assertEqual(result, 0)
 

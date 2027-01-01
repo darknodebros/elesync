@@ -74,6 +74,9 @@ class _ServerState:
     """
 
     def __init__(self) -> None:
+        from .desktop_connect import DesktopConnector
+
+        self.connector = DesktopConnector()
         self.store: MemoryStore | None = None
         self.vault_dir: str = ""
         self.user_mgr: UserManager | None = None
@@ -201,7 +204,7 @@ WHATSAPP_PREVIEW_PAGE_SIZE = 200
 WHATSAPP_PREVIEW_CACHE_LIMIT = 3
 DASHBOARD_CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; "
     "font-src 'self'; "
@@ -418,7 +421,7 @@ class _SignInThrottle:
     def wait_seconds(self, username: str, client_ip: str = "") -> float:
         with self._lock:
             waits = [self._delay_for(self._user_key(username, client_ip))]
-            if client_ip:
+            if client_ip and not _loopback_ip(client_ip):
                 waits.append(self._delay_for(self._ip_key(client_ip)))
             return max(waits)
 
@@ -426,7 +429,7 @@ class _SignInThrottle:
         with self._lock:
             now = time.monotonic()
             keys = [self._user_key(username, client_ip)]
-            if client_ip:
+            if client_ip and not _loopback_ip(client_ip):
                 keys.append(self._ip_key(client_ip))
             for key in keys:
                 count, _ = self._failures.pop(key, (0, 0.0))
@@ -436,6 +439,23 @@ class _SignInThrottle:
     def succeeded(self, username: str, client_ip: str = "") -> None:
         with self._lock:
             self._failures.pop(self._user_key(username, client_ip), None)
+
+
+def _loopback_ip(value: str) -> bool:
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def _client_ip_for_throttle(handler) -> str:
+    peer = handler.client_address[0] if handler.client_address else ""
+    trust = os.environ.get("ELESYNC_TRUST_FORWARDED_FOR", "").strip() == "1"
+    if trust and _loopback_ip(peer):
+        forwarded = handler.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+        if forwarded:
+            return forwarded
+    return peer
 
 
 _sign_in_throttle = _SignInThrottle()
@@ -515,6 +535,8 @@ def _lookup_bundled_file(base_dir: Path, requested: str) -> Path | None:
 
 
 def _auth_enabled() -> bool:
+    if _state.vault_dir and (Path(_state.vault_dir) / ".owner-vault").exists():
+        return True
     return _state.user_mgr is not None and len(_state.user_mgr.list_users()) > 0
 
 
@@ -665,12 +687,16 @@ def _api_backup_now() -> dict:
     """The dashboard's "Back up now": the backup `ele backup` writes, in the same
     managed directory, recorded and pruned the same way."""
     from . import backups
-    from .commands.backup import _export_payload, save_managed_backup
+    from .commands.backup import _export_payload, owner_backup_key, save_managed_backup
 
     config = _load_config()
     with _state.lock:
         store = _get_store()
-        if store.encrypted:
+        options = {}
+        if (store.vault_dir / ".owner-vault").exists():
+            key, meta = owner_backup_key(store)
+            options = {"key": key, "kdf_meta": meta}
+        elif store.encrypted:
             # An unencrypted archive of an encrypted vault would put its contents
             # on disk in the clear.
             raise ValueError(
@@ -679,11 +705,14 @@ def _api_backup_now() -> dict:
             )
         with store.project_write_lock(read_only=True), store._lock:
             payload = _export_payload(
-                store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
+                store.all(include_superseded=True),
+                store.vault_dir,
+                store.project_snapshot(),
+                key=store.key,
             )
         directory = backups.resolve_dir(store.vault_dir, config)
     try:
-        return save_managed_backup(payload, directory, backups.resolve_keep(config))
+        return save_managed_backup(payload, directory, backups.resolve_keep(config), **options)
     except OSError as error:
         raise ValueError(
             f"The backup could not be saved in {directory}. Check that the folder is "
@@ -991,37 +1020,15 @@ def _api_import(body: dict) -> dict:
     if raw is None and raw_text is None and raw_base64 is None:
         raise ValueError("data, raw_text, raw_base64, or text is required")
 
-    import tempfile
-
-    suffix = Path(filename).suffix or ".json"
-    tmp_path: str
-
     if raw_base64 is not None:
         try:
             binary = base64.b64decode(raw_base64, validate=True)
         except (ValueError, TypeError) as exc:
             raise ValueError("raw_base64 must be valid base64") from exc
-        with tempfile.NamedTemporaryFile(mode="wb", suffix=suffix, delete=False) as binary_file:
-            binary_file.write(binary)
-            tmp_path = binary_file.name
     else:
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=suffix, delete=False, encoding="utf-8"
-        ) as text_file:
-            if raw_text is not None:
-                # WhatsApp/txt uploads
-                text_file.write(raw_text)
-            else:
-                import json as _json
-
-                _json.dump(raw, text_file)
-            tmp_path = text_file.name
-
-    try:
-        items = norm_mod.normalize_file(tmp_path, source=source or None)
-
-    finally:
-        Path(tmp_path).unlink(missing_ok=True)
+        text = raw_text if raw_text is not None else json.dumps(raw)
+        binary = text.encode("utf-8")
+    items = norm_mod.normalize_bytes(Path(filename).name, binary, source=source or None)
 
     result = _get_store().import_many(items, project_id=project_id)
 
@@ -1139,7 +1146,10 @@ def _api_usb_install(body: dict) -> dict:
                 raise ValueError("Choose a destination outside the active vault.")
             with store.project_write_lock(read_only=True), store._lock:
                 payload = _export_payload(
-                    store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
+                    store.all(include_superseded=True),
+                    store.vault_dir,
+                    store.project_snapshot(),
+                    key=store.key,
                 )
         try:
             result = usb.export_backup(destination, passphrase, payload)
@@ -1161,7 +1171,10 @@ def _api_usb_install(body: dict) -> dict:
                 raise ValueError("Choose a destination outside the active vault.")
             with store.project_write_lock(read_only=True), store._lock:
                 payload = _export_payload(
-                    store.all(include_superseded=True), store.vault_dir, store.project_snapshot()
+                    store.all(include_superseded=True),
+                    store.vault_dir,
+                    store.project_snapshot(),
+                    key=store.key,
                 )
         try:
             result = usb.install_portable(destination, passphrase, payload)
@@ -1892,7 +1905,7 @@ def _api_setup_status() -> dict:
         else not configured and not auth_enabled
     )
     return {
-        "first_run": first_run,
+        "first_run": first_run and not (vault_path / ".owner-vault").exists(),
         "vault_dir": _state.vault_dir,
         "auth_enabled": auth_enabled,
         "encrypted": _crypto.is_encrypted(vault_path) if _crypto.available() else False,
@@ -1921,7 +1934,7 @@ def _quote_cli_arg(value: str) -> str:
     return shlex.quote(value)
 
 
-def _configured_or_new_token(*, force: bool = False) -> tuple[str, bool]:
+def _configured_or_new_token(*, force: bool = False) -> tuple[str | None, bool]:
     from . import auth as _auth_mod
 
     env_token = os.environ.get("ELESYNC_TOKEN")
@@ -1930,28 +1943,37 @@ def _configured_or_new_token(*, force: bool = False) -> tuple[str, bool]:
             raise ValueError(
                 "Cannot replace token while ELESYNC_TOKEN is set. Unset ELESYNC_TOKEN first."
             )
-        return env_token, False
+        return None, False
 
     with _state.lock:
         cfg = _load_config()
-        existing = cfg.get("http", {}).get("auth", {}).get("token")
-        if existing and not force:
-            return existing, False
-
-        token = _auth_mod.generate_token()
-        cfg.setdefault("http", {}).setdefault("auth", {})
-        cfg["http"]["auth"]["mode"] = "token"
-        cfg["http"]["auth"]["token"] = token
-        if _save_config(cfg) is False:
-            raise OSError(
-                "EleSync could not save setup. Check that its configuration folder is writable."
-            )
-        return token, True
+        if _auth_mod.token_present(cfg) and not force:
+            return None, False
+        return _auth_mod.issue_token(cfg, _save_config, force=force), True
 
 
 def _api_connect_client(body: dict) -> dict:
     client = (body.get("client") or "").strip().lower()
     vault = os.path.expanduser(_state.vault_dir)
+
+    if "auth" in body:
+        if body["auth"] != "oauth" or client not in ("chatgpt", "claude"):
+            raise ValueError("unsupported connector authentication")
+        resource = _state.connector.status()["url"] or _require_oauth_resource(None)
+        label = "ChatGPT" if client == "chatgpt" else "Claude"
+        return {
+            "kind": "oauth",
+            "client": client,
+            "label": label,
+            "server_url": resource,
+            "steps": [
+                f"Enable {label} access for one project in EleSync. Start with read access.",
+                f"In {label}, add the server URL as a custom MCP connector with OAuth.",
+                "Check the redirect address and select the matching project and provider "
+                "on the EleSync consent screen. Cancel if the permissions are unexpected.",
+                "Ask the assistant to list projects and verify only the approved project appears.",
+            ],
+        }
 
     if client in _LOCAL_CONNECT_CLIENTS:
         label, target = _LOCAL_CONNECT_CLIENTS[client]
@@ -2172,6 +2194,8 @@ def _api_setup_complete(body: dict) -> dict:
 
 
 def _api_vault_switch(body: dict) -> dict:
+    if (Path(_state.vault_dir) / ".owner-vault").exists():
+        raise ValueError("This dashboard is bound to the owner vault.")
     # Accept the canonical "vault_dir" key; tolerate "path" for robustness.
     new_dir = body.get("vault_dir") or body.get("path") or ""
 
@@ -2184,6 +2208,9 @@ def _api_vault_switch(body: dict) -> dict:
     from .store import MemoryStore
 
     vp = Path(new_dir).expanduser()
+
+    if not _crypto.is_encrypted(vp):
+        raise ValueError("Open this vault locally to complete encrypted setup first.")
 
     if not (vp / "notes").exists():
         raise FileNotFoundError(f"No EleSync vault found at {vp}")
@@ -2209,6 +2236,10 @@ def _api_vault_switch(body: dict) -> dict:
             meta["opslimit"],
             meta["memlimit"],
         )
+
+        from .recovery import unwrap
+
+        key = unwrap(meta, key)
 
     from . import web_auth as _web_auth
 
@@ -2293,6 +2324,7 @@ class _Handler(BaseHTTPRequestHandler):
             if b":" in line
         }
         defaults = (
+            ("Cache-Control", "no-store"),
             ("X-Content-Type-Options", "nosniff"),
             ("X-Frame-Options", "DENY"),
             ("Referrer-Policy", "no-referrer"),
@@ -2357,11 +2389,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         # Do not forward anonymous traffic to a missing or legacy upstream.
         credentials = self.headers.get_all("Authorization", [])
-        if (
-            len(credentials) != 1
-            or not credentials[0].startswith("Bearer ")
-            or not credentials[0][7:].strip()
-        ):
+        scheme, _, token = (credentials[0] if len(credentials) == 1 else "").partition(" ")
+        if len(credentials) != 1 or scheme.lower() != "bearer" or not token.strip():
             resource = configured_resource()
             challenge = "Bearer"
             if resource:
@@ -2371,7 +2400,14 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        upstream_port = int(os.environ.get("ELESYNC_MCP_UPSTREAM_PORT", "8000"))
+        try:
+            upstream_port = int(os.environ.get("ELESYNC_MCP_UPSTREAM_PORT", "8000"))
+        except ValueError:
+            self._send_error(502, "MCP upstream unavailable")
+            return
+        if not 1 <= upstream_port <= 65535:
+            self._send_error(502, "MCP upstream unavailable")
+            return
         headers = {
             key: value
             for key, value in self.headers.items()
@@ -2391,23 +2427,29 @@ class _Handler(BaseHTTPRequestHandler):
         if body:
             headers["Content-Length"] = str(len(body))
         conn = None
+        headers_sent = False
         try:
             conn = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=30)
             conn.request(self.command, self.path, body=body or None, headers=headers)
+            if conn.sock is not None:
+                # Streaming MCP/SSE calls can sit idle longer than the connect timeout.
+                conn.sock.settimeout(None)
             response = conn.getresponse()
             self.send_response(response.status, response.reason)
             for key, value in response.getheaders():
                 if key.lower() not in {"connection", "keep-alive", "transfer-encoding"}:
                     self.send_header(key, value)
             self.end_headers()
+            headers_sent = True
             while True:
                 chunk = response.read1(64 * 1024)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
                 self.wfile.flush()
-        except (OSError, http.client.HTTPException) as exc:
-            self._send_error(502, f"MCP upstream unavailable: {exc}")
+        except (OSError, http.client.HTTPException):
+            if not headers_sent:
+                self._send_error(502, "MCP upstream unavailable")
         finally:
             if conn is not None:
                 with contextlib.suppress(Exception):
@@ -2417,7 +2459,14 @@ class _Handler(BaseHTTPRequestHandler):
 
         pass  # silence access logs
 
-    def _send_json(self, data, status: int = 200, *, cache_control: str | None = None):
+    def _send_json(
+        self,
+        data,
+        status: int = 200,
+        *,
+        cache_control: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ):
 
         body = json.dumps(data, default=str).encode("utf-8")
 
@@ -2426,6 +2475,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         if cache_control:
             self.send_header("Cache-Control", cache_control)
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
 
         self.send_header("Content-Length", str(len(body)))
 
@@ -2440,7 +2491,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_html(self, html: str, deny_framing: bool = False):
+    def _send_html(self, html: str, deny_framing: bool = False, consent_redirect: str = ""):
 
         body = html.encode("utf-8")
         gzipped = len(body) > 1024 and _accepts_gzip(self.headers.get("Accept-Encoding"))
@@ -2450,7 +2501,20 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(200)
 
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if html is _HTML and not deny_framing:
+            # The fixed app shell contains no account data. Keep offline launch working.
+            self.send_header("Cache-Control", "no-cache")
         if deny_framing:
+            # Chromium applies form-action to redirects after a consent POST.
+            if consent_redirect == "https://claude.ai/api/mcp/auth_callback" or re.fullmatch(
+                r"https://chatgpt[.]com/connector/oauth/[A-Za-z0-9_-]+", consent_redirect
+            ):
+                self.send_header(
+                    "Content-Security-Policy",
+                    DASHBOARD_CSP.replace(
+                        "form-action 'self'", "form-action 'self' " + consent_redirect
+                    ),
+                )
             # Approval pages must never load inside another site's frame.
             # The full dashboard CSP (including frame-ancestors) is applied in
             # end_headers(); keep X-Frame-Options here for older browsers.
@@ -2468,6 +2532,30 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_error(self, status: int, message: str):
 
         self._send_json({"error": message}, status)
+
+    def _send_oauth_token(self, data: dict) -> None:
+        self._send_json(
+            data,
+            cache_control="no-store",
+            extra_headers={"Pragma": "no-cache"},
+        )
+
+    def _send_oauth_token_error(self, exc: Exception) -> None:
+        message = str(exc) if isinstance(exc, self._SAFE_EXC) else "invalid_request"
+        error = "invalid_request"
+        lowered = message.lower()
+        if "unsupported grant" in lowered:
+            error = "unsupported_grant_type"
+        elif "refresh token" in lowered or "authorization code" in lowered or "pkce" in lowered:
+            error = "invalid_grant"
+        elif "client" in lowered:
+            error = "invalid_client"
+        self._send_json(
+            {"error": error, "error_description": message},
+            400,
+            cache_control="no-store",
+            extra_headers={"Pragma": "no-cache"},
+        )
 
     # Domain exceptions carry user-meaningful, safe-to-return messages (a missing
     # field, a vault that isn't there). Anything else is an unexpected internal
@@ -3120,7 +3208,7 @@ class _Handler(BaseHTTPRequestHandler):
                         },
                     )
                 html = _oauth_consent_html(client, fields["redirect_uri"], tx, csrf, choices)
-                self._send_html(html, deny_framing=True)
+                self._send_html(html, deny_framing=True, consent_redirect=fields["redirect_uri"])
             except ValueError as e:
                 self._send_error(400, str(e))
             return
@@ -3556,7 +3644,7 @@ class _Handler(BaseHTTPRequestHandler):
 
                     return
 
-                client_ip = self.client_address[0] if self.client_address else ""
+                client_ip = _client_ip_for_throttle(self)
                 wait = _sign_in_throttle.wait_seconds(username, client_ip)
                 if wait > 0:
                     self._send_error(
@@ -3675,9 +3763,9 @@ class _Handler(BaseHTTPRequestHandler):
                     )
                 else:
                     raise ValueError("unsupported grant_type")
-                self._send_json(response)
+                self._send_oauth_token(response)
             except Exception as e:
-                self._fail(e, status=400)
+                self._send_oauth_token_error(e)
             return
 
         if path == "/oauth/revoke":
@@ -3760,6 +3848,31 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         if not self._require_write_access(username):
+            return
+
+        if path == "/api/connect/runtime":
+            if not self._request_is_from_this_computer() or not self._admin_review_session(
+                username
+            ):
+                self._send_error(403, "Use the local owner dashboard.")
+                return
+            try:
+                payload = self._read_body()
+                action = payload.get("action")
+                if action == "start":
+                    _state.connector.start(_get_store(), payload.get("host"))
+                elif action == "stop":
+                    _state.connector.stop()
+                elif action != "status":
+                    raise ValueError("Invalid connector action.")
+                self._send_json(
+                    {
+                        **_state.connector.status(),
+                        "external": bool(os.environ.get("ELESYNC_MCP_RESOURCE")),
+                    }
+                )
+            except Exception as exc:
+                self._fail(exc)
             return
 
         if path == "/api/tunnel/start":
@@ -4288,6 +4401,7 @@ def serve(
     tls_cert: str | None = None,
     tls_key: str | None = None,
     allow_insecure_network: bool = False,
+    owner_key: bytes | None = None,
 ) -> None:
     if bool(tls_cert) != bool(tls_key):
         raise ValueError("Both --tls-cert and --tls-key are required for HTTPS")
@@ -4337,7 +4451,7 @@ def serve(
             except (json.JSONDecodeError, OSError):
                 pass
 
-    resolved_vault_dir = vault_dir if isinstance(vault_dir, str) else None
+    resolved_vault_dir = str(vault_dir) if vault_dir is not None else None
     vault_path = Path(default_vault_dir(resolved_vault_dir)).expanduser()
 
     _state.vault_dir = str(vault_path)
@@ -4357,7 +4471,29 @@ def serve(
         # Handle encrypted vault. Mirror cli._store(): refuse to start when the
         # vault is encrypted and PyNaCl is missing, and verify the derived key.
         key = None
-        if _crypto.is_encrypted(vault_path):
+        import sys as _sys
+
+        from . import first_run
+
+        desktop = getattr(_sys, "frozen", False) and not (_sys.stdin and _sys.stdin.isatty())
+        if owner_key is not None:
+            _crypto.check_owner_key(vault_path, owner_key)
+            key = owner_key
+        elif first_run.needs_setup(vault_path):
+            if not is_loopback:
+                raise ValueError("Create your encrypted vault on localhost first.")
+            key = (
+                first_run.desktop_key(vault_path, create=True)
+                if desktop
+                else first_run.prompt(vault_path)
+            )
+        elif (
+            desktop
+            and (vault_path / ".owner-vault").exists()
+            and not os.environ.get("ELESYNC_PASSPHRASE")
+        ):
+            key = first_run.desktop_key(vault_path, create=False)
+        elif _crypto.is_encrypted(vault_path):
             if not _crypto.available():
                 raise ValueError(_("error_encryption_needed"))
             passphrase = os.environ.pop("ELESYNC_PASSPHRASE", "")
@@ -4379,6 +4515,9 @@ def serve(
                 meta["opslimit"],
                 meta["memlimit"],
             )
+            from .recovery import unwrap
+
+            key = unwrap(meta, key)
             if not _web_verify_key(vault_path, key):
                 raise ValueError(_("error_wrong_passphrase"))
 
@@ -4393,6 +4532,9 @@ def serve(
 
         _state.user_mgr = _web_auth.UserManager(web_auth_dir(vault_path))
 
+        owner = (_crypto.read_meta(vault_path) or {}).get("owner")
+        if owner and not _state.user_mgr.is_admin(owner):
+            raise ValueError("Missing owner credentials. Dashboard access refused.")
         _state.session_mgr = _web_auth.SessionManager(
             web_auth_dir(vault_path), require_existing_user=True
         )
@@ -4406,6 +4548,8 @@ def serve(
         _state.port = port
         try:
             server = BoundedHTTPServer((host, port), _Handler)
+            port = int(server.server_address[1])
+            _state.port = port
         except OSError as exc:
             if _is_addr_in_use(exc):
                 raise OSError(
@@ -4496,6 +4640,7 @@ def serve(
             browser_timer.cancel()
         if previous_sigterm is not None and hasattr(signal, "SIGTERM"):
             signal.signal(signal.SIGTERM, previous_sigterm)
+        _state.connector.stop()
         _state.tunnel_manager.stop()
         if server is not None:
             server.server_close()

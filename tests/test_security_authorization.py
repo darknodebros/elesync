@@ -361,7 +361,10 @@ class TestOAuthGrantReductions(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.vault = Path(self.temp.name)
-        self.store = MemoryStore(self.vault)
+        self._seed_vault()
+
+    def _seed_vault(self, key=None):
+        self.store = MemoryStore(self.vault, key=key)
         self.addCleanup(self.store.close)
         self.projects = ProjectService(self.store)
         self.project = self.projects.create("Scoped project")
@@ -829,6 +832,11 @@ class TestOAuthGrantReductions(unittest.TestCase):
         self.assertTrue(self.store.project_access(self.project["id"])[0]["can_write"])
 
     def test_mcp_session_checks_live_grants_and_never_expands_token_permissions(self):
+        from tests.owner_fixture import owner_vault
+
+        self.vault = self.vault / "encrypted"
+        key = owner_vault(self, self.vault)
+        self._seed_vault(key)
         from starlette.testclient import TestClient
 
         with mock.patch.dict(
@@ -842,7 +850,9 @@ class TestOAuthGrantReductions(unittest.TestCase):
             ),
             clear=True,
         ):
-            server = mcp_server.build_server(str(self.vault), auth_token="owner-test-token")
+            server = mcp_server.build_server(
+                str(self.vault), auth_token="owner-test-token", owner_key=key
+            )
         self.addCleanup(server.elesync_store.close)
         with TestClient(server.streamable_http_app(), base_url="http://127.0.0.1:8000") as client:
             headers = {

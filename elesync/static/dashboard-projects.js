@@ -43,7 +43,7 @@ async function loadProjects() {
   const data = await api('/api/projects');
   syncProjectCreateCard(Boolean(data.projects.length));
   if (!data.projects.length) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">' + icon('folders') + '</div><div class="empty-text">No projects yet</div><div class="empty-sub">Create one, then add relevant chats and memories to it.</div><div class="active-project-actions"><button class="btn btn-primary" onclick="newProject()">New project</button><button class="btn" onclick="go(\'import\')">Import</button></div></div>';
+    el.innerHTML = '<div class="empty-state"><div class="empty-icon">' + icon('folders') + '</div><div class="empty-text">No projects yet</div><div class="empty-sub">Create one, then add relevant chats and memories to it.</div><div class="active-project-actions"><button class="btn btn-primary" data-onclick="newProject()">New project</button><button class="btn" data-onclick="go(\'import\')">Import</button></div></div>';
     return;
   }
   el.innerHTML = data.projects.map(p => `<div class="mem-card project-list-card" data-project="${_gEsc(p.id)}" role="button" tabindex="0"><div class="mem-header"><span class="mem-type">PROJECT</span><span class="project-status status-${_gEsc(p.status || 'active')}">${_gEsc(p.status || 'active')}</span><span class="mem-date">${p.memory_count} ${p.memory_count === 1 ? 'memory' : 'memories'} · ${p.document_count || 0} ${p.document_count === 1 ? 'document' : 'documents'}</span></div><div class="mem-content">${_gEsc(p.name)}</div>${p.description ? `<div class="mem-tags">${_gEsc(p.description)}</div>` : ''}</div>`).join('');

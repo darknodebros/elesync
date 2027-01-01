@@ -47,8 +47,10 @@ class TestBearerAuthEnforced(unittest.TestCase):
         self._built_stores = []
         from elesync.project_service import ProjectService
         from elesync.store import MemoryStore
+        from tests.owner_fixture import owner_vault
 
-        with MemoryStore(self.vault_dir) as store:
+        self.key = owner_vault(self, self.vault_dir)
+        with MemoryStore(self.vault_dir, key=self.key) as store:
             projects = ProjectService(store)
             self.project_id = projects.create("Synthetic")["id"]
             projects.set_access(self.project_id, "claude", True, False, False)
@@ -76,7 +78,7 @@ class TestBearerAuthEnforced(unittest.TestCase):
         from elesync.mcp_server import build_server
 
         token = self.token if auth_token is _DEFAULT_TOKEN else auth_token
-        mcp = build_server(vault_dir=self.vault_dir, auth_token=token)
+        mcp = build_server(vault_dir=self.vault_dir, auth_token=token, owner_key=self.key)
         self._built_stores.append(mcp.elesync_store)
         return mcp
 

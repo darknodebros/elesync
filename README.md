@@ -60,15 +60,72 @@ for a single client. EleSync is the workspace those assistants share.
 
 | | Built-in assistant memory | Typical MCP memory tools | EleSync |
 | --- | --- | --- | --- |
-| Where it lives | Vendor cloud, one assistant | Usually one local store for one client | Local vault of plain Markdown files you can open in Git or Obsidian |
+| Where it lives | Vendor cloud, one assistant | Usually one local store for one client | Local encrypted notes and an in-memory search index |
 | Switching assistants | Start over, or paste context by hand | Often tied to the client that wrote the notes | Start in Claude, continue in ChatGPT or Grok from the same project |
 | Access control | Product-wide memory settings | Often all-or-nothing | Per-project read/write grants, with instant revoke |
 | Conflicting facts | Easy to miss | Rarely surfaced | Contradiction detection across assistants |
 | AI-proposed decisions | Written immediately | Usually written immediately | Human approval on the dashboard before a proposal becomes durable |
 
-EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
-optional at-rest encryption is available. Back up your vault, and use project boundaries,
-scopes and read-only grants to limit assistant access.
+Start with `ele web` in an interactive terminal or open the desktop app. For a new empty
+vault, create one owner username and a master password of at least 12 characters.
+Unlock with that password and use the same credentials for dashboard sign-in.
+Save and confirm the offline recovery key during setup. In the desktop app, choose **Copy recovery key**, save it separately in a password manager, then paste the saved key into the confirmation field. Clipboard history may retain a copy. Notes and project records are
+encrypted at rest. The search index stays in memory. Usernames, file names and
+operational metadata remain visible. Explicit exports may contain plaintext.
+Custom templates in encrypted vaults use encrypted files with opaque filenames.
+Dashboard uploads are parsed in memory. Private responses instruct browsers not to
+store them. Old browser caches and audit logs may still contain prior data.
+USB credential setup requires secure OS storage to save a password. The previous
+plaintext opt-in is ignored. Use project boundaries, scopes and read-only grants to limit assistant access.
+
+### Upgrading an existing plaintext vault
+
+Version 1.27.0 leaves old vaults in plaintext. Starting with 1.27.1, the dashboard
+and interactive CLI require conversion before normal use. MCP and unattended
+clients refuse plaintext vaults. Open the desktop app or run `ele web` locally.
+Stop other copies of EleSync, pause file sync and allow space for several copies.
+Authenticate as an existing administrator if prompted. Choose your new owner
+password, save the offline recovery key and confirm it. Cancelling leaves the
+vault unavailable to the new clients. Old software and separate copies remain readable.
+
+EleSync encrypts an inventory of supported files and opens a separate restore
+copy before replacing originals. It checks every source digest, note count,
+project manifest and custom template. If interrupted after verification, reopen
+the same vault with the migration password. Leave `.migration-pending` intact.
+If a file changed, a link is present or the layout is unfamiliar, stop and preserve
+the whole directory. Do not delete the vault or the pending backup.
+
+After success, copy `.migration-backup` to secure offline storage. To restore,
+copy that folder to another private location and open the copy as a vault with
+the original migration credentials. The backup retains the original unlock
+information after a later password reset. Sessions, prior accounts, tokens,
+audit records, local settings and older managed archives are retired into
+encrypted files under `legacy/`. They are not automatically reactivated.
+Reconnect clients and review project access. Backups on the same drive cannot
+protect against disk failure.
+
+Cleanup removes supported plaintext files by name. It cannot erase old exports,
+sync history, filesystem snapshots, browser caches or recoverable disk blocks.
+Use full-disk encryption and review external copies separately.
+
+### Recover an encrypted owner vault
+
+Store the recovery key separately from the vault. Anyone with both can open it.
+Use a private terminal without session recording. Close EleSync and its connectors first.
+
+- Forgot the password? Run `ele recover` or choose recovery after a failed desktop unlock.
+  Enter your recovery key, choose a new password, and save and confirm the replacement key.
+- Lost the recovery key? Run `ele recovery-key` with your current password to replace it.
+  This command also enrolls a pre-recovery encrypted owner vault.
+- Restart EleSync, sign in with the same username and new password, and update any
+  saved connector credentials. Dashboard sessions expire on reset. Revoke external
+  grants separately if needed.
+
+A reset changes the credentials protecting the vault key. It does not re-encrypt the
+notes, revoke previously copied keys, or change historical backups. Old credentials
+can still open matching old copies. Keep a complete backup including vault.json and
+hidden files. A recovery key alone cannot reconstruct a lost vault or open a standalone
+archive. With neither credential there is no remote reset.
 
 ## Try it in 60 seconds
 
@@ -277,6 +334,10 @@ project-scoped entries.
 
 ## Remote assistants (HTTPS / OAuth)
 
+[Set up ChatGPT and Claude login](docs/managed-connectors.md). Desktop packages include the connector runtime. Start it from AI collaborators and point your HTTPS proxy to the restricted gateway.
+
+[Set up ChatGPT and Claude OAuth login](docs/managed-connectors.md) with one encrypted vault and separate project grants.
+
 ChatGPT, Gemini, Grok, Perplexity, Copilot, DeepSeek, and other remote assistants are a
 separate path. They require a public HTTPS origin and provider authorization. Use the
 **Connect AI** page to generate the current setup instructions. EleSync will show:
@@ -399,7 +460,7 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.26.1** (1363 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+EleSync is at **1.27.2** (1382 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

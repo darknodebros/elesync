@@ -234,9 +234,8 @@ class MemoryItem:
 - Deduplication by content hash
 
 #### Internationalization (`i18n.py`)
-- Message catalog for user-facing strings
-- Language detection from environment
-- Interactive language selection
+- English-only message catalog for user-facing strings
+- `set_language` and `get_language` are no-op stubs kept for call-site compatibility; English is always used
 
 #### USB Support (`usb.py`)
 - Detect and handle vaults on removable drives

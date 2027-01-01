@@ -292,6 +292,8 @@ class TestStaticRoutes(WebServerTestCase):
         self.assertIn("manifest-src 'self'", csp)
         self.assertIn("worker-src 'self'", csp)
         self.assertIn("img-src 'self' data:", csp)
+        self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
 
     def test_whatsapp_review_requires_an_explicit_dismissal(self):
         """An accidental outside click must not discard a pending chat import."""
@@ -300,10 +302,10 @@ class TestStaticRoutes(WebServerTestCase):
 
         self.assertIn('id="whatsapp-review-dialog"', html)
         self.assertNotIn(
-            'id="whatsapp-review-dialog" onclick="if(event.target===this)closeWhatsAppReview()"',
+            'id="whatsapp-review-dialog" data-onclick="if(event.target===this)closeWhatsAppReview()"',
             html,
         )
-        self.assertIn('onclick="closeWhatsAppReview()">Dismiss import</button>', html)
+        self.assertIn('data-onclick="closeWhatsAppReview()">Dismiss import</button>', html)
 
     def test_file_picker_is_cleared_for_same_file_retries(self):
         with urlopen(_url(self.port, "/static/dashboard-import.js"), timeout=5) as response:
@@ -1899,6 +1901,9 @@ class _VaultSwitchCase(WebServerTestCase):
         self.addCleanup(tmp.cleanup)
         p = Path(tmp.name)
         MemoryStore(p).close()  # materialise the vault (notes/, index.db, meta)
+        from elesync.migration import migrate
+
+        migrate(p, "test-switch-password")
         return str(p)
 
 
@@ -1922,7 +1927,11 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_vault_dir_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"vault_dir": target})
+        code, data = _post(
+            self.port,
+            "/api/vault/switch",
+            {"vault_dir": target, "passphrase": "test-switch-password"},
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
         self.assertIn("stats", data)
@@ -1935,7 +1944,9 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_path_fallback_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"path": target})
+        code, data = _post(
+            self.port, "/api/vault/switch", {"path": target, "passphrase": "test-switch-password"}
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
 
@@ -1946,7 +1957,7 @@ class TestVaultSwitchStaysOnThisComputer(_VaultSwitchCase):
     vault on this computer, so a switch must come from this computer itself."""
 
     def _switch(self, target: str, headers: dict, path: str = "/api/vault/switch"):
-        body = json.dumps({"vault_dir": target}).encode()
+        body = json.dumps({"vault_dir": target, "passphrase": "test-switch-password"}).encode()
         return _raw(self.port, "POST", path, {"Content-Type": "application/json", **headers}, body)
 
     def _assert_not_switched(self, status: int):
@@ -2081,7 +2092,7 @@ class TestBackupNow(WebServerTestCase):
         for name in ("dashboard.js", "dashboard-connect.js"):
             with urlopen(_url(self.port, f"/static/{name}"), timeout=5) as r:
                 scripts[name] = r.read().decode()
-        self.assertIn('onclick="backupNow(this)">Back up now</button>', html)
+        self.assertIn('data-onclick="backupNow(this)">Back up now</button>', html)
         self.assertNotIn("from a terminal: ele backup", scripts["dashboard.js"])
         self.assertNotIn("Create a new one with: ele backup", scripts["dashboard.js"])
         self.assertNotIn("run ele backup", scripts["dashboard-connect.js"])
@@ -2249,6 +2260,25 @@ class TestConnectAPI(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self._saved_env)
 
+    def test_native_oauth_setup_uses_only_configured_resource(self):
+        from unittest.mock import patch
+
+        import elesync.web as web_mod
+
+        resource = "https://vault.example.test/mcp"
+        with patch.object(web_mod, "_configured_or_new_token") as bearer:
+            for client in ("claude", "chatgpt"):
+                body = {"client": client, "auth": "oauth", "url": "https://other.example/mcp"}
+                with patch.dict(os.environ, ELESYNC_MCP_RESOURCE=resource):
+                    plan = web_mod._api_connect_client(body)
+                    self.assertEqual(plan["kind"], "oauth")
+                    self.assertEqual(plan["server_url"], resource)
+                    self.assertNotIn("token", plan)
+                with patch.dict(os.environ, ELESYNC_MCP_RESOURCE=""):
+                    with self.assertRaisesRegex(ValueError, "ELESYNC_MCP_RESOURCE"):
+                        web_mod._api_connect_client(body)
+            bearer.assert_not_called()
+
     def test_remote_connect_plan_generates_token_and_commands(self):
         from unittest.mock import patch
 
@@ -2263,7 +2293,10 @@ class TestConnectAPI(unittest.TestCase):
         self.assertIn("--transport http --port 9000", plan["serve_command"])
         self.assertIn("Authorization", " ".join(plan["steps"]))
         cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
-        self.assertEqual(plan["token"], cfg["http"]["auth"]["token"])
+        from elesync import auth
+
+        self.assertNotIn(plan["token"], self.cfg_path.read_text())
+        self.assertTrue(auth.verify_token(plan["token"], auth.get_configured_token(cfg)))
 
     def test_remote_connect_force_token_rejected_when_env_token_is_set(self):
         from unittest.mock import patch
@@ -2894,7 +2927,9 @@ class TestSecondReviewPolish(WebServerTestCase):
     def test_switch_vault_is_a_button(self):
         with urlopen(_url(self.port, "/"), timeout=5) as r:
             html = r.read().decode()
-        self.assertIn('<button type="button" class="vault-switch" onclick="vaultDialog()">', html)
+        self.assertIn(
+            '<button type="button" class="vault-switch" data-onclick="vaultDialog()">', html
+        )
         self.assertNotIn('<span class="vault-switch"', html)
 
     def test_pairing_qr_is_only_requested_when_a_phone_can_connect(self):

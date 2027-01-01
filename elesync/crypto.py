@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 MARKER = "elesync_encryption"
@@ -62,7 +63,9 @@ def is_encrypted(vault_dir) -> bool:
     return read_meta(vault_dir) is not None
 
 
-def write_meta(vault_dir, salt: bytes, opslimit: int, memlimit: int) -> None:
+def write_meta(
+    vault_dir, salt: bytes, opslimit: int, memlimit: int, *, owner=None, key=None
+) -> None:
     meta = {
         MARKER: 1,
         "kdf": "argon2id",
@@ -71,9 +74,24 @@ def write_meta(vault_dir, salt: bytes, opslimit: int, memlimit: int) -> None:
         "opslimit": opslimit,
         "memlimit": memlimit,
     }
-    (Path(vault_dir).expanduser() / META_FILE).write_text(
-        json.dumps(meta, indent=2) + "\n", encoding="utf-8"
-    )
+    path = Path(vault_dir).expanduser() / META_FILE
+    if owner is not None:
+        meta["owner"] = owner
+        meta["key_check"] = base64.b64encode(encrypt(key, owner.encode())).decode("ascii")
+    payload = json.dumps(meta, indent=2) + "\n"
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 # -- crypto (requires the optional PyNaCl extra) --------------------------
@@ -133,3 +151,25 @@ def decrypt(key: bytes, blob: bytes) -> bytes:
     from nacl import secret
 
     return secret.SecretBox(key).decrypt(blob)
+
+
+def check_owner_key(root, key):
+    """Authenticate before any writes, even when no notes exist."""
+    meta = read_meta(root)
+    marked = (Path(root) / ".owner-vault").is_file()
+    if marked != bool(meta and meta.get("owner")):
+        raise PermissionError("Missing encryption metadata.")
+    if not meta or not ("owner" in meta or "key_check" in meta):
+        return
+    from nacl.exceptions import CryptoError
+
+    try:
+        if (
+            key
+            and decrypt(key, base64.b64decode(meta["key_check"], validate=True))
+            == meta["owner"].encode()
+        ):
+            return
+    except (CryptoError, TypeError, ValueError, AttributeError, KeyError):
+        pass
+    raise PermissionError("Invalid vault password or damaged encryption metadata.")

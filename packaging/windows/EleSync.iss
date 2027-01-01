@@ -21,7 +21,7 @@ AppId={{6B3D2A3C-70D5-4C98-8EE4-9D61CA81FC3B}
 AppName=EleSync
 AppVersion={#MyAppVersion}
 AppPublisher=EleSync
-AppPublisherURL=https://github.com/darknodebros/EleSync
+AppPublisherURL=https://github.com/darknodebros/elesync
 DefaultDirName={localappdata}\Programs\EleSync
 DefaultGroupName=EleSync
 DisableProgramGroupPage=yes
@@ -234,7 +234,7 @@ begin
     Result := False;
     Exit;
   end;
-  if not ForceDirectories(VaultPath + '\notes') then
+  if not ForceDirectories(VaultPath) then
   begin
     MsgBox(CustomMessage('VaultCreateFailed'), mbError, MB_OK);
     Result := False;

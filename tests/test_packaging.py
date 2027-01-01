@@ -319,7 +319,7 @@ class TestLandingPage(unittest.TestCase):
         spec.loader.exec_module(cls.verify_site)
 
     def test_advisory_destinations_are_exact(self):
-        repo = "https://github.com/darknodebros/EleSync"
+        repo = "https://github.com/darknodebros/elesync"
         record = "https://www.cve.org/CVERecord?id=CVE-2026-86001"
         contact = "mailto:hello@elesync.dev"
         approved = (
@@ -337,7 +337,7 @@ class TestLandingPage(unittest.TestCase):
         for url in (
             f"{repo}/releases/latest?redirect=evil",
             f"{repo}/blob/main/SECURITY.md",
-            f"{repo}/blob/master/docs/security/CVE-2026-86002.md",
+            "https://github.com/darknodebros/elesync-docs/blob/master/docs/security/CVE-2026-86001.md",
             f"{repo}-fork/releases/latest",
             record.replace("86001", "86002"),
             record.replace("cve.org", "cve.org.example"),
@@ -352,6 +352,13 @@ class TestLandingPage(unittest.TestCase):
 
     def test_page_passes_the_source_check(self):
         self.assertEqual(self.verify_site.check_source(self.html), [])
+        for stale in ("optional encryption", "Vaults are <b>plaintext</b> by default"):
+            self.assertTrue(self.verify_site.check_source(self.html + stale))
+        self.assertTrue(
+            self.verify_site.check_source(
+                self.html.replace("existing plaintext vaults", "older data")
+            )
+        )
 
     def test_deployment_publishes_only_the_page(self):
         self.assertFalse((ROOT / "vercel.json").exists())
@@ -465,6 +472,12 @@ class TestPyInstallerSpec(unittest.TestCase):
         """
         self.assertIn("exclude_binaries=_ONEDIR", self.spec)
 
+    def test_mac_workers_use_app_bundle_without_finder_events(self):
+        self.assertIn('_GUI_ONEDIR = _ONEDIR or sys.platform == "darwin"', self.spec)
+        self.assertIn("exclude_binaries=_GUI_ONEDIR", self.spec)
+        self.assertIn("BUNDLE(\n        coll_gui,", self.spec)
+        self.assertNotIn("argv_emulation=True", self.spec)
+
     def test_dashboard_static_assets_are_bundled(self):
         self.assertIn(
             'STATIC_DATAS = [(str(ROOT / "elesync" / "static"), "elesync/static")]',
@@ -512,7 +525,7 @@ class TestLicenseMetadata(unittest.TestCase):
         """Landing copy and README must present EleSync as free and open-source."""
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         status = re.findall(r'"(Development Status :: [^"]+)"', text)
-        self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        self.assertEqual(status, ["Development Status :: 5 - Production/Stable"])
         self.assertNotIn("public beta", text.lower())
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         intro = readme[: readme.index("## The five-minute path")]

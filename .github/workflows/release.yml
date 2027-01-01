@@ -120,6 +120,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
+      - name: Refuse placeholder Homebrew hashes or version drift
+        run: python3 scripts/check_homebrew_formula.py
+
       - name: Extract release notes for this version from CHANGELOG.md
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -229,8 +232,10 @@ jobs:
           $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
           [IO.File]::WriteAllBytes($certPath, $certBytes)
           $signtool = (Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Recurse -Filter "signtool.exe" | Where-Object { $_.FullName -like "*x64*" } | Select-Object -First 1).FullName
-          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 "dist\ele-windows\ele.exe"
-          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 "dist\EleSync-windows\EleSync.exe"
+          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr https://timestamp.digicert.com /td SHA256 /fd SHA256 "dist\ele-windows\ele.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed for dist\\ele-windows\\ele.exe" }
+          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr https://timestamp.digicert.com /td SHA256 /fd SHA256 "dist\EleSync-windows\EleSync.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed for dist\\EleSync-windows\\EleSync.exe" }
           Remove-Item $certPath -Force
 
       - name: Skip Windows signing (no certificate)
@@ -250,6 +255,14 @@ jobs:
         run: |
           KEYCHAIN="build.keychain"
           KEYCHAIN_PASSWORD="actions-temp"
+          ORIGINAL_KEYCHAIN=$(security default-keychain | tr -d '"')
+          cleanup_keychain() {
+            if [ -n "${ORIGINAL_KEYCHAIN:-}" ]; then
+              security default-keychain -s "$ORIGINAL_KEYCHAIN" || true
+            fi
+            security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
+          }
+          trap cleanup_keychain EXIT
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security default-keychain -s "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -259,13 +272,18 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12"
           codesign --deep --force --options runtime --sign "Developer ID Application" dist/ele-macos/ele
           codesign --deep --force --options runtime --sign "Developer ID Application" dist/EleSync-macos/EleSync.app
-          # Notarize the .app bundle in a zip
-          ( cd dist/EleSync-macos && zip -r "$RUNNER_TEMP/EleSync-macos.zip" EleSync.app )
+          # Notarize the CLI binary and the .app bundle. ditto preserves
+          # framework symlinks and extended attributes that zip -r drops.
+          ditto -c -k --keepParent dist/ele-macos/ele "$RUNNER_TEMP/ele-macos.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/ele-macos.zip" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          ditto -c -k --keepParent dist/EleSync-macos/EleSync.app "$RUNNER_TEMP/EleSync-macos.zip"
           xcrun notarytool submit "$RUNNER_TEMP/EleSync-macos.zip" \
             --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
             --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple dist/EleSync-macos/EleSync.app
-          security delete-keychain "$KEYCHAIN"
+          xcrun stapler staple dist/ele-macos/ele || true
 
       - name: Skip macOS signing (no certificate)
         if: matrix.target == 'macos' && env.MACOS_CERT_BASE64 == ''
@@ -323,7 +341,7 @@ jobs:
               "$gui_bin" --version
               python scripts/smoke_linux_release.py "$cli_built" "$gui_bin"
               # Staple was done in the notarization step; zip the .app for distribution.
-              ( cd dist/EleSync-macos && zip -r "$GITHUB_WORKSPACE/upload/${{ matrix.gui_asset }}" EleSync.app )
+              ( cd dist/EleSync-macos && ditto -c -k --keepParent EleSync.app "$GITHUB_WORKSPACE/upload/${{ matrix.gui_asset }}" )
             fi
           fi
           ls -lh upload/
@@ -350,7 +368,8 @@ jobs:
           $certPath = Join-Path $env:RUNNER_TEMP "codesign-installer.pfx"
           [IO.File]::WriteAllBytes($certPath, $certBytes)
           $signtool = (Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Recurse -Filter "signtool.exe" | Where-Object { $_.FullName -like "*x64*" } | Select-Object -First 1).FullName
-          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 "upload\EleSync-Setup.exe"
+          & $signtool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr https://timestamp.digicert.com /td SHA256 /fd SHA256 "upload\EleSync-Setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed for upload\\EleSync-Setup.exe" }
           Remove-Item $certPath -Force
 
       # Uploading to a DRAFT is the only moment assets can be attached.
