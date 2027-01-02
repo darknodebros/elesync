@@ -34,7 +34,7 @@ def _portable_vault() -> Path | None:
 
 
 def _prompt_for_passphrase(vault: Path) -> str | None:
-    """Ask until the encrypted USB vault is unlocked or the user cancels."""
+    """Ask until the encrypted vault is unlocked or the user cancels."""
     import tkinter as tk
     from tkinter import messagebox, simpledialog
 
@@ -48,7 +48,7 @@ def _prompt_for_passphrase(vault: Path) -> str | None:
         while True:
             passphrase = supplied or simpledialog.askstring(
                 "Unlock EleSync",
-                "Enter the password for this encrypted USB vault:",
+                "Enter the password for this encrypted vault:",
                 show="*",
                 parent=root,
             )
@@ -119,14 +119,15 @@ def main() -> int:
     if len(sys.argv) > 1:
         return elesync.cli.main()
 
-    if portable_vault is not None:
-        from elesync import crypto
+    from elesync import crypto
 
-        if crypto.available() and crypto.is_encrypted(portable_vault):
-            passphrase = _prompt_for_passphrase(portable_vault)
-            if not passphrase:
-                return 1
-            os.environ["ELESYNC_PASSPHRASE"] = passphrase
+    vault = portable_vault or elesync.cli._resolve_vault()
+    if crypto.available() and crypto.is_encrypted(vault):
+        passphrase = _prompt_for_passphrase(vault)
+        if not passphrase:
+            return 1
+        os.environ["ELESYNC_PASSPHRASE"] = passphrase
+    if portable_vault is not None:
         sys.argv = ["ele", "--vault", str(portable_vault), "web", "--port", "0"]
     else:
         # Force the "web" subcommand. Default vault resolution in _resolve_vault

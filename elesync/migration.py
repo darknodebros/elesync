@@ -13,12 +13,17 @@ from pathlib import Path
 from . import crypto, recovery, templates
 from .file_lock import exclusive_file_lock
 from .store import _LEGACY_JOURNALS, _WRITER_FENCE, MemoryStore
+from .vault_security import LEASE_FILE
 from .web_auth import UserManager
 
 PENDING = ".migration-pending"
 BACKUP = ".migration-backup"
 LOCK = ".project-write.lock"
 MANIFEST = "inventory.enc"
+# The vault-use lease database only records which local processes have the vault
+# open. It holds no vault data and is recreated on demand, so it is neither
+# migrated nor allowed to block the upgrade.
+TRANSIENT = {LEASE_FILE, *(LEASE_FILE + suffix for suffix in ("-journal", "-wal", "-shm"))}
 WARNING = (
     "Encryption required. Close other EleSync processes and pause sync. "
     "EleSync will verify an encrypted backup before replacing plaintext. "
@@ -87,7 +92,7 @@ def _source(root, installed=()):
             continue
         if p.name == LOCK and p.stat().st_size > 1:
             raise ValueError("Invalid vault lock file.")
-        if p.name in (LOCK, PENDING) or p.name in installed:
+        if p.name in (LOCK, PENDING) or p.name in installed or p.name in TRANSIENT:
             continue
         if p.name in DIRECTORIES and p.is_dir():
             for child in p.iterdir():

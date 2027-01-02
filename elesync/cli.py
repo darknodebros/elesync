@@ -307,6 +307,7 @@ _VAULT_LOCAL_ONLY = (
     ("index.db", "the search index is a local, rebuildable cache"),
     (".project-write.lock", "lock file for saves on this machine"),
     (".oauth.lock", "lock file for OAuth sign-ins on this machine"),
+    (".vault-use.db", "lock file for vault changes on this machine"),
 )
 
 
