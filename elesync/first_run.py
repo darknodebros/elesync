@@ -21,6 +21,8 @@ def needs_setup(root: Path) -> bool:
         raise NotADirectoryError(str(root))
     if (root / ".migration-pending").exists():
         return True
+    if (root / ".owner-vault").exists() and not crypto.is_encrypted(root):
+        raise ValueError(recovery.DAMAGE)
     if crypto.is_encrypted(root):
         return False
     if (root / "index.db").is_file() or any((root / "notes").glob("*.md")):
@@ -77,7 +79,7 @@ def _setup(root, username, password, confirmation, confirm_key, previous=None):
 def prompt(root: Path) -> bytes:
     if not sys.stdin or not sys.stdin.isatty():
         raise ValueError(
-            "Vault setup required — run ele web in an interactive terminal to create the encrypted vault."
+            "Vault setup — open an interactive terminal on this computer and run ele web with the same vault selected. Finish setup in the terminal first, then the dashboard opens."
         )
     if not empty(root):
         from .migration import WARNING, migrate
@@ -182,7 +184,6 @@ def _confirm_desktop_key(window, code):
 
 def desktop_key(root: Path, *, create: bool) -> bytes:
     """Native launcher has no stdin. Keep credentials out of argv and logs."""
-    import base64
     import tkinter as tk
     from tkinter import messagebox, simpledialog
 
@@ -248,21 +249,14 @@ def desktop_key(root: Path, *, create: bool) -> bytes:
                     raise ValueError("Missing encryption metadata.")
                 password = ask("Unlock your EleSync vault with your master password")
                 try:
-                    key = recovery.unwrap(
-                        meta,
-                        crypto.derive_key(
-                            password,
-                            base64.b64decode(meta["salt"]),
-                            meta["opslimit"],
-                            meta["memlimit"],
-                        ),
-                    )
-                    crypto.check_owner_key(root, key)
-                    return key
-                except PermissionError:
+                    return recovery.unlock_owner(root, meta, password)
+                except ValueError as exc:
+                    messagebox.showerror("EleSync", str(exc), parent=window)
+                    raise
+                except PermissionError as denied:
                     if meta.get("recovery") and messagebox.askyesno(
                         "EleSync",
-                        "Unlock failed. Reset your password with your offline recovery key?",
+                        f"{denied}\nReset your password with your offline recovery key?",
                         parent=window,
                     ):
                         try:
@@ -276,8 +270,6 @@ def desktop_key(root: Path, *, create: bool) -> bytes:
                         except (ValueError, PermissionError) as exc:
                             messagebox.showerror("EleSync", str(exc), parent=window)
                     else:
-                        messagebox.showerror(
-                            "EleSync", "Unable to unlock this vault.", parent=window
-                        )
+                        messagebox.showerror("EleSync", str(denied), parent=window)
     finally:
         window.destroy()

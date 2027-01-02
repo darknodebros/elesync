@@ -464,7 +464,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prs.set_defaults(func=cmd_restore)
 
+    from .cli_session import command as session_command
     from .recovery import command as recovery_command
+
+    unlock = sub.add_parser("unlock", help="Unlock an owner vault for this Linux login")
+    unlock.add_argument("session", choices=["session"])
+    unlock.add_argument(
+        "--timeout", type=int, default=900, help="Lifetime in seconds (default 900)"
+    )
+    unlock.set_defaults(func=session_command)
+    sub.add_parser("lock", help="End the selected vault's CLI session").set_defaults(
+        func=session_command
+    )
 
     sub.add_parser(
         "recover", help="Reset owner password with the offline recovery key"

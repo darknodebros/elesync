@@ -78,6 +78,24 @@ store them. Old browser caches and audit logs may still contain prior data.
 USB credential setup requires secure OS storage to save a password. The previous
 plaintext opt-in is ignored. Use project boundaries, scopes and read-only grants to limit assistant access.
 
+### Linux CLI sessions
+
+In a private terminal, run `ele unlock session` and enter the master password once.
+The default lifetime is 900 seconds. Use `ele unlock session --timeout 300` for five
+minutes. Use `ele lock` to revoke the selected vault's CLI key early. For a custom
+location, use the same `ele --vault PATH` prefix on every command.
+
+This is opt-in for encrypted owner vaults on Linux with libkeyutils and a usable
+kernel session keyring. Processes running as your user with access to that keyring
+can use the unlocked key. Normal vault commands and local `ele web` startup can
+reuse it. The timer never extends on use. Lock and expiry prevent future reuse.
+Close running dashboards and connectors separately. Recovery, password changes
+and separate archive passwords still require credentials. Unset
+`ELESYNC_PASSPHRASE` before using sessions. No password is saved by this feature.
+
+Terminal setup prints a copyable recovery key. Save it privately and clear your
+terminal scrollback and clipboard history, including after interrupted setup.
+
 ### Upgrading an existing plaintext vault
 
 Version 1.27.0 leaves old vaults in plaintext. Starting with 1.27.1, the dashboard
