@@ -29,6 +29,11 @@ class TestPublicExposureReasons(unittest.TestCase):
             with self.subTest(host=host):
                 self.assertEqual(cli.public_exposure_reasons(host, None), [])
 
+    def test_equivalent_loopback_bind_spellings_are_private(self):
+        for host in ("127.0.0.2", "localhost.", "[::1]", "::ffff:127.0.0.1"):
+            with self.subTest(host=host):
+                self.assertEqual(cli.public_exposure_reasons(host, None), [])
+
     def test_non_loopback_bind_is_flagged(self):
         reasons = cli.public_exposure_reasons("0.0.0.0", None)
         self.assertEqual(len(reasons), 1)
