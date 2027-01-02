@@ -79,7 +79,7 @@ def _setup(root, username, password, confirmation, confirm_key, previous=None):
 def prompt(root: Path) -> bytes:
     if not sys.stdin or not sys.stdin.isatty():
         raise ValueError(
-            "Setup needs keyboard input. Open an interactive terminal on this computer and run ele web with the same vault selected. Finish setup in the terminal first, then the dashboard opens."
+            "Vault setup — open an interactive terminal on this computer and run ele web with the same vault selected. Finish setup in the terminal first, then the dashboard opens."
         )
     if not empty(root):
         from .migration import WARNING, migrate
