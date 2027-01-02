@@ -48,8 +48,8 @@ function readinessAssistants(data) {
     let state = 'off';
     let detail = client.detail || '';
     if (minutes <= READINESS_LIVE_MINUTES) { state = 'live'; detail = `Reached EleSync ${describeSeen(seen)}`; }
-    else if (seen) { state = 'waiting'; detail = `${configured ? 'Connected · ' : ''}last reached EleSync ${describeSeen(seen)}`; }
-    else if (configured) { state = 'waiting'; detail = 'Connected · not heard from yet'; }
+    else if (seen) { state = 'waiting'; detail = `${configured ? 'Configured · ' : ''}last reached EleSync ${describeSeen(seen)}`; }
+    else if (configured) { state = 'waiting'; detail = 'Configured · not heard from yet'; }
     return { ...client, state, detail, configured };
   });
   Object.entries(activity).forEach(([ai, seen]) => {
@@ -66,8 +66,8 @@ function readinessAssistants(data) {
 }
 
 function readinessRow(row) {
-  const dot = row.state === 'live' || row.state === 'ok' ? 'connected' : row.state === 'waiting' || row.state === 'warn' ? 'ready' : '';
-  const label = { live: 'live', waiting: 'waiting', off: 'not set up', ok: 'ok', warn: 'check' }[row.state] || row.state;
+  const dot = row.state === 'ok' ? 'connected' : row.state === 'live' || row.state === 'waiting' || row.state === 'warn' ? 'ready' : '';
+  const label = { live: 'recent', waiting: 'waiting', off: 'not set up', ok: 'ok', warn: 'check' }[row.state] || row.state;
   const action = row.kind === 'security' && row.state !== 'ok'
     ? '<button class="btn btn-sm btn-primary" data-readiness-security>Protect dashboard</button>'
     : row.kind === 'backup' && row.state !== 'ok'
@@ -88,18 +88,12 @@ async function loadReadiness() {
     const data = await api('/api/readiness');
     const assistants = readinessAssistants(data);
     const live = assistants.filter(a => a.state === 'live');
-    const waiting = assistants.filter(a => a.configured && a.state !== 'live');
-    const ready = data.vault.ready && live.length > 0 && waiting.length === 0;
-    const names = rows => rows.map(r => r.label).join(', ').replace(/, ([^,]*)$/, ' and $1');
-    const headline = ready
-      ? `Ready: ${names(live)} reached EleSync in the last ${READINESS_LIVE_MINUTES} minutes`
-      : !live.length
-        ? `Not ready yet. No assistant has reached EleSync in the last ${READINESS_LIVE_MINUTES} minutes`
-        : `Almost ready, waiting on ${names(waiting)}`;
-    summary.innerHTML = `<span class="readiness-dot ${ready ? 'ok' : 'warn'}"></span>`
-      + `<strong>${_gEsc(headline)}</strong>`
+    const headline = live.length
+      ? 'Activity in the last 30 minutes'
+      : 'No activity in the last 30 minutes';
+    summary.innerHTML = `<strong>${_gEsc(headline)}</strong>`
       + `<span>EleSync ${_gEsc(data.version)}</span>`
-      + (ready ? '' : '<p class="readiness-hint">Ask each assistant: “Search EleSync for anything about me.” Its row turns green as soon as it reaches your vault.</p>');
+      + '<p class="readiness-hint">Recent activity shows past requests. Select an assistant below to check the gateway.</p>';
 
     const backupAt = data.backup && data.backup.last_backup_at;
     const tunnelUrl = data.tunnel && data.tunnel.url ? ' · ' + data.tunnel.url.replace(/^https?:\/\//, '') : '';
@@ -163,6 +157,7 @@ function connectPanelHtml(client) {
        <div data-runtime hidden>
          <div data-route-options>
          <p>Already signed in to Tailscale? Use Funnel to publish the connector over HTTPS while EleSync is open. Your dashboard stays private.</p>
+         <label><input type="checkbox" data-remember-funnel> Restart this public gateway when I unlock this vault on this computer. Stop connector turns this off.</label><br>
          <button class="btn btn-primary mt-8" type="button" data-funnel>Start with Tailscale Funnel</button>
          <details style="margin-top:12px"><summary>Use my own HTTPS hostname</summary>
          <p>Run the connector on this computer. Route your HTTPS hostname to the private gateway on 127.0.0.1:18081. Keep the dashboard private.</p>
@@ -207,22 +202,23 @@ function connectPanelHtml(client) {
 async function connectorRuntime(panel, client) {
   const box = panel.querySelector('[data-runtime]');
   if (!box) return;
-  const input = box.querySelector('input');
+  const input = box.querySelector('#connector-host');
   const button = box.querySelector('[data-runtime-toggle]');
   const funnel = box.querySelector('[data-funnel]');
   const stopButton = box.querySelector('[data-stop]');
   const status = box.querySelector('[role=status]');
   const setup = panel.querySelector('[data-oauth-setup]');
   const request = action => api('/api/connect/runtime', {method:'POST',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({action,host:input.value.trim()})});
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({action,remember:box.querySelector('[data-remember-funnel]').checked,host:input.value.trim()})});
   function render(state) {
     box.hidden = state.external;
     box.querySelector('[data-route-options]').hidden = state.active;
-    stopButton.parentElement.hidden = !state.active;
+    stopButton.parentElement.hidden = !state.active && !state.resume_error;
+    stopButton.textContent = state.resume_error ? 'Disable automatic restart' : 'Stop connector';
     input.disabled = state.active;
     if (state.active && !state.funnel) input.value = new URL(state.url).hostname;
 
-    status.textContent = state.active ? (state.funnel ? 'Funnel configured. Keep EleSync open and approve access in your provider.' : 'Running locally. Both providers use this gateway.') : '';
+    status.textContent = state.resume_error ? 'Automatic restart failed. Check Tailscale and start again, or disable automatic restart.' : state.active ? (state.funnel ? 'Funnel configured. Keep EleSync open and approve access in your provider.' : 'Running locally. Both providers use this gateway.') : '';
     setup.style.display = state.active || state.external ? "" : "none";
   }
   try { render(await request('status')); } catch { return; }

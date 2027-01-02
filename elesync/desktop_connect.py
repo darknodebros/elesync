@@ -1,5 +1,7 @@
 """Owner-controlled desktop workers, using the interpreter bundled by PyInstaller."""
 
+import hashlib
+import hmac
 import json
 import multiprocessing
 import os
@@ -7,6 +9,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -157,6 +160,62 @@ class DesktopConnector:
         self.funnel = None
         self.host = ""
 
+        self.resume_error = False
+
+    @staticmethod
+    def preference(store):
+        path = str(Path(store.vault_dir).resolve()).encode()
+        return Path.home() / ".config" / "elesync" / "desktop" / hashlib.sha256(path).hexdigest()
+
+    @staticmethod
+    def signature(store, host):
+        path = str(Path(store.vault_dir).resolve()).encode()
+        return hmac.digest(
+            store.key, b"desktop-funnel-v1\0" + path + b"\0" + host.encode(), "sha256"
+        ).hex()
+
+    def configure(self, store, host=None, *, funnel=False, remember=False):
+        with self.lock:
+            if self.status()["active"]:
+                raise ValueError("A connector is already configured.")
+            pref = self.preference(store)
+            pref.unlink(missing_ok=True)
+            self.resume_error = False
+            self.start(store, host, funnel=funnel)
+            if remember and funnel:
+                try:
+                    pref.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    with tempfile.NamedTemporaryFile(dir=pref.parent, delete=False) as out:
+                        out.write(self.signature(store, self.host).encode())
+                    os.replace(out.name, pref)
+                except BaseException:
+                    self.stop()
+                    raise
+
+    def disable(self, store):
+        with self.lock:
+            try:
+                self.preference(store).unlink(missing_ok=True)
+                self.resume_error = False
+            finally:
+                self.stop(verify=True)
+
+    def restore(self, store):
+        with self.lock:
+            self.resume_error = False
+            if not store.key or os.environ.get("ELESYNC_MCP_RESOURCE"):
+                return
+            try:
+                pref = self.preference(store)
+                if not pref.is_file():
+                    return
+                host = _funnel_host()
+                if not hmac.compare_digest(pref.read_bytes(), self.signature(store, host).encode()):
+                    raise ValueError("Consent does not match this vault and hostname.")
+                self.start(store, host, funnel=True)
+            except Exception:
+                self.resume_error = True
+
     def stop(self, *, verify=False):
         with self.lock:
             owned = self.funnel is not None
@@ -234,7 +293,10 @@ class DesktopConnector:
         from .managed import LOCAL, META, PORTS, probe
 
         if funnel:
-            host = _funnel_host()
+            current = _funnel_host()
+            if host is not None and current != host:
+                raise ValueError("Tailscale hostname changed.")
+            host = current
         if not isinstance(host, str):
             raise ValueError("Enter the public hostname.")
         host = host.strip().lower()

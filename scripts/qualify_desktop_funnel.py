@@ -53,6 +53,7 @@ def wait_for(predicate, seconds=15):
 
 def desktop(root, mode):
     os.environ["PATH"] = str(root)
+    os.environ["HOME"] = str(root)
     os.environ.pop("ELESYNC_MCP_RESOURCE", None)
     vault = root / "vault"
     key = first_run.initialize(
@@ -61,13 +62,23 @@ def desktop(root, mode):
     with MemoryStore(vault, key=key) as store:
         runtime = desktop_connect.DesktopConnector()
         try:
-            state = runtime.start(store, None, funnel=True)
+            runtime.restore(store)
+            assert not runtime.status()["active"]
+            runtime.configure(store, funnel=True, remember=mode == "stop")
+            state = runtime.status()
             assert state["url"] == "https://test.example.ts.net/mcp"
             assert (root / "route").exists()
             if mode == "crash":
                 os._exit(37)
             if mode == "stop":
                 runtime.stop(verify=True)
+                wait_for(closed)
+                runtime = desktop_connect.DesktopConnector()
+                runtime.restore(store)
+                assert runtime.status()["funnel"] and (root / "route").exists()
+                runtime.disable(store)
+                runtime.restore(store)
+                assert not runtime.status()["active"]
             elif mode == "tunnel":
                 os.kill(int((root / "route").read_text()), signal.SIGTERM)
             else:
