@@ -3887,16 +3887,19 @@ class _Handler(BaseHTTPRequestHandler):
                 payload = self._read_body()
                 action = payload.get("action")
                 if action == "start":
-                    _state.connector.start(_get_store(), payload.get("host"))
+                    _state.connector.configure(_get_store(), payload.get("host"))
                 elif action == "start_funnel":
-                    _state.connector.start(_get_store(), None, funnel=True)
+                    _state.connector.configure(
+                        _get_store(), funnel=True, remember=payload.get("remember") is True
+                    )
                 elif action == "stop":
-                    _state.connector.stop()
+                    _state.connector.disable(_get_store())
                 elif action != "status":
                     raise ValueError("Invalid connector action.")
                 self._send_json(
                     {
                         **_state.connector.status(),
+                        "resume_error": _state.connector.resume_error,
                         "external": bool(os.environ.get("ELESYNC_MCP_RESOURCE")),
                     }
                 )
@@ -4668,6 +4671,8 @@ def serve(
     try:
         if server is None:
             raise RuntimeError("dashboard server failed to start")
+        if is_loopback and owner and _auth_enabled():
+            _state.connector.restore(_get_store())
         server.serve_forever()
 
     except KeyboardInterrupt:

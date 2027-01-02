@@ -1046,6 +1046,25 @@ def _normalize_allowed_host(value: str) -> str:
     return name
 
 
+def _is_loopback_host(value: str) -> bool:
+    """Recognize equivalent loopback spellings without treating wildcards as local."""
+    name = value.strip().lower()
+    if name.startswith("[") and name.endswith("]"):
+        name = name[1:-1]
+    name = name.rstrip(".")
+    if name.startswith("::ffff:"):
+        name = name.removeprefix("::ffff:")
+    if name in _LOOPBACK_HOSTS:
+        return True
+    try:
+        from ipaddress import ip_address
+
+        address = ip_address(name)
+    except ValueError:
+        return False
+    return address.is_loopback
+
+
 def public_exposure_reasons(host: str, allowed_hosts: list[str] | None) -> list[str]:
     """Reasons this server would be reachable from off this machine.
 
@@ -1056,11 +1075,11 @@ def public_exposure_reasons(host: str, allowed_hosts: list[str] | None) -> list[
     single most common way an EleSync vault reaches the internet.
     """
     reasons: list[str] = []
-    if host.strip().lower() not in _LOOPBACK_HOSTS:
+    if not _is_loopback_host(host):
         reasons.append(f"bound to {host}, which is not loopback")
     for raw in allowed_hosts or []:
         name = _normalize_allowed_host(raw)
-        if name and name not in _LOOPBACK_HOSTS:
+        if name and not _is_loopback_host(name):
             reasons.append(f"--allowed-host {raw} trusts a non-local hostname (tunnel or proxy)")
     return reasons
 
@@ -1093,9 +1112,7 @@ def cmd_serve(args) -> int:
                 "ELESYNC_PROJECT_PROVIDER for an active project grant."
             )
             return EXIT_PRECONDITION
-        if host.strip().lower() not in _LOOPBACK_HOSTS and not _auth_mod.get_mtls_config(
-            _load_config()
-        ):
+        if not _is_loopback_host(host) and not _auth_mod.get_mtls_config(_load_config()):
             if not getattr(args, "insecure", False):
                 _err(
                     "Refusing to expose MCP over unencrypted HTTP. Configure mTLS "

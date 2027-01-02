@@ -730,11 +730,11 @@
           <div class="panel">
             <span class="label">02 · In the cloud</span>
             <h3>Web assistants</h3>
-            <p class="muted" style="font-size:.95rem">Remote assistants reach your vault through a secure HTTPS address that you authorise.</p>
+            <p class="muted" style="font-size:.95rem">In EleSync 1.27.3, ChatGPT and Claude can share one HTTPS gateway. You choose which projects each can access.</p>
             <div class="apps"><span style="--c:#10a37f"><i></i>ChatGPT</span><span style="--c:#4285f4"><i></i>Gemini</span><span style="--c:#ff68c9"><i></i>Grok</span><span style="--c:#9d8bc4"><i></i>Perplexity</span><span style="--c:#6b93f2"><i></i>Copilot</span><span style="--c:#22d3ee"><i></i>DeepSeek</span></div>
             <ul>
-              <li><b>Connect AI</b> in the dashboard writes the setup steps for you.</li>
-              <li><code>ele connect chatgpt</code> (and grok, gemini, and the other remote clients) prepares the HTTPS connector.</li>
+              <li>In <b>Connect</b>, choose ChatGPT or Claude. Tailscale Funnel makes the gateway public while the dashboard stays private.</li>
+              <li>Opt in to restart the gateway when you unlock your vault on this computer. <b>Stop connector</b> turns off automatic restart.</li>
               <li>Bearer token, mTLS or OAuth authorisation, plus a built-in connection check.</li>
             </ul>
           </div>
@@ -917,7 +917,7 @@
           <span class="lamp hold">Good to know</span>
           <div>
             <p><b style="color:var(--text)">New vaults created in the EleSync 1.27 dashboard require encryption.</b> Starting with EleSync 1.27.1, you must encrypt existing plaintext vaults before you can use them again. EleSync creates and verifies an encrypted backup before replacing the original files. Older copies and exports may still contain readable data.</p>
-            <p>In EleSync 1.27.2, desktop setup lets you copy your recovery key and paste it to confirm. Save it separately before continuing. Clipboard history may retain a copy.</p>
+            <p>Desktop setup lets you copy your recovery key and paste it to confirm. Save it separately before continuing. Clipboard history may retain a copy.</p>
             <p>HTTP and SSE MCP require project-scoped OAuth or a bearer token bound to an active project and provider, even on loopback. <code>--insecure</code> can allow unencrypted network transport; it never waives authentication. Read the <a href="https://github.com/darknodebros/elesync/blob/master/SECURITY.md">security policy</a> for the full picture.</p>
           </div>
         </div>
@@ -930,7 +930,7 @@
         <div class="head">
           <span class="eyebrow">Security advisory</span>
           <h2>CVE-2026-86001 is patched.</h2>
-          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; versions from 1.15.1 onward, including 1.27.2, are outside the affected range.</p>
+          <p class="lede"><strong>17 December 2026 — historical vulnerability, patched.</strong> The CVE was publicly disclosed on 16 December 2026. This high-severity (CVSS 7.5, CWE-22) dashboard path-traversal vulnerability affects versions 1.7.4 up to, but not including, 1.15.1. An unauthenticated party able to reach an affected dashboard could read files accessible to its process. Version 1.15.1 contains the fix; versions from 1.15.1 onward, including 1.27.3, are outside the affected range.</p>
         </div>
         <div class="panel honest">
           <span class="lamp hold">Upgrade</span>

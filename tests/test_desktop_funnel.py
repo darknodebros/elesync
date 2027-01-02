@@ -33,24 +33,32 @@ class TestDesktopFunnel(unittest.TestCase):
         for route in [config, {"Foreground": {"123": config}}]:
             with (
                 patch.object(dc, "_tailscale", side_effect=[INFO, {}, route]),
-                patch.object(dc.subprocess, "Popen") as launch,
+                patch.object(dc, "_Funnel") as launch,
             ):
-                launch.return_value.poll.return_value = None
+                launch.return_value.alive.return_value = True
                 runtime = dc.DesktopConnector()
                 runtime._publish(HOST, TARGET)
-                self.assertEqual(
-                    launch.call_args.args[0], ["tailscale", "funnel", "--https=443", TARGET]
-                )
-                runtime.stop()
-                launch.return_value.terminate.assert_called_once()
+                launch.assert_called_once_with(TARGET)
+                with patch.object(dc, "_tailscale", return_value={}) as check:
+                    runtime.stop(verify=True)
+                    check.assert_called_once_with("serve", "status")
+                launch.return_value.close.assert_called_once()
                 self.assertFalse(runtime.status()["funnel"])
+
+        with patch.object(dc, "_tailscale", side_effect=ValueError("offline")):
+            runtime = dc.DesktopConnector()
+            runtime.funnel = launch.return_value
+            runtime.host = HOST
+            with self.assertRaisesRegex(ValueError, "Could not confirm Funnel closed"):
+                runtime.stop(verify=True)
+            self.assertFalse(runtime.status()["active"])
 
     def test_exit(self):
         with (
             patch.object(dc, "_tailscale", side_effect=[INFO, {}]),
-            patch.object(dc.subprocess, "Popen") as launch,
+            patch.object(dc, "_Funnel") as launch,
         ):
-            launch.return_value.poll.return_value = 1
+            launch.return_value.alive.return_value = False
             runtime = dc.DesktopConnector()
             with self.assertRaisesRegex(ValueError, "permissions"):
                 runtime._publish(HOST, TARGET)
