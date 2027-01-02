@@ -149,10 +149,9 @@ class DesktopConnector:
             endpoint = host + ":443"
             for config in [route, *(route.get("Foreground") or {}).values()]:
                 web = (config.get("Web") or {}).get(endpoint, {})
-                if (
-                    (config.get("AllowFunnel") or {}).get(endpoint) is True
-                    and web.get("Handlers", {}).get("/", {}).get("Proxy") == target
-                ):
+                if (config.get("AllowFunnel") or {}).get(endpoint) is True and web.get(
+                    "Handlers", {}
+                ).get("/", {}).get("Proxy") == target:
                     return
             time.sleep(0.5)
         raise ValueError(

@@ -105,6 +105,81 @@ def prompt(root: Path) -> bytes:
     )
 
 
+def _confirm_desktop_key(window, code):
+    """Keep the original key on screen until the owner confirms a saved copy."""
+    import tkinter as tk
+    from tkinter import simpledialog, ttk
+
+    class RecoveryDialog(simpledialog.Dialog):
+        def body(self, master):
+            panel = ttk.Frame(master, padding=12)
+            panel.pack(fill="both", expand=True)
+            panel.columnconfigure(0, weight=1)
+            ttk.Label(panel, text="Save your recovery key", font="TkHeadingFont").grid(
+                row=0, columnspan=2, sticky="w"
+            )
+            ttk.Label(
+                panel,
+                text="Anyone with this key can unlock your vault. Save it in a password manager "
+                "or keep an offline copy separate from the vault.",
+                wraplength=480,
+            ).grid(row=1, columnspan=2, sticky="w", pady=(6, 12))
+            self.key = ttk.Entry(panel, width=66, font="TkFixedFont", exportselection=False)
+            self.key.insert(0, code)
+            self.key.configure(state="readonly")
+            self.key.grid(row=2, columnspan=2, sticky="ew")
+            ttk.Button(panel, text="Copy recovery key", command=self.copy_key).grid(
+                row=3, column=0, sticky="w", pady=8
+            )
+            self.status = ttk.Label(panel, text="", wraplength=480)
+            self.status.grid(row=4, columnspan=2, sticky="w")
+            ttk.Label(panel, text="Paste or type your saved key to confirm").grid(
+                row=5, columnspan=2, sticky="w", pady=(14, 4)
+            )
+            self.answer = ttk.Entry(panel, show="*", exportselection=False)
+            self.answer.grid(row=6, column=0, sticky="ew", padx=(0, 8))
+            ttk.Button(panel, text="Paste", command=self.paste_key).grid(row=6, column=1)
+            self.error = ttk.Label(panel, text="")
+            self.error.grid(row=7, columnspan=2, sticky="w", pady=(6, 0))
+            return self.answer
+
+        def copy_key(self):
+            try:
+                self.clipboard_clear()
+                self.clipboard_append(code)
+            except tk.TclError:
+                self.status.configure(
+                    text="Copy failed. Select the key above and copy it manually."
+                )
+                return
+            self.status.configure(text="Copied. Save it now. Clipboard history may retain a copy.")
+            self.answer.focus_set()
+
+        def paste_key(self):
+            try:
+                text = self.clipboard_get()
+            except tk.TclError:
+                self.error.configure(text="No text available. Copy your saved key first.")
+                return
+            self.answer.delete(0, "end")
+            self.answer.insert(0, text)
+            self.answer.focus_set()
+
+        def validate(self):
+            text = self.answer.get()
+            if "".join(text.split()).replace("-", "").upper() != code.replace("-", ""):
+                self.error.configure(text="Keys don’t match. Paste your saved key again.")
+                self.answer.selection_range(0, "end")
+                return False
+            self.result = text
+            return True
+
+    answer = RecoveryDialog(window, "EleSync recovery key").result
+    if answer is None:
+        raise InterruptedError("Vault setup cancelled.")
+    return answer
+
+
 def desktop_key(root: Path, *, create: bool) -> bytes:
     """Native launcher has no stdin. Keep credentials out of argv and logs."""
     import base64
@@ -121,13 +196,7 @@ def desktop_key(root: Path, *, create: bool) -> bytes:
         return answer
 
     def confirm_key(code):
-        messagebox.showinfo(
-            "EleSync recovery key",
-            "Write this key down and keep it separate from the vault.\n"
-            "Anyone with it can unlock your notes.\n\n" + code,
-            parent=window,
-        )
-        return ask("Re-enter your saved recovery key")
+        return _confirm_desktop_key(window, code)
 
     try:
         migrating = create and not empty(root)
