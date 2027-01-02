@@ -18,7 +18,7 @@ __all__ = [
     "normalize",
     "default_vault_dir",
 ]
-__version__ = "1.27.2"
+__version__ = "1.27.3"
 
 DEFAULT_VAULT = "~/EleSyncVault"
 
