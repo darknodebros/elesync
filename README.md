@@ -478,7 +478,9 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.27.2** (1387 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
+For ChatGPT and Claude, open **Connect**, select an assistant and choose **Start with Tailscale Funnel**. This requires a signed-in Tailscale installation with Funnel permission. The gateway is public over HTTPS. The dashboard stays local. Authorize each assistant for its project once. To restart the gateway after unlocking this vault on this computer, select the restart checkbox before starting Funnel. Closing EleSync stops the gateway. **Stop connector** also clears the restart preference. Expired or revoked permissions may require a new sign-in.
+
+EleSync is at **1.27.3** (1387 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License

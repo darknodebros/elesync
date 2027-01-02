@@ -6,6 +6,18 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.3] - 2027-01-02
+
+### Added
+
+- Start a shared ChatGPT and Claude gateway from the desktop dashboard with Tailscale Funnel. Optionally restart it after unlocking the same vault on the same computer. Stop connector disables automatic restart.
+- On Linux with a session keyring, use `ele unlock session` for time-limited CLI access and `ele lock` to clear it.
+
+### Fixed
+
+- Stop the managed gateway when EleSync closes or a connector worker fails. Show recent assistant activity separately from gateway status.
+- Handle dashboard HEAD requests, clarify terminal setup and recovery-key scrollback guidance, and improve local unlock errors for damaged vault metadata.
+
 ## [1.27.2] - 2026-12-31
 
 ### Fixed
