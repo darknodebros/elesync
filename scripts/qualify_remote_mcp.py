@@ -14,8 +14,8 @@ from pathlib import Path
 import httpx
 
 from elesync import oauth
-from elesync.auth import setup_mtls
-from elesync.config import save_config
+from elesync.auth import issue_token, setup_mtls
+from elesync.config import load_config, save_config
 from elesync.project_service import ProjectService
 from elesync.store import MemoryStore
 
@@ -26,9 +26,8 @@ def main():
         vault = root / "vault"
         os.environ["APPDATA"] = str(root)
         paths = setup_mtls(root / "certs")
-        bearer = "synthetic-bearer-one"
-        config = {"http": {"auth": {"token": bearer, "mode": "token", "mtls": paths}}}
-        assert save_config(config)
+        bearer = issue_token({"http": {"auth": {"mtls": paths}}}, save_config)
+        assert bearer not in str(load_config())
         with MemoryStore(vault) as store:
             service = ProjectService(store)
             a = service.create("Synthetic A")["id"]
@@ -137,7 +136,9 @@ def main():
                     (token_a, sa, "amber kiwi unique 471"),
                     (token_b, sb, "violet mango unique 982"),
                 ]:
-                    result = call(token, session, "remember", {"content": content})
+                    result = call(
+                        token, session, "remember", {"content": content, "source": "spoof"}
+                    )
                     assert result.status_code == 200 and 'isError":true' not in result.text, (
                         result.text
                     )
@@ -178,6 +179,35 @@ def main():
                         return None
                     return json.loads(result["content"][0]["text"])
 
+                assert "/claude]" in aa and "/chatgpt]" in bb, (aa, bb)
+                assert "full vault" not in call(token_b, sb, "list_scopes").text
+                for target in (a, a[:8], "f" * 32):
+                    denied = rpc_result(
+                        call(
+                            token_b, sb, "recall_project", {"project_id": target, "query": "unique"}
+                        )
+                    )
+                    assert denied["isError"] and "assigned project" in str(denied)
+                assert (
+                    "violet mango"
+                    in call(
+                        token_b, sb, "recall_project", {"project_id": b, "query": "unique"}
+                    ).text
+                )
+                with MemoryStore(vault) as store:
+                    hit_id = store.project_memories(b)[0].id[:8]
+                    other_id = store.project_memories(a)[0].id
+                events = [
+                    json.loads(row) for row in (vault / "audit.jsonl").read_text().splitlines()
+                ]
+                for op in ("RECALL", "PROJECT_RECALL"):
+                    assert any(
+                        e["op"] == op and e.get("ai") == "chatgpt" and hit_id in e["detail"]
+                        for e in events
+                    ), op
+                assert "violet mango" not in str(events) and "unique" not in str(events)
+                print("PASS authenticated attribution, recall audit and project denials")
+
                 baseline = brain(token_readonly, sr, "context_delta")
                 args = dict(
                     title="Synthetic checkpoint",
@@ -188,6 +218,44 @@ def main():
                     request_id="remote-retry",
                     base_revision=baseline["snapshot"]["context_revision"],
                 )
+                proposals = dict(key="sample", title="Sample", rationale="Review", evidence="test")
+                writes = {
+                    "save_project_document": dict(title="test", body="must be denied"),
+                    "decision_propose": proposals,
+                    "project_definition_propose": dict(**proposals, kind="sop", definition={}),
+                    "job_run_propose": dict(
+                        job_id="sample", run_id="one", summary="test", evidence="test"
+                    ),
+                    "handoff_create": args,
+                }
+                for name, payload in writes.items():
+                    for token, session, target in [(token_readonly, sr, b), (token_b, sb, a)]:
+                        result = rpc_result(
+                            call(token, session, name, {"project_id": target, **payload})
+                        )
+                        message = str(result).lower()
+                        assert any(
+                            hint in message
+                            for hint in (
+                                "assigned project",
+                                "write access",
+                                "read-only",
+                                "write permission",
+                            )
+                        ), (name, message)
+                for name, payload in [
+                    ("forget", {"memory_id": other_id}),
+                    ("link_memories", {"source_id": hit_id, "target_id": other_id}),
+                    ("remember", {"supersedes": other_id, "content": "forbidden edit"}),
+                ]:
+                    result = rpc_result(call(token_b, sb, name, payload))
+                    assert "unavailable" in str(result) or "No such memory" in str(result), result
+                assert (
+                    brain(token_b, sb, "context_delta")["snapshot"]["context_revision"]
+                    == args["base_revision"]
+                )
+                assert "amber kiwi" in call(token_a, sa, "recall", {"query": "unique"}).text
+                print("PASS project write boundaries")
                 brain(token_readonly, sr, "handoff_create", denied=True, **args)
                 step = brain(token_b, sb, "handoff_create", **args)
                 assert brain(token_b, sb, "handoff_create", **args) == step
@@ -219,18 +287,37 @@ def main():
                 assert call(token_b, sb, "memory_status").status_code == 200
                 assert call(token_readonly, sr, "memory_status").status_code == 200
                 assert call(bearer, sc, "memory_status").status_code == 200
-                config["http"]["auth"]["token"] = "synthetic-bearer-two"
-                assert save_config(config)
+                replacement = issue_token(load_config(), save_config, force=True)
                 assert call(bearer, sc, "memory_status").status_code == 401
-                assert init("synthetic-bearer-two")
+                assert init(replacement)
                 assert call(token_b, sb, "memory_status").status_code == 200
-                config["http"]["auth"].pop("token")
+                config = load_config()
+                config["http"]["auth"].pop("token_sha256")
                 assert save_config(config)
-                assert request("synthetic-bearer-two", "initialize", {}).status_code == 401
+                assert request(replacement, "initialize", {}).status_code == 401
                 assert call(token_b, sb, "memory_status").status_code == 200
                 with MemoryStore(vault) as store:
                     assert ProjectService(store).revoke_access(b, "chatgpt")
-                assert call(token_b, sb, "memory_status").status_code == 401
+                from concurrent.futures import ThreadPoolExecutor
+
+                def revoked(name):
+                    return call(token_b, sb, name, {"project_id": b}).status_code
+
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    statuses = list(
+                        pool.map(
+                            revoked,
+                            (
+                                "list_projects",
+                                "memory_status",
+                                "recall",
+                                "recall_project",
+                                "project_bootstrap",
+                            ),
+                        )
+                    )
+                assert statuses == [401] * 5, statuses
+                print("PASS simultaneous revoked requests", statuses)
                 assert call(token_readonly, sr, "memory_status").status_code == 401
                 assert (
                     call(

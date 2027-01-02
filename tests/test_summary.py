@@ -17,7 +17,9 @@ class TestBuildSummary(unittest.TestCase):
 
     def _store_with_items(self, items):
         d = self._tmp_vault_dir()
-        store = MemoryStore(vault_dir=d)
+        from tests.owner_fixture import owner_vault
+
+        store = MemoryStore(vault_dir=d, key=owner_vault(self, d))
         try:
             store.import_many(items)
         finally:
@@ -25,7 +27,7 @@ class TestBuildSummary(unittest.TestCase):
         return d
 
     def test_empty_vault(self):
-        d = self._tmp_vault_dir()
+        d = self._store_with_items([])
         out = build_summary(vault_dir=d)
         self.assertIn("empty", out.lower())
         self.assertIn("ele import", out)

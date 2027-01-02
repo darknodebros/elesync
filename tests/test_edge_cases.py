@@ -17,6 +17,7 @@ from elesync.models import MemoryItem
 from elesync.normalize import normalize_file
 from elesync.service import MemoryService
 from elesync.store import MemoryStore
+from tests.owner_fixture import owner_vault
 
 
 def _cli_args(vault, path, source=None):
@@ -291,7 +292,7 @@ class TestCmdImportErrorHandling(unittest.TestCase):
         from elesync.cli import cmd_import
 
         vault = Path(self.tmpdir.name) / "vault"
-        vault.mkdir(exist_ok=True)
+        owner_vault(self, vault)
         args = _cli_args(str(vault), str(path))
         return cmd_import(args)
 

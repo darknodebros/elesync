@@ -11,6 +11,8 @@ import json
 import tempfile
 import unittest
 
+from tests.owner_fixture import owner_vault
+
 REQUIRED = object()
 
 # tool -> {param: (json type, default or REQUIRED)}
@@ -130,6 +132,7 @@ class TestMCPContract(unittest.TestCase):
         from elesync.mcp_server import build_server
 
         self.tmp = tempfile.TemporaryDirectory()
+        owner_vault(self, self.tmp.name)
         self.server = build_server(self.tmp.name)
         self.store = self.server.elesync_store
 

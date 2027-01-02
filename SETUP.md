@@ -8,8 +8,8 @@ your AI tools to share. Everything lives in a folder on your computer (or a USB
 drive). No EleSync account. No hosted cloud database. No subscription.
 
 **This guide works even if you've never used a terminal before.**
-Windows and Linux can start from a downloaded app. macOS and other systems use
-Python. Most people finish the first project in under 10 minutes.
+Windows, Linux, and Apple Silicon Macs can start from a downloaded app. Other
+systems use Python. Most people finish the first project in under 10 minutes.
 
 The product site is [https://elesync.dev/](https://elesync.dev/). Source and
 releases live at [github.com/darknodebros/elesync](https://github.com/darknodebros/elesync).
@@ -94,7 +94,23 @@ chmod +x ele-linux
 
 Verify downloads against the release `SHA256SUMS` file before running them.
 
-**macOS, other systems, and Python users**
+**macOS (Apple Silicon): standalone binary**
+
+Download `ele-macos` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest).
+No Python installation is required. Intel Macs should use pipx below.
+
+```bash
+chmod +x ele-macos
+./ele-macos --version
+./ele-macos web
+```
+
+For the GUI app, download `EleSync-macos.zip`, unzip it, and open `EleSync.app`.
+If Gatekeeper blocks an unsigned build, verify `SHA256SUMS` with
+`shasum -a 256 --check`, then run `xattr -d com.apple.quarantine` on the files.
+
+**Other systems and Python users**
 
 Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/)
 with [pipx](https://pipx.pypa.io/):
@@ -121,6 +137,27 @@ pipx install .
 
 > **See "ele is not recognized"?**
 > Use `python -m elesync.cli` in place of `ele`. On macOS, `python3 -m elesync.cli`.
+
+**Docker Compose (about 30 seconds)**
+
+Self-host the dashboard with a persistent vault volume:
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
+```
+
+The container creates the `admin` dashboard user from `ELESYNC_WEB_PASSWORD` on first start. Changing `ELESYNC_WEB_PASSWORD` later does not update an existing vault login; use `ele web adduser` to rotate it.
+Open `http://127.0.0.1:7477` and sign in. Compose binds port 7477 to host
+loopback only (`127.0.0.1:7477:7477`). The process inside the container listens
+on `0.0.0.0` so Docker can forward traffic; EleSync therefore requires the
+dashboard login. Do not publish the port on all interfaces unless TLS and a
+proxy sit in front.
+
+The vault lives in the `elesync-vault` volume. To keep it in a host folder
+instead, replace the volume line in `docker-compose.yml` with
+`./EleSyncVault:/vault`. Optional: set `ELESYNC_WEB_USER` or `ELESYNC_PORT`.
 
 ---
 
@@ -345,11 +382,19 @@ ele onboard
 
 Then restart the AI client so it picks up the new MCP server.
 
-For Cursor:
+For a local coding assistant, wire the client in one command:
 
 ```
-ele connect cursor
+ele --vault ~/EleSyncVault connect claude
+ele --vault ~/EleSyncVault connect claude-code
+ele --vault ~/EleSyncVault connect cursor
+ele --vault ~/EleSyncVault connect windsurf
 ```
+
+EleSync finds the client's MCP config file, writes a timestamped backup if the
+file already exists, and merges the EleSync server without removing other MCP
+servers. Use `--dry-run` to preview the change. `--vault` is a global flag, so
+it comes before `connect`. Restart the client afterwards.
 
 Ask the assistant to retrieve the project context. Local stdio clients stay
 unchanged when you later add remote connectors.
@@ -384,6 +429,13 @@ For instance, in PowerShell, replace the placeholder with your full project ID.
 $env:ELESYNC_PROJECT_ID = "<project-id>"
 $env:ELESYNC_PROJECT_PROVIDER = "chatgpt"
 ```
+
+A generated bearer token is displayed once. Save it in your password manager.
+EleSync stores only a SHA-256 verifier for generated high-entropy tokens.
+Connecting another client shows the server URL and asks you to reuse the saved
+token. If you lose it, select **Replace token** or use `ele auth generate-token --force`.
+Update each client that used the old token. Rotate older plaintext configuration
+tokens before relying on verifier-only storage.
 
 A static token is shared by clients using the same configuration. Use project-scoped
 OAuth for independent client grants. Removing or rotating a static token requires
@@ -583,7 +635,7 @@ connect an assistant or turn on an optional external feature.
 
 ### Remote MCP credentials and mTLS certificates
 
-`ele auth revoke` removes the bearer token stored in the EleSync configuration.
+`ele auth revoke` removes the configured verifier or legacy bearer token.
 A running server that was started with bearer authentication rechecks that
 configuration for each request and protected tool call. An `ELESYNC_TOKEN`
 environment variable takes precedence; removing the stored token does not revoke

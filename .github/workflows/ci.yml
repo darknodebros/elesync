@@ -95,6 +95,7 @@ jobs:
 
       - name: Check dashboard JavaScript syntax
         run: |
+          node --check elesync/static/dashboard-bind.js
           node --check elesync/static/dashboard-api.js
           node --check elesync/static/dashboard.js
           node --check elesync/static/dashboard-theme.js
@@ -150,6 +151,9 @@ jobs:
       - name: Landing page integrity
         run: python scripts/verify_site.py --check-source index.html
 
+      - name: Homebrew formula hashes and version
+        run: python scripts/check_homebrew_formula.py
+
       # A stray web-ui-dashboard.png was swept into the tree at v1.11.0 release
       # time by `git add -A` and had to be kept out of the release by hand. The
       # repo root is a small, stable set; anything new appearing there is almost
@@ -166,18 +170,21 @@ jobs:
           .github
           .gitignore
           .impeccable
+          .dockerignore
           .pre-commit-config.yaml
           CHANGELOG.md
           CNAME
           CODE_OF_CONDUCT.md
           CONTRIBUTING.md
           DESIGN.md
+          Dockerfile
           LICENSE
           README.md
           RELEASING.md
           SECURITY.md
           SETUP.md
           assets
+          docker-compose.yml
           docs
           elesync
           examples
@@ -190,6 +197,9 @@ jobs:
           templates
           tests
           server.json
+          favicon.ico
+          robots.txt
+          sitemap.xml
           EOF
           )
           stray=0

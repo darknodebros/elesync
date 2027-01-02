@@ -293,7 +293,7 @@ class TestReadmeStatusCounts(unittest.TestCase):
 
 class TestLandingPage(unittest.TestCase):
     """The public site is one self-contained page that points visitors at the
-    official repository so they can download the beta. It used to be a
+    official repository so they can download EleSync. It used to be a
     description-only holding page with no way to get the product."""
 
     @classmethod
@@ -306,7 +306,7 @@ class TestLandingPage(unittest.TestCase):
         spec.loader.exec_module(cls.verify_site)
 
     def test_advisory_destinations_are_exact(self):
-        repo = "https://github.com/darknodebros/EleSync"
+        repo = "https://github.com/darknodebros/elesync"
         record = "https://www.cve.org/CVERecord?id=CVE-2026-86001"
         contact = "mailto:hello@elesync.dev"
         approved = (
@@ -324,7 +324,7 @@ class TestLandingPage(unittest.TestCase):
         for url in (
             f"{repo}/releases/latest?redirect=evil",
             f"{repo}/blob/main/SECURITY.md",
-            f"{repo}/blob/master/docs/security/CVE-2026-86002.md",
+            "https://github.com/darknodebros/elesync-docs/blob/master/docs/security/CVE-2026-86001.md",
             f"{repo}-fork/releases/latest",
             record.replace("86001", "86002"),
             record.replace("cve.org", "cve.org.example"),
@@ -339,6 +339,13 @@ class TestLandingPage(unittest.TestCase):
 
     def test_page_passes_the_source_check(self):
         self.assertEqual(self.verify_site.check_source(self.html), [])
+        for stale in ("optional encryption", "Vaults are <b>plaintext</b> by default"):
+            self.assertTrue(self.verify_site.check_source(self.html + stale))
+        self.assertTrue(
+            self.verify_site.check_source(
+                self.html.replace("existing plaintext vaults", "older data")
+            )
+        )
 
     def test_deployment_publishes_only_the_page(self):
         self.assertFalse((ROOT / "vercel.json").exists())
@@ -370,7 +377,7 @@ class TestLandingPage(unittest.TestCase):
         ok = (
             '<meta property="og:image" '
             'content="https://elesync.dev/docs/media/elesync-demo-thumb.jpg">'
-            '<p>Free beta</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
+            '<p>Free and open-source</p><a href="https://github.com/darknodebros/elesync/releases/latest">'
             "Download</a>"
         )
         self.assertEqual(self.verify_site.check_source(ok), [])
@@ -397,8 +404,9 @@ class TestLandingPage(unittest.TestCase):
             ok + '<link rel="stylesheet" href="https://github.com/darknodebros/elesync/x.css">',
             ok + '<a href="https://evil.example/elesync">mirror</a>',
             ok + '<a href="https://github.com/darknodebros/elesync-fake">fork</a>',
-            ok.replace("Free beta", "Free"),
-            "<p>beta</p>",
+            ok + '<a href="https://codesign.example/">Code signing</a>',
+            ok + '<a href="https://github.com/darknodebros/elesync-docs">docs fork</a>',
+            "<p>missing download link</p>",
         ):
             with self.subTest(bad=bad):
                 self.assertNotEqual(self.verify_site.check_source(bad), [])
@@ -407,6 +415,16 @@ class TestLandingPage(unittest.TestCase):
         self.assertIn("private AI workspace", self.html)
         self.assertIn("local-first AI workspace", self.html)
         self.assertEqual(self.html.count("<main>"), 1)
+
+    def test_download_pages_keep_unsigned_windows_guidance(self):
+        self.assertIn("isn&rsquo;t code-signed yet", self.html)
+        self.assertIn("SHA256SUMS", self.html)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        setup = (ROOT / "SETUP.md").read_text(encoding="utf-8")
+        self.assertIn("The installer is not code-signed yet", readme)
+        self.assertIn("The installer is not code-signed yet", setup)
+        self.assertIn("More info", readme)
+        self.assertIn("More info", setup)
 
 
 class TestPyInstallerSpec(unittest.TestCase):
@@ -440,6 +458,12 @@ class TestPyInstallerSpec(unittest.TestCase):
         only appears during a real build, which is why it's pinned here.
         """
         self.assertIn("exclude_binaries=_ONEDIR", self.spec)
+
+    def test_mac_workers_use_app_bundle_without_finder_events(self):
+        self.assertIn('_GUI_ONEDIR = _ONEDIR or sys.platform == "darwin"', self.spec)
+        self.assertIn("exclude_binaries=_GUI_ONEDIR", self.spec)
+        self.assertIn("BUNDLE(\n        coll_gui,", self.spec)
+        self.assertNotIn("argv_emulation=True", self.spec)
 
     def test_dashboard_static_assets_are_bundled(self):
         self.assertIn(
@@ -484,13 +508,19 @@ class TestLicenseMetadata(unittest.TestCase):
         self.assertIn('Homepage = "https://elesync.dev/"', text)
         self.assertIn('Repository = "https://github.com/darknodebros/elesync"', text)
 
-    def test_metadata_and_readme_say_beta(self):
-        """The beta launched while pyproject still said Production/Stable."""
+    def test_metadata_and_readme_position_open_source(self):
+        """Landing copy and README must present EleSync as free and open-source."""
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         status = re.findall(r'"(Development Status :: [^"]+)"', text)
-        self.assertEqual(status, ["Development Status :: 4 - Beta"])
+        self.assertEqual(status, ["Development Status :: 5 - Production/Stable"])
+        self.assertNotIn("public beta", text.lower())
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Free public beta", readme[: readme.index("## The five-minute path")])
+        intro = readme[: readme.index("## The five-minute path")]
+        self.assertIn("Free & open-source (Apache-2.0)", intro)
+        self.assertNotIn("public beta", readme.lower())
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("public beta", html.lower())
+        self.assertIn("Apache-2.0", html)
 
     def test_license_is_apache_2(self):
         text = (ROOT / "LICENSE").read_text(encoding="utf-8")

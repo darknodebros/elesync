@@ -28,6 +28,8 @@ This module holds no i18n and does no printing; the CLI owns presentation.
 from __future__ import annotations
 
 import json
+import os
+import secrets
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,6 +39,14 @@ from . import backups
 #: The rclone binary name. Overridable in tests by patching this or
 #: ``_rclone_path``.
 RCLONE_BIN = "rclone"
+RCLONE_TIMEOUT_SECONDS = 120
+
+
+def _validate_remote(remote: str) -> str:
+    value = (remote or "").strip()
+    if not value or value.startswith("-") or any(part.startswith("-") for part in value.split("/")):
+        raise RemoteError("invalid rclone remote path")
+    return value
 
 
 class RemoteError(Exception):
@@ -65,7 +75,10 @@ def _run(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
             capture_output=True,
             text=True,
             check=False,
+            timeout=RCLONE_TIMEOUT_SECONDS,
         )
+    except subprocess.TimeoutExpired as e:
+        raise RemoteError(f"rclone timed out after {RCLONE_TIMEOUT_SECONDS}s") from e
     except OSError as e:
         raise RemoteError(f"failed to run rclone: {e}") from e
     if check and result.returncode != 0:
@@ -110,6 +123,7 @@ def push(local_path: Path, remote: str) -> str:
     ``local_path`` must exist; the caller (CLI) is responsible for
     having just created it via ``ele backup``.
     """
+    remote = _validate_remote(remote)
     local_path = Path(local_path)
     if not local_path.is_file():
         raise RemoteError(f"backup file not found: {local_path}")
@@ -134,6 +148,7 @@ def pull(remote: str, local_dir: Path, name: str | None = None) -> Path:
 
     Returns the local path of the downloaded file.
     """
+    remote = _validate_remote(remote)
     local_dir = Path(local_dir)
     local_dir.mkdir(parents=True, exist_ok=True)
 
@@ -150,7 +165,15 @@ def pull(remote: str, local_dir: Path, name: str | None = None) -> Path:
 
     remote_file = f"{remote.rstrip('/')}/{name}"
     local_path = local_dir / name
-    _run(["copyto", remote_file, str(local_path)])
+    temporary = local_dir / f".{name}.{secrets.token_hex(8)}.tmp"
+    try:
+        _run(["copyto", remote_file, str(temporary)])
+        os.replace(temporary, local_path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
     return local_path
 
 
@@ -162,6 +185,7 @@ def list_remote(remote: str) -> list[dict]:
     if the manifest is missing — same graceful-degradation principle as
     the local listing.
     """
+    remote = _validate_remote(remote)
     # Try the manifest first.
     result = _run(["cat", _remote_manifest_path(remote)], check=False)
     if result.returncode == 0 and result.stdout.strip():
@@ -207,6 +231,7 @@ def prune(remote: str, keep: int, protect: str | None = None) -> list[str]:
     ``protect`` is a filename that must never be deleted (the backup
     just pushed). Same create-then-prune discipline as local retention.
     """
+    remote = _validate_remote(remote)
     if keep <= 0:
         return []
 
@@ -223,9 +248,31 @@ def prune(remote: str, keep: int, protect: str | None = None) -> list[str]:
             continue
         remote_file = f"{remote.rstrip('/')}/{name}"
         result = _run(["deletefile", remote_file], check=False)
-        if result.returncode == 0:
-            deleted.append(name)
+        if result.returncode != 0:
+            raise RemoteError(
+                f"failed to delete remote backup {name}: {result.stderr.strip() or 'unknown error'}"
+            )
+        deleted.append(name)
+    if deleted:
+        remaining = [entry for entry in entries if entry.get("filename") not in set(deleted)]
+        _write_remote_manifest(remote, remaining)
     return deleted
+
+
+def _write_remote_manifest(remote: str, entries: list[dict]) -> None:
+    """Refresh the remote manifest after a prune so listings stay consistent."""
+    payload = json.dumps({"manifest_version": 1, "backups": entries}, indent=2) + "\n"
+    temporary = Path(os.environ.get("TMPDIR") or os.environ.get("TEMP") or "/tmp") / (
+        f"elesync-remote-manifest-{secrets.token_hex(8)}.json"
+    )
+    try:
+        temporary.write_text(payload, encoding="utf-8")
+        _run(["copyto", str(temporary), _remote_manifest_path(remote)])
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def is_available() -> bool:

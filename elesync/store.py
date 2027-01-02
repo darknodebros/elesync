@@ -20,6 +20,7 @@ import sqlite3
 import tempfile
 import threading
 from contextlib import contextmanager
+from datetime import UTC
 from pathlib import Path
 
 from . import crypto, embeddings
@@ -149,6 +150,17 @@ class MemoryStore(ProjectMixin, LinkMixin):
         plaintext vault has no such ceiling: its index is the on-disk `index.db`."""
         self.vault_dir = Path(vault_dir).expanduser()
         self.notes_dir = self.vault_dir / "notes"
+        if (self.vault_dir / ".migration-pending").exists():
+            raise PermissionError("Resume encrypted migration locally first.")
+        crypto.check_owner_key(self.vault_dir, key)
+        if not crypto.is_encrypted(self.vault_dir) and (
+            key
+            or (self.vault_dir / crypto.META_FILE).exists()
+            or any(self.notes_dir.glob("*.md.enc"))
+            or (self.vault_dir / "projects.json.enc").exists()
+            or (self.vault_dir / ".owner-vault").exists()
+        ):
+            raise PermissionError("Missing or invalid vault encryption metadata.")
         self.notes_dir.mkdir(parents=True, exist_ok=True)
         self._init_obsidian_config(self.vault_dir)
         self.embedder = embedder
@@ -167,6 +179,8 @@ class MemoryStore(ProjectMixin, LinkMixin):
         # calls that FastMCP may dispatch on worker threads; a single re-entrant
         # lock serialises every DB touch so the shared connection stays safe.
         self.db = sqlite3.connect(self.db_path, check_same_thread=False)
+        if self.encrypted:
+            self.db.execute("PRAGMA temp_store=MEMORY")
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._vault_ready = False
@@ -1216,6 +1230,13 @@ class MemoryStore(ProjectMixin, LinkMixin):
         self.db.commit()
         return inserted
 
+    def id_for_content_hash(self, content_hash: str) -> str | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM memories WHERE content_hash = ?", (content_hash,)
+            ).fetchone()
+        return row["id"] if row else None
+
     def upsert_status(self, item: MemoryItem) -> tuple[str, bool]:
         """Insert, or skip if an identical memory (same content_hash) exists.
         Returns (id, inserted) — id is the existing one on a dedup hit."""
@@ -1263,9 +1284,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
                 if progress is not None:
                     progress(n, total)
             if project_id is not None:
-                from datetime import datetime, timezone
+                from datetime import datetime
 
-                now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+                now = datetime.now(UTC).replace(microsecond=0).isoformat()
                 self.db.executemany(
                     "INSERT OR IGNORE INTO project_memories (project_id, memory_id, added_at) VALUES (?, ?, ?)",
                     [(project_id, memory_id, now) for memory_id in stored_ids],
@@ -1945,9 +1966,9 @@ class MemoryStore(ProjectMixin, LinkMixin):
     ) -> None:
         """Persist a resolution record for all pairs in a cluster so they
         won't resurface in future conflict scans."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        ts = datetime.now(UTC).replace(microsecond=0).isoformat()
         with self._lock:
             for a, b in pair_ids:
                 # Canonical order so (a,b) and (b,a) map to the same PK.

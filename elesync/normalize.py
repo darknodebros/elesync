@@ -16,9 +16,8 @@ import csv as _csv
 import io
 import json
 import re
-import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from .models import MemoryItem
@@ -364,7 +363,7 @@ def _parse_whatsapp_timestamp(date_text: str, time_text: str) -> str | None:
     value = f"{date_text}, {time_text.upper()}".replace("  ", " ").strip()
     for fmt in _WHATSAPP_DATE_FORMATS:
         try:
-            return datetime.strptime(value, fmt).replace(tzinfo=timezone.utc).isoformat()
+            return datetime.strptime(value, fmt).replace(tzinfo=UTC).isoformat()
         except ValueError:
             continue
     return None
@@ -471,8 +470,7 @@ def whatsapp_messages_to_item(
         type=type,
         tags=tags or [],
         source_ref=source_ref,
-        created_at=latest_timestamp
-        or datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        created_at=latest_timestamp or datetime.now(UTC).replace(microsecond=0).isoformat(),
     )
 
 
@@ -583,7 +581,11 @@ def preview_csv(text: str) -> dict:
 
 
 def _normalize_csv_file(path: Path, source_ref: str) -> list[MemoryItem]:
-    with open(path, encoding="utf-8-sig", newline="") as f:
+    return _csv_text(path.read_text(encoding="utf-8-sig"), source_ref)
+
+
+def _csv_text(text: str, source_ref: str) -> list[MemoryItem]:
+    with io.StringIO(text, newline="") as f:
         reader = _csv.DictReader(f)
         rows = list(reader)
     if not rows:
@@ -591,7 +593,9 @@ def _normalize_csv_file(path: Path, source_ref: str) -> list[MemoryItem]:
     headers = {(h or "").strip().lower() for h in rows[0].keys()}
     if any(shape <= headers for shape in _CSV_COLUMN_SHAPES):
         return from_copilot_csv(rows, source_ref=source_ref)
-    raise ValueError(f"Could not recognize CSV shape in '{path.name}' (columns: {sorted(headers)})")
+    raise ValueError(
+        f"Could not recognize CSV shape in '{source_ref}' (columns: {sorted(headers)})"
+    )
 
 
 def from_elesync(data, source_ref: str = "elesync-export") -> list[MemoryItem]:
@@ -713,33 +717,60 @@ _MEMORY_ADAPTERS = {
 
 MAX_ARCHIVE_MEMBER_BYTES = 25 * 1024 * 1024
 MAX_ARCHIVE_TOTAL_BYTES = 100 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 2000
+_ARCHIVE_CHUNK_BYTES = 64 * 1024
 _ARCHIVE_IMPORT_SUFFIXES = {".json", ".csv", ".txt", ".md", ".markdown"}
 
 
-def _normalize_archive(path: Path, source: str | None) -> list[MemoryItem]:
-    """Import recognized files from a ZIP without extracting outside a temp dir."""
+def _zip_member_is_unsafe(filename: str) -> bool:
+    """Reject absolute paths, parent traversal, and Windows backslash tricks."""
+    if not filename or filename.startswith(("/", "\\")) or "\\" in filename:
+        return True
+    name = PurePosixPath(filename)
+    return name.is_absolute() or ".." in name.parts
+
+
+def _read_zip_member_bounded(
+    archive: zipfile.ZipFile, member: zipfile.ZipInfo, remaining: int
+) -> bytes:
+    """Stream a ZIP member and abort if decompressed bytes exceed the limits."""
+    limit = min(MAX_ARCHIVE_MEMBER_BYTES, remaining)
+    chunks: list[bytes] = []
+    total = 0
+    with archive.open(member) as handle:
+        while True:
+            chunk = handle.read(_ARCHIVE_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise ValueError(f"Archive member is too large: {member.filename}")
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _normalize_archive(path: Path, source: str | None, stream=None) -> list[MemoryItem]:
+    """Parse bounded ZIP members directly from memory."""
     items: list[MemoryItem] = []
     total = 0
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(stream if stream is not None else path) as archive:
         members = [member for member in archive.infolist() if not member.is_dir()]
+        if len(members) > MAX_ARCHIVE_MEMBERS:
+            raise ValueError(f"Archive contains more than {MAX_ARCHIVE_MEMBERS} files")
         for member in members:
-            name = PurePosixPath(member.filename)
-            if name.is_absolute() or ".." in name.parts:
+            if _zip_member_is_unsafe(member.filename):
                 continue
+            name = PurePosixPath(member.filename)
             if name.suffix.lower() not in _ARCHIVE_IMPORT_SUFFIXES:
                 continue
-            if member.file_size > MAX_ARCHIVE_MEMBER_BYTES:
-                raise ValueError(f"Archive member is too large: {member.filename}")
-            total += member.file_size
+            payload = _read_zip_member_bounded(archive, member, MAX_ARCHIVE_TOTAL_BYTES - total)
+            total += len(payload)
             if total > MAX_ARCHIVE_TOTAL_BYTES:
                 raise ValueError("Archive contains too much importable data")
-            with tempfile.TemporaryDirectory() as directory:
-                target = Path(directory) / name.name
-                target.write_bytes(archive.read(member))
-                try:
-                    nested = normalize_file(target, source=source)
-                except (ValueError, UnicodeDecodeError):
-                    continue
+            try:
+                nested = normalize_bytes(name.name, payload, source=source)
+            except (ValueError, UnicodeDecodeError):
+                continue
             for item in nested:
                 item.source_ref = f"{path.name}/{member.filename}"
             items.extend(nested)
@@ -751,8 +782,19 @@ def normalize_file(path: str | Path, source: str | None = None) -> list[MemoryIt
     path = Path(path)
     if path.suffix.lower() == ".zip":
         return _normalize_archive(path, source)
+    return normalize_bytes(path.name, path.read_bytes(), source)
+
+
+def normalize_bytes(filename: str, payload: bytes, source: str | None = None) -> list[MemoryItem]:
+    """Parse a dashboard upload without staging plaintext on disk."""
+    path = Path(filename)
+    if path.suffix.lower() == ".zip":
+        return _normalize_archive(path, source, io.BytesIO(payload))
+    decoded = payload.decode("utf-8-sig")
+    if path.suffix.lower() != ".csv":
+        decoded = decoded.replace("\r\n", "\n").replace("\r", "\n")
     if path.suffix.lower() in {".md", ".markdown"}:
-        text = path.read_text(encoding="utf-8-sig").strip()
+        text = decoded.strip()
         if not text:
             return []
         return [
@@ -764,7 +806,7 @@ def normalize_file(path: str | Path, source: str | None = None) -> list[MemoryIt
             )
         ]
     if path.suffix.lower() == ".txt":
-        text = path.read_text(encoding="utf-8-sig")
+        text = decoded
         if (
             (source or "").lower() == "whatsapp"
             or "whatsapp" in path.name.lower()
@@ -773,9 +815,9 @@ def normalize_file(path: str | Path, source: str | None = None) -> list[MemoryIt
             return from_whatsapp(text, source_ref=path.name)
         return from_plaintext(text, source=source or "manual", source_ref=path.name)
     if path.suffix.lower() == ".csv":
-        return _normalize_csv_file(path, source_ref=path.name)
+        return _csv_text(decoded, path.name)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(decoded)
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"Could not parse '{path.name}': not valid JSON ({exc.msg} at line {exc.lineno})"

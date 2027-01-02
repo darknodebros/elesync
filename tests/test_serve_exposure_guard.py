@@ -9,6 +9,7 @@ endpoint exposing `remember` and `forget` to anyone who found the URL.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -249,10 +250,13 @@ class TestAuthCommandExists(unittest.TestCase):
         self.assertEqual(rc, 0)
 
         cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
-        token = cfg["http"]["auth"]["token"]
+        token = out.getvalue().splitlines()[1].strip()
         self.assertEqual(cfg["http"]["auth"]["mode"], "token")
         self.assertGreaterEqual(len(token), 32)
-        self.assertIn(token, out.getvalue())
+        self.assertNotIn(token, self.cfg_path.read_text())
+        self.assertEqual(
+            hashlib.sha256(token.encode()).hexdigest(), cfg["http"]["auth"]["token_sha256"]
+        )
 
         status = io.StringIO()
         with redirect_stdout(status):
@@ -262,7 +266,9 @@ class TestAuthCommandExists(unittest.TestCase):
     def test_generate_token_refuses_to_clobber_without_force(self):
         with redirect_stdout(io.StringIO()):
             cli.cmd_auth_generate_token(_ServeArgs(force=False))
-        first = json.loads(self.cfg_path.read_text(encoding="utf-8"))["http"]["auth"]["token"]
+        first = json.loads(self.cfg_path.read_text(encoding="utf-8"))["http"]["auth"][
+            "token_sha256"
+        ]
 
         err = io.StringIO()
         with redirect_stderr(err), redirect_stdout(io.StringIO()):
@@ -270,7 +276,9 @@ class TestAuthCommandExists(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("--force", err.getvalue())
 
-        unchanged = json.loads(self.cfg_path.read_text(encoding="utf-8"))["http"]["auth"]["token"]
+        unchanged = json.loads(self.cfg_path.read_text(encoding="utf-8"))["http"]["auth"][
+            "token_sha256"
+        ]
         self.assertEqual(first, unchanged)
 
     def test_revoke_clears_the_token(self):
@@ -280,6 +288,7 @@ class TestAuthCommandExists(unittest.TestCase):
         self.assertEqual(rc, 0)
         cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
         self.assertNotIn("token", cfg["http"]["auth"])
+        self.assertNotIn("token_sha256", cfg["http"]["auth"])
         self.assertEqual(cfg["http"]["auth"]["mode"], "none")
 
     def test_status_reports_disabled_when_nothing_configured(self):
@@ -332,11 +341,15 @@ class TestConnectClients(unittest.TestCase):
         )
 
         cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
-        token = cfg["http"]["auth"]["token"]
+        token = out.split("Authorization: Bearer ")[1].split()[0]
+        self.assertNotIn(token, self.cfg_path.read_text())
+        self.assertEqual(
+            hashlib.sha256(token.encode()).hexdigest(), cfg["http"]["auth"]["token_sha256"]
+        )
         self.assertGreaterEqual(len(token), 32)
         self.assertIn(token, out)
 
-    def test_connect_chatgpt_reuses_existing_token(self):
+    def test_connect_chatgpt_requires_explicit_rotation(self):
         self.cfg_path.parent.mkdir(parents=True, exist_ok=True)
         self.cfg_path.write_text(
             json.dumps({"http": {"auth": {"mode": "token", "token": "existing-token"}}}),
@@ -345,9 +358,13 @@ class TestConnectClients(unittest.TestCase):
 
         rc, out, err = self._run(["connect", "chatgpt", "--url", "https://example.com/mcp"])
         self.assertEqual(rc, 0, err)
-        self.assertIn("Existing Bearer token", out)
-        self.assertIn("existing-token", out)
-        self.assertIn("https://example.com/mcp", out)
+        self.assertIn("--force-token", out)
+        self.assertNotIn("existing-token", out)
+        rc, out, err = self._run(
+            ["connect", "chatgpt", "--url", "https://example.com/mcp", "--force-token"]
+        )
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("existing-token", self.cfg_path.read_text())
 
     def test_connect_chatgpt_force_token_rejected_when_env_token_is_set(self):
         os.environ["ELESYNC_TOKEN"] = "from-env"
@@ -382,6 +399,7 @@ class TestConnectClients(unittest.TestCase):
         def fake_save_config(cfg):
             saved_cfg.clear()
             saved_cfg.update(json.loads(json.dumps(cfg)))
+            return True
 
         def fake_generate_token():
             calls.append("generate")
@@ -409,8 +427,10 @@ class TestConnectClients(unittest.TestCase):
             t2.join()
 
         self.assertEqual(calls, ["generate"])
-        self.assertCountEqual(results, [("token-1", True), ("token-1", False)])
-        self.assertEqual(saved_cfg["http"]["auth"]["token"], "token-1")
+        self.assertCountEqual(results, [("token-1", True), (None, False)])
+        self.assertEqual(
+            saved_cfg["http"]["auth"]["token_sha256"], hashlib.sha256(b"token-1").hexdigest()
+        )
 
     def test_connect_chatgpt_rejects_http_url_unless_insecure(self):
         rc, _out, err = self._run(["connect", "chatgpt", "--url", "http://example.test/mcp"])
@@ -434,16 +454,22 @@ class TestConnectClients(unittest.TestCase):
                 self.assertIn(f"https://{client}.example.test/mcp", out)
                 self.assertIn("Authorization: Bearer", out)
 
-    def test_local_connect_clients_print_onboard_commands(self):
-        for client, label, target in (
-            ("cursor", "Cursor", "cursor"),
-            ("claude", "Claude Desktop", "claude-desktop"),
+    def test_local_connect_clients_wire_mcp_config(self):
+        for client, label in (
+            ("cursor", "Cursor"),
+            ("claude", "Claude Desktop"),
+            ("claude-code", "Claude Code"),
+            ("windsurf", "Windsurf"),
         ):
             with self.subTest(client=client):
-                rc, out, err = self._run(["connect", client])
+                config_path = Path(self.tmp.name) / f"{client}.json"
+                rc, out, err = self._run(["connect", client, "--config-path", str(config_path)])
                 self.assertEqual(rc, 0, err)
                 self.assertIn(f"{label} connection setup", out)
-                self.assertIn(f"onboard --target {target}", out)
+                self.assertTrue(config_path.exists())
+                data = json.loads(config_path.read_text(encoding="utf-8"))
+                self.assertIn("elesync", data["mcpServers"])
+                self.assertIn("Next:", out)
 
     def test_connect_claude_uses_the_detected_config_path(self):
         store_config = (
@@ -455,13 +481,16 @@ class TestConnectClients(unittest.TestCase):
             / "Claude"
             / "claude_desktop_config.json"
         )
+        store_config.parent.mkdir(parents=True)
         with mock.patch(
             "elesync.onboarding.default_config_path_for_target", return_value=store_config
         ):
             rc, out, err = self._run(["connect", "claude"])
 
         self.assertEqual(rc, 0, err)
-        self.assertIn(f"--config-path {cli._quote_cli_arg(str(store_config))}", out)
+        self.assertIn(str(store_config), out)
+        data = json.loads(store_config.read_text(encoding="utf-8"))
+        self.assertIn("elesync", data["mcpServers"])
 
 
 if __name__ == "__main__":

@@ -107,14 +107,31 @@ class TestRemoteAdapter(unittest.TestCase):
             }
         )
         mock_run = self._mock_run(stdout=manifest_json)
+
+        def _write_download(args, **_kwargs):
+            dest = Path(args[-1])
+            if dest.suffix == ".tmp" or str(dest).endswith(".tmp"):
+                dest.write_bytes(b"downloaded")
+            return mock_run.return_value
+
+        mock_run.side_effect = _write_download
         with patch("subprocess.run", mock_run):
             local_path = remote.pull("s3:bucket/elesync", self.local_dir)
         self.assertEqual(local_path.name, "elesync-backup-20260728-120000.eleb")
+        self.assertTrue(local_path.is_file())
 
     @patch("shutil.which", return_value="/usr/bin/rclone")
     def test_pull_specific_name(self, _mock_which):
         """pull() with a name downloads that specific file."""
         mock_run = self._mock_run()
+
+        def _write_download(args, **_kwargs):
+            dest = Path(args[-1])
+            if str(dest).endswith(".tmp"):
+                dest.write_bytes(b"downloaded")
+            return mock_run.return_value
+
+        mock_run.side_effect = _write_download
         with patch("subprocess.run", mock_run):
             local_path = remote.pull("s3:bucket/elesync", self.local_dir, name="specific.eleb")
         self.assertEqual(local_path.name, "specific.eleb")
@@ -304,8 +321,18 @@ class TestRemoteAdapter(unittest.TestCase):
             patch.object(remote, "_run", return_value=self._mock_run()()) as run,
         ):
             self.assertEqual(remote.prune("s3:bucket/backups/", keep=1), [name])
-        run.assert_called_once_with(["deletefile", "s3:bucket/backups/" + name], check=False)
-        with patch.object(remote, "_run", return_value=self._mock_run()()) as run:
+        self.assertEqual(
+            run.call_args_list[0],
+            unittest.mock.call(["deletefile", "s3:bucket/backups/" + name], check=False),
+        )
+
+        def _write_download(args, **_kwargs):
+            dest = Path(args[-1])
+            if str(dest).endswith(".tmp"):
+                dest.write_bytes(b"downloaded")
+            return self._mock_run()()
+
+        with patch.object(remote, "_run", side_effect=_write_download) as run:
             self.assertEqual(
                 remote.pull("s3:bucket/backups", self.local_dir, name), self.local_dir / name
             )

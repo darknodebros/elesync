@@ -94,7 +94,10 @@ async def approve(page, record):
 
 async def oauth_pilot(page, url, project, provider, resource):
     """Simulate a public client without following the callback off loopback."""
-    redirect = f"https://{provider}.example.test/callback"
+    redirect = {
+        "chatgpt": "https://chatgpt.com/connector/oauth/test-A_1",
+        "claude": "https://claude.ai/api/mcp/auth_callback",
+    }[provider]
     registered = await page.request.post(
         url + "/oauth/register",
         data={"client_name": "Synthetic client", "redirect_uris": [redirect]},
@@ -114,11 +117,27 @@ async def oauth_pilot(page, url, project, provider, resource):
     consent = await page.context.new_page()
     await consent.goto(url + "/oauth/authorize?" + urlencode(fields))
     await consent.select_option("select[name=choice]", project + ":" + provider, timeout=5000)
-    form = await consent.locator("form").evaluate("f => Object.fromEntries(new FormData(f))")
+    # Exercise browser CSP on the actual redirect. Intercept HTTPS before any
+    # network traffic leaves the browser, including redirect hops.
+    cdp = await page.context.new_cdp_session(consent)
+
+    async def intercept(event):
+        await cdp.send(
+            "Fetch.fulfillRequest",
+            {
+                "requestId": event["requestId"],
+                "responseCode": 200,
+                "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                "body": "bW9jaw==",
+            },
+        )
+
+    cdp.on("Fetch.requestPaused", intercept)
+    await cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "https://*"}]})
+    await consent.get_by_role("button", name="Approve project access").click()
+    await consent.wait_for_url(redirect + "?**", timeout=5000)
+    callback = consent.url
     await consent.close()
-    approved = await page.request.post(url + "/oauth/authorize", form=form, max_redirects=0)
-    assert approved.status == 302, approved.status
-    callback = approved.headers["location"]
     assert callback.startswith(redirect + "?")
     params = parse_qs(urlsplit(callback).query)
     assert params["state"] == [fields["state"]]
@@ -269,8 +288,10 @@ async def pilot(store, url, browser):
                 await desktop.click("[data-oauth-setup]")
                 result = desktop.locator("#connect-result")
                 await expect(result.locator("code")).to_have_text(resource)
+                await expect(desktop.locator("#connect-error")).to_be_hidden()
                 await expect(result).not_to_contain_text("Bearer")
-                await oauth_pilot(desktop, url, project, provider, resource)
+                for device in (desktop, mobile):
+                    await oauth_pilot(device, url, project, provider, resource)
         print("PASS ChatGPT and Claude setup, synthetic OAuth consent, PKCE and revocation")
         store.revoke_project_access(project, "chatgpt")
         await reader("handoff_resume", denied=True, **resume)
@@ -293,7 +314,8 @@ async def main():
     ):
         async with async_playwright() as pw:
             async with await pw.chromium.launch(
-                executable_path=shutil.which("chromium")
+                executable_path=shutil.which("chromium"),
+                args=["--host-resolver-rules=MAP chatgpt.com ~NOTFOUND,MAP claude.ai ~NOTFOUND"],
             ) as browser:
                 await pilot(store, url, browser)
 

@@ -1,7 +1,7 @@
 /* Shared dashboard transport and loader primitives.
 
-   This file intentionally remains a classic script: the dashboard still uses
-   inline actions and requires no frontend build step. Feature files can share
+   This file intentionally remains a classic script: dashboard-bind.js dispatches
+   data-on* actions so CSP can keep script-src at 'self'. Feature files can share
    these globals while the packaged app stays stdlib-only.
 */
 /* Phosphor icon from the page's inline sprite (elesync/_icons.py). Names are

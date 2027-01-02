@@ -7,14 +7,14 @@ Build commands (run from repo root):
 Output:
     dist/ele              (macOS/Linux CLI — one file)
     dist/ele/ele.exe      (Windows CLI — a directory build)
-    dist/EleSync          (macOS/Linux GUI launcher — one file)
+    dist/EleSync          (Linux GUI launcher — one file)
     dist/EleSync/EleSync.exe  (Windows GUI — a directory build)
     dist/EleSync.app      (macOS GUI .app bundle)
 
 Windows is a **onedir** build for both executables. A onefile executable
 unpacks to a temp dir and is more likely to be flagged by Defender's ML
 heuristic. Directory builds avoid that. macOS and Linux use onefile for the
-bare CLI but BUNDLE for the GUI .app.
+bare CLI. The macOS GUI wraps a directory build in an app bundle.
 """
 
 import sys
@@ -149,7 +149,8 @@ pyz_gui = PYZ(a_gui.pure, cipher=block_cipher)
 
 _ONEDIR = sys.platform == "win32"
 _cli_payload = [] if _ONEDIR else [a_cli.binaries, a_cli.datas]
-_gui_payload = [] if _ONEDIR else [a_gui.binaries, a_gui.datas]
+_GUI_ONEDIR = _ONEDIR or sys.platform == "darwin"
+_gui_payload = [] if _GUI_ONEDIR else [a_gui.binaries, a_gui.datas]
 
 # ---- CLI executable -------------------------------------------------------
 exe_cli = EXE(
@@ -181,7 +182,7 @@ exe_gui = EXE(
     a_gui.scripts,
     *_gui_payload,
     [],
-    exclude_binaries=_ONEDIR,
+    exclude_binaries=_GUI_ONEDIR,
     name="EleSync",
     debug=False,
     bootloader_ignore_signals=False,
@@ -192,7 +193,7 @@ exe_gui = EXE(
     version=_version_info,
     console=False,  # windowed/no-console GUI launcher
     disable_windowed_traceback=False,
-    argv_emulation=True,  # macOS .app bundle needs this for URL/file args
+    argv_emulation=False,  # Worker launches must not wait for Finder events.
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
@@ -210,6 +211,8 @@ if _ONEDIR:
         upx_exclude=[],
         name="ele",
     )
+
+if _GUI_ONEDIR:
     coll_gui = COLLECT(
         exe_gui,
         a_gui.binaries,
@@ -223,7 +226,7 @@ if _ONEDIR:
 # ---- macOS: wrap GUI in .app bundle ---------------------------------------
 if sys.platform == "darwin":
     app = BUNDLE(
-        exe_gui,
+        coll_gui,
         name="EleSync.app",
         icon=None,
         bundle_identifier="dev.elesync.app",

@@ -10,8 +10,8 @@
 
 ## Your AI changes. Your memory shouldn't.
 
-> **Free public beta.** EleSync is free to download and use while it is in beta.
-> Expect rough edges, back up your vault, and please
+> **Free & open-source (Apache-2.0).** EleSync is free to download and use,
+> personally or commercially. Back up your vault, and please
 > [report problems](https://github.com/darknodebros/elesync/issues).
 
 EleSync is a private, local-first workspace your AI tools can share. Durable context lives in a folder you control, as plain Markdown files. Approved assistants can read and update that context with explicit project and scope boundaries.
@@ -21,6 +21,8 @@ EleSync is a private, local-first workspace your AI tools can share. Durable con
 [![Watch the 90-second EleSync demo](docs/media/elesync-demo-thumb.jpg)](https://elesync.dev/#demo)
 
 **[▶ Watch the 90-second demo](https://elesync.dev/#demo)**: import your history, let Claude save a fact, catch a contradiction and hand the project to Grok. ([Video file on GitHub](docs/media/elesync-demo.mp4).)
+
+![EleSync Home: active project, connected assistants, and vault stats](docs/screenshots/dashboard-home.png)
 
 ![Project AI Access: choose which assistants can see each project](docs/screenshots/dashboard-project-access.png)
 
@@ -58,15 +60,72 @@ for a single client. EleSync is the workspace those assistants share.
 
 | | Built-in assistant memory | Typical MCP memory tools | EleSync |
 | --- | --- | --- | --- |
-| Where it lives | Vendor cloud, one assistant | Usually one local store for one client | Local vault of plain Markdown files you can open in Git or Obsidian |
+| Where it lives | Vendor cloud, one assistant | Usually one local store for one client | Local encrypted notes and an in-memory search index |
 | Switching assistants | Start over, or paste context by hand | Often tied to the client that wrote the notes | Start in Claude, continue in ChatGPT or Grok from the same project |
 | Access control | Product-wide memory settings | Often all-or-nothing | Per-project read/write grants, with instant revoke |
 | Conflicting facts | Easy to miss | Rarely surfaced | Contradiction detection across assistants |
 | AI-proposed decisions | Written immediately | Usually written immediately | Human approval on the dashboard before a proposal becomes durable |
 
-EleSync stores notes and the search index locally. **Vaults are plaintext by default**;
-optional at-rest encryption is available. Back up your vault, and use project boundaries,
-scopes and read-only grants to limit assistant access.
+Start with `ele web` in an interactive terminal or open the desktop app. For a new empty
+vault, create one owner username and a master password of at least 12 characters.
+Unlock with that password and use the same credentials for dashboard sign-in.
+Save and confirm the offline recovery key during setup. In the desktop app, choose **Copy recovery key**, save it separately in a password manager, then paste the saved key into the confirmation field. Clipboard history may retain a copy. Notes and project records are
+encrypted at rest. The search index stays in memory. Usernames, file names and
+operational metadata remain visible. Explicit exports may contain plaintext.
+Custom templates in encrypted vaults use encrypted files with opaque filenames.
+Dashboard uploads are parsed in memory. Private responses instruct browsers not to
+store them. Old browser caches and audit logs may still contain prior data.
+USB credential setup requires secure OS storage to save a password. The previous
+plaintext opt-in is ignored. Use project boundaries, scopes and read-only grants to limit assistant access.
+
+### Upgrading an existing plaintext vault
+
+Version 1.27.0 leaves old vaults in plaintext. Starting with 1.27.1, the dashboard
+and interactive CLI require conversion before normal use. MCP and unattended
+clients refuse plaintext vaults. Open the desktop app or run `ele web` locally.
+Stop other copies of EleSync, pause file sync and allow space for several copies.
+Authenticate as an existing administrator if prompted. Choose your new owner
+password, save the offline recovery key and confirm it. Cancelling leaves the
+vault unavailable to the new clients. Old software and separate copies remain readable.
+
+EleSync encrypts an inventory of supported files and opens a separate restore
+copy before replacing originals. It checks every source digest, note count,
+project manifest and custom template. If interrupted after verification, reopen
+the same vault with the migration password. Leave `.migration-pending` intact.
+If a file changed, a link is present or the layout is unfamiliar, stop and preserve
+the whole directory. Do not delete the vault or the pending backup.
+
+After success, copy `.migration-backup` to secure offline storage. To restore,
+copy that folder to another private location and open the copy as a vault with
+the original migration credentials. The backup retains the original unlock
+information after a later password reset. Sessions, prior accounts, tokens,
+audit records, local settings and older managed archives are retired into
+encrypted files under `legacy/`. They are not automatically reactivated.
+Reconnect clients and review project access. Backups on the same drive cannot
+protect against disk failure.
+
+Cleanup removes supported plaintext files by name. It cannot erase old exports,
+sync history, filesystem snapshots, browser caches or recoverable disk blocks.
+Use full-disk encryption and review external copies separately.
+
+### Recover an encrypted owner vault
+
+Store the recovery key separately from the vault. Anyone with both can open it.
+Use a private terminal without session recording. Close EleSync and its connectors first.
+
+- Forgot the password? Run `ele recover` or choose recovery after a failed desktop unlock.
+  Enter your recovery key, choose a new password, and save and confirm the replacement key.
+- Lost the recovery key? Run `ele recovery-key` with your current password to replace it.
+  This command also enrolls a pre-recovery encrypted owner vault.
+- Restart EleSync, sign in with the same username and new password, and update any
+  saved connector credentials. Dashboard sessions expire on reset. Revoke external
+  grants separately if needed.
+
+A reset changes the credentials protecting the vault key. It does not re-encrypt the
+notes, revoke previously copied keys, or change historical backups. Old credentials
+can still open matching old copies. Keep a complete backup including vault.json and
+hidden files. A recovery key alone cannot reconstruct a lost vault or open a standalone
+archive. With neither credential there is no remote reset.
 
 ## Try it in 60 seconds
 
@@ -106,7 +165,7 @@ See [SETUP.md](SETUP.md) and [SECURITY.md](SECURITY.md) for details.
 ## Install
 
 Every release on the [releases page](https://github.com/darknodebros/elesync/releases/latest)
-has a Windows installer, Linux executables, and a Python package. Pick the path for your system.
+has a Windows installer, Linux and macOS executables, and a Python package. Pick the path for your system.
 
 ### Windows: easiest path
 
@@ -155,7 +214,44 @@ Verify downloads against the release's `SHA256SUMS` before running them. For exa
 grep -E '  (ele-linux|EleSync-linux)$' SHA256SUMS | sha256sum --check
 ```
 
-### macOS, other systems, and Python users
+### macOS (Apple Silicon)
+
+Download `ele-macos` and `EleSync-macos.zip` from the
+[latest release](https://github.com/darknodebros/elesync/releases/latest).
+These standalone builds target Apple Silicon. Intel Macs should use the Python install below.
+No Python installation is required for the standalone binaries.
+
+```bash
+chmod +x ele-macos
+./ele-macos --version
+./ele-macos web
+```
+
+The GUI app is inside the zip:
+
+```bash
+unzip EleSync-macos.zip
+open EleSync.app
+```
+
+The macOS builds are not notarized unless a release note says otherwise. If Gatekeeper
+blocks the download, clear the quarantine flag after verifying `SHA256SUMS`:
+
+```bash
+xattr -d com.apple.quarantine ele-macos EleSync.app
+```
+
+Verify with `shasum -a 256` (macOS does not ship GNU `sha256sum`):
+
+```bash
+grep -E '  (ele-macos|EleSync-macos.zip)$' SHA256SUMS | shasum -a 256 --check
+```
+
+A Homebrew tap formula lives in `packaging/homebrew/elesync.rb`. After a maintainer
+publishes the tap, install with `brew install elesync`. Until then, use the release
+binaries or pipx.
+
+### Other systems and Python users
 
 Requires Python 3.11 or newer. Install from [PyPI](https://pypi.org/project/elesync/) with
 [pipx](https://pipx.pypa.io/):
@@ -181,6 +277,22 @@ ele web
 
 You can also use `pip install .` inside the clone.
 
+### Docker Compose (self-host)
+
+From a clone, set a dashboard password and start the stack. The vault is stored in a
+named volume, and port 7477 is published on `127.0.0.1` only:
+
+```bash
+git clone https://github.com/darknodebros/elesync.git
+cd elesync
+ELESYNC_WEB_PASSWORD='choose-a-strong-password' docker compose up --build
+```
+
+Open `http://127.0.0.1:7477` and sign in as `admin` with that password. Keep the
+Compose bind on loopback. Publishing `0.0.0.0:7477` would expose the dashboard on
+the network; use TLS and a reverse proxy if you need remote access. See
+[SETUP.md](SETUP.md) for bind, volume, and login details.
+
 ## First AI connection: local MCP
 
 The first win is a local assistant on the same computer: Claude Desktop, Claude Code,
@@ -205,17 +317,26 @@ This entry is project-bound. Memories saved through it are attached to the selec
 It can coexist with a general `elesync` entry; remove or disable the general entry when you
 need strict project-only visibility.
 
-For Cursor or another local coding assistant:
+For Cursor, Claude Code, Windsurf, or Claude Desktop:
 
 ```bash
-ele connect cursor
-ele onboard
+ele --vault ~/EleSyncVault connect cursor
+ele --vault ~/EleSyncVault connect claude-code
+ele --vault ~/EleSyncVault connect windsurf
+ele --vault ~/EleSyncVault connect claude
 ```
 
-Those commands print the local setup and restart step. Local stdio needs no public URL,
-tunnel, or OAuth.
+Each command detects that client's MCP config on Linux, macOS, or Windows, backs up
+any existing file, merges the EleSync server without removing other MCP servers, and
+prints the restart step. Preview the change with `--dry-run`. Local stdio needs no
+public URL, tunnel, or OAuth. `ele onboard` remains available for Claude Desktop
+project-scoped entries.
 
 ## Remote assistants (HTTPS / OAuth)
+
+[Set up ChatGPT and Claude login](docs/managed-connectors.md). Desktop packages include the connector runtime. Start it from AI collaborators and point your HTTPS proxy to the restricted gateway.
+
+[Set up ChatGPT and Claude OAuth login](docs/managed-connectors.md) with one encrypted vault and separate project grants.
 
 ChatGPT, Gemini, Grok, Perplexity, Copilot, DeepSeek, and other remote assistants are a
 separate path. They require a public HTTPS origin and provider authorization. Use the
@@ -339,11 +460,11 @@ Common fixes:
 
 ## Project status
 
-EleSync is at **1.25.0** (1303 tests in the development suite). EleSync is in free public beta. The current product focus is stabilization:
+EleSync is at **1.27.2** (1382 tests in the development suite). EleSync is free and open-source under Apache-2.0. The current product focus is stabilization:
 bug fixing, UX polish, documentation, first-run completion, privacy clarity, and reliability.
 
 ## License
 
 EleSync is licensed under the [Apache License 2.0](LICENSE).
 
-Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Public-beta builds previously released under the EleSync Public Beta License remain governed by the license attached to those specific releases.
+Historical versions of EleSync that were previously released under the MIT License remain governed by the licenses attached to those specific releases. Earlier builds released under a previous EleSync license remain governed by the license attached to those specific releases.

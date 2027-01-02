@@ -6,6 +6,89 @@ All notable changes to EleSync are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-31
+
+### Fixed
+
+- Desktop setup, vault migration and password recovery now show a selectable recovery key with Copy and Paste buttons. You can retry confirmation without starting over. Save the key separately before confirming. Clipboard history may retain a copy.
+
+## [1.27.1] - 2026-12-29
+
+### Security
+
+- Require local migration of recognized plaintext vaults before dashboard, CLI and MCP use. Verify an encrypted restore before cleanup and resume interrupted conversions. See the [upgrade instructions](README.md#upgrading-an-existing-plaintext-vault).
+
+### Changed
+
+- Updated the Homebrew formula template to the published 1.27.0 macOS and Linux binaries and their SHA-256 digests. The bundled connector runtime is unchanged.
+
+## [1.27.0] - 2026-12-29
+
+### Added
+
+- Encrypted owner setup and offline recovery for new vaults. Existing plaintext vaults are not automatically migrated.
+- ChatGPT and Claude project OAuth login with bundled desktop connector workers and an optional POSIX CLI supervisor. See [setup](docs/managed-connectors.md).
+- Project grant attribution, scoped recall auditing and consistent project denial errors. The connector uses the provider from the grant when saving memories.
+
+### Fixed
+
+- Pre-launch audit ES-01 through ES-26: Docker dashboard user creation matches exact usernames, bcrypt accepts long passwords without breaking existing hashes, macOS archives keep bundle symlinks and notarize the CLI, ZIP imports stream bounded decompressed bytes, Homebrew hashes match the published 1.26.1 release, dashboard CSP no longer allows inline scripts, MCP proxy/OAuth/rclone/Gemini/tunnel/REST/auth hardening, website favicon/robots/sitemap/version copy, and related packaging metadata.
+
+## [1.26.1] - 2026-12-24
+
+EleSync 1.26.1 is a security and reliability patch for the dashboard, CLI, MCP wiring, packaging, and release workflow.
+
+### Fixed
+
+- `ele web` reports a busy port, missing TLS files, and a file-as-vault path without a raw traceback, and closes the vault store if startup fails.
+- Dashboard sign-in throttling is keyed by client IP and username, refuses to evict active lockouts, and rate-limits username flooding from one address.
+- `/api/connect/verify` blocks private, loopback, link-local, reserved, and multicast destinations by default, and strips Bearer tokens on non-HTTPS URLs.
+- Dashboard and login responses send baseline security headers, a Content-Security-Policy that matches the current HTML/JS/CSS, and a generic `EleSync` Server header.
+- `ele web` handles `SIGTERM` through the normal shutdown path, prints bracketed IPv6 URLs, and cancels the browser-open timer on exit.
+- `ele doctor` checks `index.db` with `PRAGMA quick_check`, warns when port 7477 is already bound, and survives malformed or non-UTF-8 client configs.
+- Encrypted `ele web` startups refuse to run without PyNaCl, reject missing vault metadata, and verify the derived key before serving.
+- MCP config writes refuse to overwrite corrupt files unless `--force` is set, write atomically with owner-only permissions, and keep timestamped backups.
+- USB attach stores passphrases in the OS credential store when available, requires an explicit opt-in before writing a plaintext fallback, and understands the supported client config schemas.
+- Dashboard user files, session files, and API keys take a cross-process exclusive lock and create temp files with owner-only permissions.
+- The CLI prints concise operational errors, including vault-index recovery guidance, unless `--debug` or `ELESYNC_DEBUG=1` is set.
+- Share-target payloads are capped, and unused OAuth client registrations are pruned before the 128-client limit rejects a new client.
+- Companion tunnel startup no longer holds its lock during the public-URL poll, and documents the trust-on-first-use SSH host-key trade-off.
+- The Homebrew formula guards Linux Intel vs ARM, Docker installs from the lockfile, logout cookies keep `Secure` on HTTPS, and Windows USB eject reports PowerShell failures.
+- The Home hero in the default Cosmic theme shows the gold elephant again, and the live knowledge graph is restored behind the active-project card.
+- The installable app now ships explicit 192×192 and 512×512 PNG icons, including maskable copies, so Chromium and Brave can install EleSync instead of showing a letter fallback.
+
+### Security
+
+- Pairing QR generation switched to zero-dependency `segno`, removing Pillow from the core install and standalone binaries.
+- Release workflow permissions default to `contents: read`, with `contents: write` limited to the jobs that create, upload, or publish a GitHub Release.
+- Ruff now targets Python 3.11 to match `requires-python`.
+
+## [1.26.0] - 2026-12-24
+
+EleSync 1.26.0 ships Apple Silicon macOS builds, one-command MCP client wiring, Docker Compose self-hosting, and a visual refresh of the dashboard and website.
+
+### Added
+
+- Apple Silicon macOS release builds (`ele-macos`, `EleSync-macos.zip`) in the release workflow, with a smoke test, portable SHA-256 checksums, and a Homebrew formula at `packaging/homebrew/elesync.rb`.
+- Docker Compose files for self-hosting the dashboard on loopback with a persistent vault volume.
+- `ele connect` now wires Claude Desktop (`claude`), Claude Code (`claude-code`), Cursor, and Windsurf in one command. It detects the client MCP config on Linux, macOS, and Windows, writes a timestamped backup, merges the EleSync server without removing other MCP servers, and supports `--dry-run` plus the global `--vault` flag.
+
+### Changed
+
+- Website, README, and security notes now describe EleSync as free and open-source under Apache-2.0. Public-beta banners, download CTAs, and stale Connect-release notices are removed.
+- Removed unused Windows code-signing attribution from the website, README, setup guide, security notes, and GitHub Release notes. Current releases are unsigned; verify downloads against `SHA256SUMS`.
+- Local web dashboard: Home shows the active-project card, the sidebar is 204px so labels stay on one line, Memories cards span the row with ellipsis previews, Home collaborators collapse behind Connect, the theme switch names Graphite and Violet, mobile project tabs stay on one scrolling row, and empty Home and Graph states offer Import and New project.
+- elesync.dev: styled security advisory, mobile header with a visible Download button, a real Home screenshot, product-frame demo poster and OG image, wrapped mobile commands, and self-hosted Geist.
+- README screenshots were refreshed, including the Home screenshot, AI Access screenshot, and product-frame demo thumbnail.
+
+### Fixed
+
+- Windows OAuth client registration no longer crashes when several processes initialize the shared `.oauth.lock` file at the same time. The lock helper waits until the lock byte exists instead of writing into a range another process already holds.
+
+### Security
+
+- Pillow 13.0.0 still has no patched release for CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9. CI continues to ignore only that advisory until Pillow 13.1.0 ships.
+
 ## [1.25.0] - 2026-12-24
 
 EleSync 1.25.0 is the Apache-2.0 public launch.

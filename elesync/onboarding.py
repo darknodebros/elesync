@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sqlite3
 import sys
+import tempfile
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 SERVER_KEY = "elesync"
@@ -25,9 +27,18 @@ _IS_WINDOWS = os.name == "nt"
 # expects.  ``default_config_path_for_target`` returns the best-guess path;
 SUPPORTED_TARGETS: list[str] = [
     "claude-desktop",
+    "claude-code",
+    "cursor",
+    "windsurf",
     "generic",
 ]
-AUTO_CONNECT_TARGETS: tuple[str, ...] = ("claude-desktop",)
+AUTO_CONNECT_TARGETS: tuple[str, ...] = (
+    "claude-desktop",
+    "claude-code",
+    "cursor",
+    "windsurf",
+)
+_MCP_SERVERS_TARGETS = frozenset({"claude-desktop", "claude-code", "cursor", "windsurf"})
 
 
 def _default_claude_desktop_path() -> Path:
@@ -70,10 +81,31 @@ def _default_vscode_path() -> Path:
     return Path.home() / ".config/Code/User/settings.json"
 
 
+def _default_claude_code_path() -> Path:
+    """Claude Code user-scoped MCP config (`~/.claude.json` on every OS)."""
+    override = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    if override:
+        return Path(override).expanduser() / ".claude.json"
+    return Path.home() / ".claude.json"
+
+
+def _default_cursor_path() -> Path:
+    """Cursor global MCP config."""
+    return Path.home() / ".cursor" / "mcp.json"
+
+
+def _default_windsurf_path() -> Path:
+    """Windsurf / Devin Desktop MCP config."""
+    return Path.home() / ".codeium" / "windsurf" / "mcp_config.json"
+
+
 def default_config_path_for_target(target: str) -> Path:
     """Return the default config file path for *target*."""
     lookup: dict[str, Callable[[], Path]] = {
         "claude-desktop": _default_claude_desktop_path,
+        "claude-code": _default_claude_code_path,
+        "cursor": _default_cursor_path,
+        "windsurf": _default_windsurf_path,
     }
     fn = lookup.get(target)
     if fn is None:
@@ -95,6 +127,9 @@ def default_client_config_path() -> Path:
 # clients are listed first so the UI shows them in priority order.
 _LOCAL_CLIENT_LABELS: dict[str, str] = {
     "claude-desktop": "Claude Desktop",
+    "claude-code": "Claude Code",
+    "cursor": "Cursor",
+    "windsurf": "Windsurf",
 }
 
 
@@ -119,8 +154,16 @@ def detect_local_clients() -> list[dict]:
         cfg_path = default_config_path_for_target(target)
         # The parent dir existing means the app has been installed and run.
         # The config file itself may not exist yet — that's fine, wire_client_config
-        # creates it.
-        if cfg_path.parent.is_dir():
+        # creates it. Claude Code stores user MCP servers in ~/.claude.json, whose
+        # parent is the home directory, so treat ~/.claude or an existing config
+        # file as the install signal instead.
+        installed = cfg_path.parent.is_dir()
+        if target == "claude-code":
+            installed = cfg_path.is_file() or (Path.home() / ".claude").is_dir()
+            override = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+            if override:
+                installed = installed or Path(override).expanduser().is_dir()
+        if installed:
             found.append(
                 {
                     "target": target,
@@ -220,7 +263,11 @@ def build_client_config(
     """Wrap a raw *entry* (from ``server_entry``) in the JSON envelope the
     *target* client expects.  Returns a dict ready for ``json.dumps``."""
 
-    if target == "claude-desktop":
+    if target == "claude-code":
+        typed = dict(entry)
+        typed.setdefault("type", "stdio")
+        return {"mcpServers": {name: typed}}
+    if target in _MCP_SERVERS_TARGETS or target == "claude-desktop":
         return {"mcpServers": {name: entry}}
 
     # generic — use the standard mcpServers shape
@@ -245,12 +292,41 @@ def print_snippet_for_target(
     blob = build_client_config(target, entry, name=name)
 
     config_hints: dict[str, str] = {
-        "claude-desktop": "MCP client config",
+        "claude-desktop": "Claude Desktop's MCP config",
+        "claude-code": "Claude Code's ~/.claude.json",
+        "cursor": "Cursor's MCP config",
+        "windsurf": "Windsurf's MCP config",
         "generic": "your MCP client config",
     }
     hint = config_hints.get(target, "your MCP client config")
     header = f"Add this to {hint}:\n"
     return header + "\n" + json.dumps(blob, indent=2)
+
+
+def _restrict_owner_only(path: Path) -> None:
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _atomic_write_bytes(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        _restrict_owner_only(path)
+    except Exception:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    _atomic_write_bytes(path, text.encode("utf-8"))
 
 
 def wire_client_config(
@@ -263,11 +339,13 @@ def wire_client_config(
     project_id: str | None = None,
     target: str = "claude-desktop",
     audit: bool = True,
+    dry_run: bool = False,
+    force: bool = False,
 ) -> dict:
     """Idempotently add our MCP server to an MCP client config file.
 
     Creates the file if absent, backs up an existing one, preserves other servers,
-    and tolerates an existing-but-corrupt config without crashing. Returns a small
+    and refuses to overwrite a corrupt config unless ``force=True``. Returns a small
     result dict describing what happened (handy for tests and for the CLI message).
 
     `name` lets you register more than one EleSync entry in a single client — e.g.
@@ -277,25 +355,46 @@ def wire_client_config(
     `target` selects the JSON envelope format for the client (see
     ``SUPPORTED_TARGETS``). The default (``claude-desktop``) preserves backward
     compatibility.
+
+    `dry_run` computes the merged config without creating directories, backups,
+    or writing the file.
+
+    Corrupt or unreadable configs are left untouched unless ``force=True``.
     """
     config_path = Path(config_path)
-    config_path.parent.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: dict = {}
     backed_up = False
     if config_path.exists():
         try:
-            existing = json.loads(config_path.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict):
-                existing = {}
-        except (json.JSONDecodeError, OSError):
-            existing = {}  # corrupt: we'll back it up and start clean
-        # Use a timestamped backup so repeated onboarding runs don't overwrite
-        # the original backup and the user can always recover the first version.
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        backup = config_path.with_suffix(f".{ts}.bak")
-        backup.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
-        backed_up = True
+            raw = config_path.read_text(encoding="utf-8")
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                raise ValueError("MCP client config must be a JSON object")
+            existing = parsed
+        except PermissionError:
+            raise
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, OSError) as exc:
+            if not force:
+                raise ValueError(
+                    f"{config_path} could not be parsed ({exc}). "
+                    "Fix the file or re-run with --force to replace it after a backup."
+                ) from exc
+            existing = {}
+            raw = None
+        if not dry_run:
+            # Use a timestamped backup so repeated onboarding runs don't overwrite
+            # the original backup and the user can always recover the first version.
+            ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+            backup = config_path.with_name(f"{config_path.name}.{ts}.bak")
+            payload = raw if raw is not None else config_path.read_bytes()
+            if isinstance(payload, str):
+                _atomic_write_text(backup, payload)
+            else:
+                _atomic_write_bytes(backup, payload)
+            backed_up = True
 
     entry = server_entry(
         vault_dir,
@@ -307,10 +406,13 @@ def wire_client_config(
     )
     if project_id and target == "claude-desktop":
         entry["env"]["ELESYNC_PROJECT_PROVIDER"] = "claude"
+    if target == "claude-code":
+        entry = dict(entry)
+        entry.setdefault("type", "stdio")
     already = False
 
-    if target in ("claude-desktop", "cursor", "windsurf"):
-        # All three use { "mcpServers": { "<name>": entry } }
+    if target in _MCP_SERVERS_TARGETS:
+        # These clients use { "mcpServers": { "<name>": entry } }
         servers = existing.get("mcpServers")
         if not isinstance(servers, dict):
             servers = {}
@@ -390,12 +492,15 @@ def wire_client_config(
         servers[name] = entry
         existing["mcpServers"] = servers
 
-    config_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    if not dry_run:
+        _atomic_write_text(config_path, json.dumps(existing, indent=2) + "\n")
     return {
         "config_path": str(config_path),
         "backed_up": backed_up,
         "updated_existing": already,
         "server_key": name,
+        "dry_run": dry_run,
+        "config": existing,
     }
 
 
@@ -493,12 +598,13 @@ def run_doctor(vault_dir: str, config_path: Path | None = None) -> list[tuple[st
     # Python version
     v = sys.version_info
     ok = (v.major, v.minor) >= (3, 11)
-    results.append(("PASS" if ok else "FAIL", "Python >= 3.11", f"{v.major}.{v.minor}.{v.micro}"))
+    ver = f"{v.major}.{v.minor}.{v.micro}"
+    results.append(("PASS" if ok else "FAIL", "Python version", f"{ver} (min 3.11)"))
 
     # Vault dir writable
     vp = Path(vault_dir).expanduser()
     try:
-        (vp / "notes").mkdir(parents=True, exist_ok=True)
+        vp.mkdir(parents=True, exist_ok=True)
         probe = vp / ".write_probe"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
@@ -517,6 +623,53 @@ def run_doctor(vault_dir: str, config_path: Path | None = None) -> list[tuple[st
             ("WARN", "SQLite FTS5 search", "not compiled in — falls back to LIKE (still works)")
         )
 
+    index_db = vp / "index.db"
+    if index_db.is_file():
+        try:
+            con = sqlite3.connect(f"file:{index_db}?mode=ro", uri=True)
+            try:
+                row = con.execute("PRAGMA quick_check").fetchone()
+            finally:
+                con.close()
+            if row and row[0] == "ok":
+                results.append(("PASS", "Vault index", str(index_db)))
+            else:
+                detail = row[0] if row else "no result"
+                results.append(
+                    (
+                        "FAIL",
+                        "Vault index",
+                        f"{index_db} failed quick_check ({detail}); delete it and run ele reindex",
+                    )
+                )
+        except sqlite3.DatabaseError as exc:
+            results.append(
+                (
+                    "FAIL",
+                    "Vault index",
+                    f"{index_db} is corrupt ({exc}); delete it and run ele reindex",
+                )
+            )
+        except OSError as exc:
+            results.append(("WARN", "Vault index", f"{index_db} could not be checked: {exc}"))
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as port_probe:
+            port_probe.settimeout(0.2)
+            in_use = port_probe.connect_ex(("127.0.0.1", 7477)) == 0
+    except OSError:
+        in_use = False
+    if in_use:
+        results.append(
+            (
+                "WARN",
+                "Dashboard port 7477",
+                "already bound — EleSync may already be running; use ele web --port <other> if needed",
+            )
+        )
+    else:
+        results.append(("PASS", "Dashboard port 7477", "available"))
+
     # MCP SDK — version + import check. The 1.20.3 release was broken by mcp
     # 2.0.0 (it renamed FastMCP → MCPServer and moved imports), so we verify the
     # installed version is in the supported range AND that FastMCP actually
@@ -531,20 +684,27 @@ def run_doctor(vault_dir: str, config_path: Path | None = None) -> list[tuple[st
     if cp.exists():
         try:
             cfg = json.loads(cp.read_text(encoding="utf-8"))
-            entry = cfg.get("mcpServers", {}).get(SERVER_KEY)
-            if entry is not None:
-                grant_env = (entry.get("env") or {}).get("ELESYNC_SCOPES")
-                scope_note = f" — scope: {grant_env}" if grant_env else ""
-                results.append(("PASS", "MCP client config wired", f"{cp}{scope_note}"))
+            if not isinstance(cfg, dict):
+                results.append(("WARN", "MCP client config wired", f"{cp} is not a JSON object"))
             else:
-                results.append(
-                    (
-                        "WARN",
-                        "MCP client config wired",
-                        f"{cp} exists but has no '{SERVER_KEY}' — run: ele onboard",
+                servers = cfg.get("mcpServers")
+                if not isinstance(servers, dict):
+                    servers = {}
+                entry = servers.get(SERVER_KEY)
+                if isinstance(entry, dict):
+                    env = entry.get("env")
+                    grant_env = env.get("ELESYNC_SCOPES") if isinstance(env, dict) else None
+                    scope_note = f" — scope: {grant_env}" if grant_env else ""
+                    results.append(("PASS", "MCP client config wired", f"{cp}{scope_note}"))
+                else:
+                    results.append(
+                        (
+                            "WARN",
+                            "MCP client config wired",
+                            f"{cp} exists but has no '{SERVER_KEY}' — run: ele onboard",
+                        )
                     )
-                )
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             results.append(("WARN", "MCP client config wired", f"{cp} unreadable"))
     else:
         results.append(
@@ -563,7 +723,7 @@ def _config_has_wired_entry(config_path: Path, vault_dir: str) -> bool:
         return False
     try:
         cfg = json.loads(config_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
         return False
     if not isinstance(cfg, dict):
         return False
@@ -585,14 +745,17 @@ def fix_doctor(vault_dir: str, config_path: Path | None = None) -> list[str]:
         fixes.append(f"Created vault directory {vp}")
 
     notes_dir = vp / "notes"
-    if not notes_dir.exists():
+    if not notes_dir.exists() and (vp / "meta.json").exists():
         notes_dir.mkdir(parents=True, exist_ok=True)
         fixes.append(f"Created notes directory {notes_dir}")
 
     cp = Path(config_path) if config_path else default_client_config_path()
     if not _config_has_wired_entry(cp, vault_dir):
-        wire_client_config(cp, vault_dir=vault_dir)
-        fixes.append(f"Wired MCP client config at {cp}")
+        try:
+            wire_client_config(cp, vault_dir=vault_dir)
+            fixes.append(f"Wired MCP client config at {cp}")
+        except (OSError, ValueError) as exc:
+            fixes.append(f"Could not wire MCP client config at {cp}: {exc}")
 
     return fixes
 

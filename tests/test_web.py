@@ -233,6 +233,7 @@ class TestStaticRoutes(WebServerTestCase):
             self.assertIn("<html", body.lower())
             self.assertIn('id="workspace-heading"', body)
             self.assertIn('id="overview-active-project"', body)
+            self.assertIn('<canvas id="home-graph"', body)
             self.assertIn('id="overview-collaborators"', body)
             self.assertIn('id="workspace-projects-heading"', body)
             self.assertIn('class="pairing-page"', body)
@@ -271,9 +272,28 @@ class TestStaticRoutes(WebServerTestCase):
         self.assertIn("async function api(", api_script)
 
     def test_pwa_assets_are_served(self):
-        for path in ("/static/manifest.json", "/service-worker.js", "/static/dashboard-pwa.js"):
+        expected = {
+            "/static/manifest.json": "application/manifest+json",
+            "/service-worker.js": "text/javascript",
+            "/static/dashboard-pwa.js": "text/javascript",
+            "/static/elesync-icon-192.png": "image/png",
+            "/static/elesync-icon-512.png": "image/png",
+            "/static/elesync-icon-192-maskable.png": "image/png",
+            "/static/elesync-icon-512-maskable.png": "image/png",
+        }
+        for path, content_type in expected.items():
             with self.subTest(path=path), urlopen(_url(self.port, path), timeout=5) as r:
                 self.assertEqual(r.status, 200)
+                self.assertIn(content_type, r.headers.get("Content-Type", ""))
+                if path == "/service-worker.js":
+                    self.assertEqual(r.headers.get("Service-Worker-Allowed"), "/")
+        with urlopen(_url(self.port, "/"), timeout=5) as r:
+            csp = r.headers.get("Content-Security-Policy", "")
+        self.assertIn("manifest-src 'self'", csp)
+        self.assertIn("worker-src 'self'", csp)
+        self.assertIn("img-src 'self' data:", csp)
+        self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
 
     def test_whatsapp_review_requires_an_explicit_dismissal(self):
         """An accidental outside click must not discard a pending chat import."""
@@ -282,10 +302,10 @@ class TestStaticRoutes(WebServerTestCase):
 
         self.assertIn('id="whatsapp-review-dialog"', html)
         self.assertNotIn(
-            'id="whatsapp-review-dialog" onclick="if(event.target===this)closeWhatsAppReview()"',
+            'id="whatsapp-review-dialog" data-onclick="if(event.target===this)closeWhatsAppReview()"',
             html,
         )
-        self.assertIn('onclick="closeWhatsAppReview()">Dismiss import</button>', html)
+        self.assertIn('data-onclick="closeWhatsAppReview()">Dismiss import</button>', html)
 
     def test_file_picker_is_cleared_for_same_file_retries(self):
         with urlopen(_url(self.port, "/static/dashboard-import.js"), timeout=5) as response:
@@ -568,7 +588,7 @@ class TestStaticRoutes(WebServerTestCase):
 
         with urlopen(_url(self.port, "/"), timeout=5) as r:
             html = r.read().decode()
-        self.assertIn('src="/static/elesync-main-logo.webp"', html)
+        self.assertIn('src="/static/elesync-main-logo-cosmic.webp"', html)
         self.assertIn('<link rel="icon" href="/static/elesync-favicon-cosmic.png"', html)
         static = Path(web_mod.__file__).parent / "static"
         for name, limit in (
@@ -579,6 +599,11 @@ class TestStaticRoutes(WebServerTestCase):
             ("elesync-main-logo-cosmic.webp", 100_000),
             ("elesync-favicon-cosmic.png", 20_000),
             ("elesync-main-logo-cosmic.png", 400_000),
+            ("elesync-ui-elephant-v2-cosmic.webp", 200_000),
+            ("elesync-icon-192.png", 120_000),
+            ("elesync-icon-512.png", 400_000),
+            ("elesync-icon-192-maskable.png", 120_000),
+            ("elesync-icon-512-maskable.png", 400_000),
         ):
             self.assertLess((static / name).stat().st_size, limit, name)
 
@@ -590,13 +615,19 @@ class TestStaticRoutes(WebServerTestCase):
         static = Path(web_mod.__file__).parent / "static"
         theme = (static / "dashboard-theme.js").read_text(encoding="utf-8")
         swapped = re.findall(r"'(/static/[\w.-]+-cosmic\.(?:png|webp))'", theme)
-        self.assertEqual(len(swapped), 3, theme)
+        self.assertEqual(len(swapped), 5, theme)
         for path in swapped:
             with urlopen(_url(self.port, path), timeout=5) as r:
                 self.assertEqual(r.status, 200, path)
         cosmic_css = (static / "dashboard-theme-cosmic.css").read_text(encoding="utf-8")
         self.assertNotIn("hue-rotate", cosmic_css)
         self.assertIn("elesync-main-logo-cosmic.webp", cosmic_css)
+        self.assertIn(
+            'html[data-theme="cosmic"] .cc-command-grid .cc-active-project::after',
+            cosmic_css,
+        )
+        self.assertIn("background-image: url('/static/elesync-main-logo-cosmic.webp')", cosmic_css)
+        self.assertNotIn("elesync-main-logo.webp", cosmic_css)
 
     def test_no_dashboard_text_is_smaller_than_11px(self):
         # 65% of the Home screen's text was 8-10px at every window width.
@@ -1870,6 +1901,9 @@ class _VaultSwitchCase(WebServerTestCase):
         self.addCleanup(tmp.cleanup)
         p = Path(tmp.name)
         MemoryStore(p).close()  # materialise the vault (notes/, index.db, meta)
+        from elesync.migration import migrate
+
+        migrate(p, "test-switch-password")
         return str(p)
 
 
@@ -1893,7 +1927,11 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_vault_dir_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"vault_dir": target})
+        code, data = _post(
+            self.port,
+            "/api/vault/switch",
+            {"vault_dir": target, "passphrase": "test-switch-password"},
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
         self.assertIn("stats", data)
@@ -1906,7 +1944,9 @@ class TestVaultSwitch(_VaultSwitchCase):
 
     def test_switch_with_path_fallback_key(self):
         target = self._make_vault()
-        code, data = _post(self.port, "/api/vault/switch", {"path": target})
+        code, data = _post(
+            self.port, "/api/vault/switch", {"path": target, "passphrase": "test-switch-password"}
+        )
         self.assertEqual(code, 200)
         self.assertEqual(data["vault_dir"], target)
 
@@ -1917,7 +1957,7 @@ class TestVaultSwitchStaysOnThisComputer(_VaultSwitchCase):
     vault on this computer, so a switch must come from this computer itself."""
 
     def _switch(self, target: str, headers: dict, path: str = "/api/vault/switch"):
-        body = json.dumps({"vault_dir": target}).encode()
+        body = json.dumps({"vault_dir": target, "passphrase": "test-switch-password"}).encode()
         return _raw(self.port, "POST", path, {"Content-Type": "application/json", **headers}, body)
 
     def _assert_not_switched(self, status: int):
@@ -2052,7 +2092,7 @@ class TestBackupNow(WebServerTestCase):
         for name in ("dashboard.js", "dashboard-connect.js"):
             with urlopen(_url(self.port, f"/static/{name}"), timeout=5) as r:
                 scripts[name] = r.read().decode()
-        self.assertIn('onclick="backupNow(this)">Back up now</button>', html)
+        self.assertIn('data-onclick="backupNow(this)">Back up now</button>', html)
         self.assertNotIn("from a terminal: ele backup", scripts["dashboard.js"])
         self.assertNotIn("Create a new one with: ele backup", scripts["dashboard.js"])
         self.assertNotIn("run ele backup", scripts["dashboard-connect.js"])
@@ -2253,7 +2293,10 @@ class TestConnectAPI(unittest.TestCase):
         self.assertIn("--transport http --port 9000", plan["serve_command"])
         self.assertIn("Authorization", " ".join(plan["steps"]))
         cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
-        self.assertEqual(plan["token"], cfg["http"]["auth"]["token"])
+        from elesync import auth
+
+        self.assertNotIn(plan["token"], self.cfg_path.read_text())
+        self.assertTrue(auth.verify_token(plan["token"], auth.get_configured_token(cfg)))
 
     def test_remote_connect_force_token_rejected_when_env_token_is_set(self):
         from unittest.mock import patch
@@ -2812,8 +2855,9 @@ class TestSignInThrottle(WebServerTestCase):
             self.assertEqual(self._login("wrong"), 401)
         # Locked: even the right password waits, or guessing would continue.
         self.assertEqual(self._login("correct-horse"), 429)
-        count, _ = self.throttle._failures["owner"]
-        self.throttle._failures["owner"] = (count, time.monotonic() - 31)
+        key = self.throttle._user_key("owner", "127.0.0.1")
+        count, _ = self.throttle._failures[key]
+        self.throttle._failures[key] = (count, time.monotonic() - 31)
         self.assertEqual(self._login("correct-horse"), 200)
         # A success starts the count again.
         self.assertEqual(self._login("wrong"), 401)
@@ -2883,7 +2927,9 @@ class TestSecondReviewPolish(WebServerTestCase):
     def test_switch_vault_is_a_button(self):
         with urlopen(_url(self.port, "/"), timeout=5) as r:
             html = r.read().decode()
-        self.assertIn('<button type="button" class="vault-switch" onclick="vaultDialog()">', html)
+        self.assertIn(
+            '<button type="button" class="vault-switch" data-onclick="vaultDialog()">', html
+        )
         self.assertNotIn('<span class="vault-switch"', html)
 
     def test_pairing_qr_is_only_requested_when_a_phone_can_connect(self):
@@ -2904,7 +2950,5 @@ class TestSecondReviewPolish(WebServerTestCase):
         with urlopen(_url(self.port, "/static/dashboard.css"), timeout=5) as r:
             dashboard = r.read().decode()
         self.assertNotIn(".cc-health { flex-wrap:nowrap;", command_center)
-        self.assertIn(
-            "@media (max-width:700px) { .project-tabs { flex-wrap:wrap; overflow-x:visible; } }",
-            dashboard,
-        )
+        self.assertIn(".project-tabs { flex-wrap:nowrap; overflow-x:auto;", dashboard)
+        self.assertNotIn(".project-tabs { flex-wrap:wrap; overflow-x:visible; }", dashboard)

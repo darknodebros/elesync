@@ -13,10 +13,12 @@ mTLS authentication:
 from __future__ import annotations
 
 import datetime
+import hashlib
 import hmac
 import ipaddress
 import os
 import secrets
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -25,24 +27,54 @@ def generate_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def verify_token(request_token: str, stored_token: str) -> bool:
-    """Constant-time comparison to prevent timing attacks."""
-    return hmac.compare_digest(request_token, stored_token)
+@dataclass(frozen=True)
+class TokenVerifier:
+    digest: str
 
 
-def get_configured_token(config: dict | None = None) -> str | None:
-    """Resolve the active auth token.
+def verify_token(request_token: str, stored_token: str | TokenVerifier) -> bool:
+    if not isinstance(request_token, str) or not request_token:
+        return False
+    if isinstance(stored_token, TokenVerifier):
+        actual = hashlib.sha256(request_token.encode()).hexdigest()
+        return hmac.compare_digest(actual, stored_token.digest)
+    return hmac.compare_digest(request_token.encode(), stored_token.encode())
 
-    Priority:
-    1. ELESYNC_TOKEN environment variable
-    2. config["http"]["auth"]["token"]  (from config.json)
-    """
+
+def get_configured_token(config=None):
+    """Environment credentials take precedence. Never return the digest as a bearer."""
     env_token = os.environ.get("ELESYNC_TOKEN")
     if env_token:
         return env_token
-    if config:
-        return config.get("http", {}).get("auth", {}).get("token")
-    return None
+    auth = (config or {}).get("http", {}).get("auth", {})
+    if "token_sha256" in auth:
+        value = auth["token_sha256"]
+        if isinstance(value, str) and len(value) == 64 and value.isascii():
+            return TokenVerifier(value)
+        return None
+    return auth.get("token")
+
+
+def token_present(config):
+    auth = config.get("http", {}).get("auth", {})
+    return bool(auth.get("token") or auth.get("token_sha256"))
+
+
+def issue_token(config, save, *, force=False):
+    """Persist only a verifier for high-entropy server-generated bearer tokens."""
+    if token_present(config) and not force:
+        raise ValueError(
+            "Token already configured. Use your saved token or choose Replace token "
+            "(--force-token). Replacing it disconnects existing clients."
+        )
+    token = generate_token()
+    http = dict(config.get("http", {}))
+    auth = dict(http.get("auth", {}))
+    auth.pop("token", None)
+    auth.update(mode="token", token_sha256=hashlib.sha256(token.encode()).hexdigest())
+    if not save({**config, "http": {**http, "auth": auth}}):
+        raise OSError("EleSync could not save the token verifier.")
+    return token
 
 
 def get_auth_mode(config: dict | None = None) -> str:
@@ -135,7 +167,7 @@ def setup_mtls(cert_dir: str | Path, hosts: list[str] | None = None) -> dict:
     cert_dir = Path(cert_dir)
     cert_dir.mkdir(parents=True, exist_ok=True)
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     one_year = datetime.timedelta(days=365)
 
     def _name(cn: str):

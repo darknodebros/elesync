@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +25,8 @@ def _age(ts: str | None) -> str:
     if not ts:
         return "unknown date"
     try:
-        dt = datetime.fromisoformat(ts.rstrip("Z")).replace(tzinfo=timezone.utc)
-        delta = datetime.now(timezone.utc) - dt
+        dt = datetime.fromisoformat(ts.rstrip("Z")).replace(tzinfo=UTC)
+        delta = datetime.now(UTC) - dt
         days = delta.days
         if days == 0:
             return "today"
@@ -75,10 +75,11 @@ def build_summary(
     short: bool = False,
 ) -> str:
     """Return the formatted summary as a string."""
-    from elesync import default_vault_dir
-    from elesync.store import MemoryStore
+    from argparse import Namespace
 
-    store = MemoryStore(vault_dir=default_vault_dir(vault_dir))
+    from .cli import _store
+
+    store = _store(Namespace(vault=vault_dir))
     try:
         all_items = store.all()
     finally:

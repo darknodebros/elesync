@@ -97,7 +97,10 @@ def get_secret(name: str) -> str | None:
             blob = cast(
                 credential.CredentialBlob, POINTER(c_byte * credential.CredentialBlobSize)
             ).contents
-            return bytes(blob).decode("utf-8")
+            try:
+                return bytes(blob).decode("utf-8")
+            except UnicodeDecodeError:
+                return None
         finally:
             advapi.CredFree(raw)
     try:

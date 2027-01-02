@@ -21,12 +21,26 @@ def config_path() -> Path:
     return base / "EleSync" / "config.json"
 
 
+_CONFIG_CACHE: dict[str, Any] = {"path": None, "mtime": None, "data": {}}
+
+
 def load_config(path: Path | None = None) -> dict[str, Any]:
     path = path or config_path()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    if _CONFIG_CACHE["path"] == str(path) and _CONFIG_CACHE["mtime"] == mtime:
+        cached = _CONFIG_CACHE["data"]
+        return dict(cached) if isinstance(cached, dict) else {}
     if path.exists():
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-            return value if isinstance(value, dict) else {}
+            data = value if isinstance(value, dict) else {}
+            _CONFIG_CACHE["path"] = str(path)
+            _CONFIG_CACHE["mtime"] = mtime
+            _CONFIG_CACHE["data"] = data
+            return dict(data)
         except (json.JSONDecodeError, OSError):
             pass
     return {}
@@ -69,6 +83,14 @@ def save_config(config: Mapping[str, Any], path: Path | None = None) -> bool:
             path.chmod(0o600)
         except OSError:
             pass
+        try:
+            _CONFIG_CACHE["path"] = str(path)
+            _CONFIG_CACHE["mtime"] = path.stat().st_mtime
+            _CONFIG_CACHE["data"] = dict(cfg)
+        except OSError:
+            _CONFIG_CACHE["path"] = None
+            _CONFIG_CACHE["mtime"] = None
+            _CONFIG_CACHE["data"] = {}
     except OSError:
         return False
     return True

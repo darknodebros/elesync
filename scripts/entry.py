@@ -1,5 +1,8 @@
+import multiprocessing
 import sys
 
-import elesync.cli
+multiprocessing.freeze_support()
+
+import elesync.cli  # noqa: E402
 
 sys.exit(elesync.cli.main())

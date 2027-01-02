@@ -39,7 +39,7 @@ import hashlib
 import json
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import archive
@@ -125,7 +125,7 @@ def describe(path) -> dict:
         "format_version": header.get("format_version"),
         "encrypted": bool(header.get("encryption")),
         "sha256": checksum(p),
-        "recorded_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "recorded_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
     }
 
 

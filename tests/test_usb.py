@@ -345,9 +345,7 @@ class TestPatchPassphrase(unittest.TestCase):
         self.assertNotIn("ELESYNC_PASSPHRASE", env)
         self.assertEqual(env["ELESYNC_SERVER_KEY"], "elesync-usb")
 
-    def test_passphrase_falls_back_to_env_when_no_keychain(self):
-        # No OS credential store — write the passphrase to config env as a
-        # last resort so the MCP server can still auto-unlock the vault.
+    def test_passphrase_never_written_when_no_keychain(self):
         from unittest import mock
 
         import elesync.usb as usb_mod
@@ -356,13 +354,15 @@ class TestPatchPassphrase(unittest.TestCase):
             json.dumps({"mcpServers": {"elesync-usb": {"command": "py"}}}),
             encoding="utf-8",
         )
-        with mock.patch(
-            "elesync.credential_store.set_secret",
-            side_effect=OSError("no store"),
+        with (
+            mock.patch(
+                "elesync.credential_store.set_secret",
+                side_effect=OSError("no store"),
+            ),
+            mock.patch.dict(os.environ, {"ELESYNC_ALLOW_PLAINTEXT_PASSPHRASE": "1"}),
         ):
             usb_mod._patch_passphrase_in_config(self.cfg, "elesync-usb", "pw2")
-        env = json.loads(self.cfg.read_text())["mcpServers"]["elesync-usb"]["env"]
-        self.assertEqual(env["ELESYNC_PASSPHRASE"], "pw2")
+        self.assertNotIn("pw2", self.cfg.read_text())
 
 
 # ---------------------------------------------------------------------------

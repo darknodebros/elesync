@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests._env import home_only_env
+from tests.owner_fixture import owner_vault
 
 try:
     import cryptography  # noqa: F401
@@ -167,6 +168,7 @@ class TestBuildServerMtlsWiring(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.vault_dir = self._tmp.name
+        owner_vault(self, self.vault_dir)
         self._built_stores = []
 
     def tearDown(self):
@@ -198,7 +200,11 @@ class TestBuildServerMtlsWiring(unittest.TestCase):
         """Without mTLS config, the runners are the original FastMCP methods."""
         from elesync.mcp_server import build_server
 
-        with patch.dict(os.environ, home_only_env(), clear=True):
+        with patch.dict(
+            os.environ,
+            {**home_only_env(), "ELESYNC_PASSPHRASE": os.environ["ELESYNC_PASSPHRASE"]},
+            clear=True,
+        ):
             mcp = build_server(vault_dir=self.vault_dir)
             self._built_stores.append(mcp.elesync_store)
             # The runners should be the original bound methods (not replaced).

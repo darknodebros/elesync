@@ -112,7 +112,13 @@ class AuthEnabledWebServerTestCase(unittest.TestCase):
 
         cls.vault_tmp = tempfile.TemporaryDirectory()
         vault_path = Path(cls.vault_tmp.name)
-        web_mod._state.store = MemoryStore(vault_path)
+        from elesync import crypto
+
+        salt = crypto.new_salt()
+        ops, mem = crypto.default_limits()
+        key = crypto.derive_key("test-only-password", salt, ops, mem)
+        crypto.write_meta(vault_path, salt, ops, mem)
+        web_mod._state.store = MemoryStore(vault_path, key=key)
         web_mod._state.vault_dir = str(vault_path)
 
         auth_dir = web_mod.web_auth_dir(vault_path)
@@ -502,7 +508,7 @@ class TestAuthenticatedViewerAccess(AuthEnabledWebServerTestCase):
         from tests._env import home_only_env
 
         with mock.patch.dict("os.environ", home_only_env(), clear=True):
-            server = build_server(str(store.vault_dir))
+            server = build_server(str(store.vault_dir), owner_key=store.key)
         self.addCleanup(server.elesync_store.close)
         result = asyncio.run(server.call_tool("project_bootstrap", {"project_id": project_id}))
         content = result[0] if isinstance(result, tuple) else result

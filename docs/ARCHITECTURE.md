@@ -106,7 +106,7 @@ graph TB
 
 #### Web Server (`web.py`)
 - Local web UI at `http://127.0.0.1:7477`
-- Python stdlib `ThreadingHTTPServer`, plus runtime dependencies used by the rest of the product (`qrcode` for pairing codes, `bcrypt` / `cryptography` for auth and encryption)
+- Python stdlib `ThreadingHTTPServer`, plus runtime dependencies used by the rest of the product (`segno` for pairing codes, `bcrypt` / `cryptography` for auth and encryption)
 - Optional password authentication via `web_auth.py`
 - Dashboard covers memories, projects, import, Connect AI, Project Brain approvals, and the phone PWA
 - Serves the REST API under `/api/v1`
@@ -234,9 +234,8 @@ class MemoryItem:
 - Deduplication by content hash
 
 #### Internationalization (`i18n.py`)
-- Message catalog for user-facing strings
-- Language detection from environment
-- Interactive language selection
+- English-only message catalog for user-facing strings
+- `set_language` and `get_language` are no-op stubs kept for call-site compatibility; English is always used
 
 #### USB Support (`usb.py`)
 - Detect and handle vaults on removable drives
@@ -244,7 +243,7 @@ class MemoryItem:
 
 #### Onboarding (`onboarding.py`)
 - Interactive setup wizard
-- MCP client configuration (Claude Desktop, and generic stdio config)
+- MCP client configuration (Claude Desktop, Claude Code, Cursor, Windsurf, and generic stdio config)
 - Vault initialization
 
 ## Data Flow Examples
@@ -353,7 +352,7 @@ Required runtime dependencies (`pyproject.toml`):
 - `pynacl` — vault encryption
 - `bcrypt` — dashboard password hashing
 - `cryptography` — TLS and related crypto
-- `qrcode` — local phone-pairing codes
+- `segno` — local phone-pairing codes
 
 Optional: `fastembed` and `pillow` for semantic search.
 
