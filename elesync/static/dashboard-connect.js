@@ -161,10 +161,16 @@ function connectPanelHtml(client) {
   const oauth = ['chatgpt', 'claude'].includes(c.id)
     ? `<div class="tunnel-card"><div class="card-title">Remote login with OAuth</div>
        <div data-runtime hidden>
+         <div data-route-options>
+         <p>Already signed in to Tailscale? Use Funnel to publish the connector over HTTPS while EleSync is open. Your dashboard stays private.</p>
+         <button class="btn btn-primary mt-8" type="button" data-funnel>Start with Tailscale Funnel</button>
+         <details style="margin-top:12px"><summary>Use my own HTTPS hostname</summary>
          <p>Run the connector on this computer. Route your HTTPS hostname to the private gateway on 127.0.0.1:18081. Keep the dashboard private.</p>
          <label class="add-label" for="connector-host">HTTPS hostname</label>
          <input class="search-input w-full" id="connector-host" placeholder="vault.example.org" autocomplete="off" spellcheck="false">
          <button class="btn mt-8" type="button" data-runtime-toggle>Start connector</button>
+         </details></div>
+         <div hidden><button class="btn" type="button" data-stop>Stop connector</button></div>
          <p role="status" data-runtime-status></p>
        </div>
        <button class="btn" data-oauth-setup>Show OAuth setup</button></div>` : '';
@@ -202,35 +208,42 @@ async function connectorRuntime(panel, client) {
   const box = panel.querySelector('[data-runtime]');
   if (!box) return;
   const input = box.querySelector('input');
-  const button = box.querySelector('button');
+  const button = box.querySelector('[data-runtime-toggle]');
+  const funnel = box.querySelector('[data-funnel]');
+  const stopButton = box.querySelector('[data-stop]');
   const status = box.querySelector('[role=status]');
   const setup = panel.querySelector('[data-oauth-setup]');
   const request = action => api('/api/connect/runtime', {method:'POST',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({action,host:input.value.trim()})});
   function render(state) {
     box.hidden = state.external;
-    button.textContent = state.active ? 'Stop connector' : 'Start connector';
+    box.querySelector('[data-route-options]').hidden = state.active;
+    stopButton.parentElement.hidden = !state.active;
     input.disabled = state.active;
-    if (state.active) input.value = new URL(state.url).hostname;
-    button.dataset.active = state.active ? 'yes' : 'no';
-    status.textContent = state.active ? 'Running locally. Both providers use this gateway.' : '';
-    setup.hidden = !state.active && !state.external;
+    if (state.active && !state.funnel) input.value = new URL(state.url).hostname;
+
+    status.textContent = state.active ? (state.funnel ? 'Funnel configured. Keep EleSync open and approve access in your provider.' : 'Running locally. Both providers use this gateway.') : '';
+    setup.style.display = state.active || state.external ? "" : "none";
   }
   try { render(await request('status')); } catch { return; }
-  button.addEventListener('click', async () => {
-    const stop = button.dataset.active === 'yes';
+  async function change(action) {
+    const stop = action === 'stop';
+    if (action === 'start_funnel' && !window.confirm('Make the OAuth and MCP gateway accessible on the public internet through Tailscale Funnel on port 443? Both providers share this gateway.')) return;
     if (stop && !window.confirm('Stop the gateway for both ChatGPT and Claude?')) return;
-    button.disabled = true;
+    button.disabled = funnel.disabled = stopButton.disabled = true;
     status.textContent = stop ? 'Stopping…' : 'Starting…';
     try {
-      const state = await request(stop ? 'stop' : 'start');
+      const state = await request(action);
       if (!box.isConnected) return;
       render(state);
       panel.querySelector('#connect-result').textContent = '';
       if (state.active) await connectGenerate(client,true);
     } catch (e) { status.textContent = e.message; }
-    finally { button.disabled = false; }
-  });
+    finally { button.disabled = funnel.disabled = stopButton.disabled = false; }
+  }
+  button.onclick = () => change('start');
+  funnel.onclick = () => change('start_funnel');
+  stopButton.onclick = () => change('stop');
 }
 
 function connectSelect(client) {

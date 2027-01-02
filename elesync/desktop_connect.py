@@ -1,9 +1,11 @@
 """Owner-controlled desktop workers, using the interpreter bundled by PyInstaller."""
 
+import json
 import multiprocessing
 import os
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -55,14 +57,56 @@ def _serve(role, vault, host, key):
         )
 
 
+def _tailscale(*args):
+    try:
+        data = json.loads(
+            subprocess.check_output(
+                ["tailscale", *args, "--json"],
+                timeout=5,
+                stdin=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise ValueError("Check that Tailscale is installed, running and signed in.") from None
+    if not isinstance(data, dict):
+        raise ValueError("Cannot verify Tailscale configuration.")
+    return data
+
+
+def _funnel_host():
+    info = _tailscale("status")
+    node = info.get("Self") or {}
+    host = (node.get("DNSName") or "").lower().rstrip(".")
+    if (
+        info.get("BackendState") != "Running"
+        or not node.get("Online")
+        or not host.endswith(".ts.net")
+    ):
+        raise ValueError("Sign in to Tailscale and enable MagicDNS first.")
+    if _tailscale("serve", "status"):
+        raise ValueError("Existing Tailscale routes detected. Use your own HTTPS hostname instead.")
+    return host
+
+
 class DesktopConnector:
     def __init__(self):
         self.lock = threading.RLock()
         self.children = {}
+        self.funnel = None
         self.host = ""
 
     def stop(self):
         with self.lock:
+            if self.funnel is not None:
+                if self.funnel.poll() is None:
+                    self.funnel.terminate()
+                    try:
+                        self.funnel.wait(5)
+                    except subprocess.TimeoutExpired:
+                        self.funnel.kill()
+                        self.funnel.wait()
+                self.funnel = None
             for child in reversed(list(self.children.values())):
                 if child.is_alive():
                     child.terminate()
@@ -76,16 +120,49 @@ class DesktopConnector:
 
     def status(self):
         with self.lock:
+            if self.funnel is not None and self.funnel.poll() is not None:
+                self.stop()
             if self.children and any(not child.is_alive() for child in self.children.values()):
                 self.stop()
             return {
                 "active": bool(self.host),
+                "funnel": self.funnel is not None,
                 "url": f"https://{self.host}/mcp" if self.host else "",
             }
 
-    def start(self, store, host):
+    def _publish(self, host, target):
+        if _funnel_host() != host:
+            raise ValueError("Tailscale hostname changed. Try again.")
+        self.funnel = subprocess.Popen(
+            ["tailscale", "funnel", "--https=443", target],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if self.funnel.poll() is not None or any(
+                not c.is_alive() for c in self.children.values()
+            ):
+                break
+            route = _tailscale("serve", "status")
+            endpoint = host + ":443"
+            for config in [route, *(route.get("Foreground") or {}).values()]:
+                web = (config.get("Web") or {}).get(endpoint, {})
+                if (config.get("AllowFunnel") or {}).get(endpoint) is True and web.get(
+                    "Handlers", {}
+                ).get("/", {}).get("Proxy") == target:
+                    return
+            time.sleep(0.5)
+        raise ValueError(
+            "Could not confirm the route. Check Tailscale Funnel permissions for HTTPS port 443."
+        )
+
+    def start(self, store, host, *, funnel=False):
         from .managed import LOCAL, META, PORTS, probe
 
+        if funnel:
+            host = _funnel_host()
         if not isinstance(host, str):
             raise ValueError("Enter the public hostname.")
         host = host.strip().lower()
@@ -131,6 +208,8 @@ class DesktopConnector:
                         time.sleep(0.25)
                 else:
                     raise RuntimeError("Connector startup timed out.")
+                if funnel:
+                    self._publish(host, f"http://{LOCAL}:{PORTS['gateway']}")
                 self.host = host
                 return self.status()
             except BaseException:

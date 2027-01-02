@@ -3780,6 +3780,8 @@ class _Handler(BaseHTTPRequestHandler):
                 action = payload.get("action")
                 if action == "start":
                     _state.connector.start(_get_store(), payload.get("host"))
+                elif action == "start_funnel":
+                    _state.connector.start(_get_store(), None, funnel=True)
                 elif action == "stop":
                     _state.connector.stop()
                 elif action != "status":
