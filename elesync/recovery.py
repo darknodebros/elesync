@@ -31,6 +31,53 @@ def unwrap(meta, derived):
     return _open(derived, meta["wrapped_key"]) if "wrapped_key" in meta else derived
 
 
+DAMAGE = (
+    "Vault data or encryption settings appear damaged. Keep the original vault intact. "
+    "Restore a verified backup to a separate folder. See docs/vault-recovery.md."
+)
+
+
+def unlock_owner(root, meta, password):
+    """Distinguish malformed metadata from failed authentication on the local device."""
+    try:
+        owner_name = meta.get("owner")
+        if not isinstance(owner_name, str) or not owner_name:
+            raise ValueError
+        from nacl.secret import SecretBox
+
+        overhead = SecretBox.NONCE_SIZE + SecretBox.MACBYTES
+        if len(base64.b64decode(meta["key_check"], validate=True)) != overhead + len(
+            owner_name.encode()
+        ):
+            raise ValueError
+        if "wrapped_key" in meta:
+            if (
+                len(base64.b64decode(meta["wrapped_key"], validate=True))
+                != overhead + SecretBox.KEY_SIZE
+            ):
+                raise ValueError
+        elif "recovery" in meta:
+            raise ValueError
+        salt = base64.b64decode(meta["salt"], validate=True)
+        derived = crypto.derive_key(password, salt, meta["opslimit"], meta["memlimit"])
+        key = unwrap(meta, derived)
+        crypto.check_owner_key(root, key)
+        return key
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(DAMAGE) from None
+    except PermissionError:
+        users = meta.get("users")
+        owner = meta.get("owner")
+        row = users.get(owner) if isinstance(users, dict) and isinstance(owner, str) else None
+        hashed = row.get("password_hash") if isinstance(row, dict) else None
+        if isinstance(hashed, str) and web_auth.verify_password(password, hashed):
+            raise ValueError(DAMAGE) from None
+        raise PermissionError(
+            "Password not accepted. Check your password or use your recovery key. "
+            "If the password is correct, preserve the vault and check your backup."
+        ) from None
+
+
 def _decode(code):
     try:
         raw = base64.b32decode("".join(code.split()).replace("-", "").upper() + "====")
@@ -128,7 +175,14 @@ def terminal_confirm(code):
         sep="\n",
         file=sys.stderr,
     )
-    return getpass.getpass("Re-enter the saved recovery key: ")
+    try:
+        return getpass.getpass("Paste or type the saved recovery key: ")
+    finally:
+        print(
+            "Your recovery key is still visible in terminal scrollback. After saving it, "
+            "clear the terminal history and scrollback, plus any clipboard history.",
+            file=sys.stderr,
+        )
 
 
 def command(args):

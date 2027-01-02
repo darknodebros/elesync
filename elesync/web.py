@@ -277,9 +277,11 @@ def _save_share_target(payload: dict) -> str:
     return token
 
 
-def _take_share_target(token: str) -> dict:
+def _take_share_target(token: str, *, consume=True) -> dict:
     with _state.lock:
-        entry = _state.share_targets.pop(token, None)
+        entry = (
+            _state.share_targets.pop(token, None) if consume else _state.share_targets.get(token)
+        )
     if entry is None or time.monotonic() - entry[0] >= SHARE_TARGET_TTL_SECONDS:
         raise ValueError("share target expired or not found")
     return entry[1]
@@ -2225,18 +2227,23 @@ def _api_vault_switch(body: dict) -> dict:
 
         assert meta is not None
 
-        key = _crypto.derive_key(
-            passphrase,
-            bytes.fromhex(meta["salt"])
-            if isinstance(meta["salt"], str) and len(meta["salt"]) == 64
-            else __import__("base64").b64decode(meta["salt"]),
-            meta["opslimit"],
-            meta["memlimit"],
-        )
+        if meta.get("owner"):
+            from . import recovery
 
-        from .recovery import unwrap
+            key = recovery.unlock_owner(vp, meta, passphrase)
+        else:
+            key = _crypto.derive_key(
+                passphrase,
+                bytes.fromhex(meta["salt"])
+                if isinstance(meta["salt"], str) and len(meta["salt"]) == 64
+                else __import__("base64").b64decode(meta["salt"]),
+                meta["opslimit"],
+                meta["memlimit"],
+            )
 
-        key = unwrap(meta, key)
+            from .recovery import unwrap
+
+            key = unwrap(meta, key)
 
     from . import web_auth as _web_auth
 
@@ -2337,6 +2344,8 @@ class _Handler(BaseHTTPRequestHandler):
         if https and "strict-transport-security" not in present:
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         super().end_headers()
+        if hasattr(self, "_head_sink"):
+            self.wfile = self._head_sink
 
     def handle_one_request(self) -> None:
         self._body_read = False
@@ -2928,7 +2937,13 @@ class _Handler(BaseHTTPRequestHandler):
             from .project_service import ProjectService
 
             api = rest_api.RestApi(store, ProjectService(store), audit=AuditLog(vault_dir))
-            status, payload = api.handle(self.command, path, parse_qs(query), read_body, key)
+            status, payload = api.handle(
+                "GET" if self.command == "HEAD" else self.command,
+                path,
+                parse_qs(query),
+                read_body,
+                key,
+            )
         except Exception as exc:
             print(f"web: unexpected error in {self.command} {path}: {exc!r}", file=sys.stderr)
             status, payload = 500, rest_api.error_body("internal_error", "internal server error")
@@ -2944,9 +2959,20 @@ class _Handler(BaseHTTPRequestHandler):
 
         self.send_response(200)
 
-        self.send_header("Allow", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Allow", "GET, HEAD, POST, PUT, DELETE, OPTIONS")
 
         self.end_headers()
+
+    def do_HEAD(self):
+        # Reuse GET authorization, status and headers. Discard only the body.
+        original = self.wfile
+        with open(os.devnull, "wb") as sink:
+            self._head_sink = sink
+            try:
+                self.do_GET()
+            finally:
+                self.wfile = original
+                del self._head_sink
 
     @_with_store_lease
     def do_GET(self):
@@ -3090,18 +3116,19 @@ class _Handler(BaseHTTPRequestHandler):
                     }
                     if len(_state.oauth_transactions) >= 1024:
                         raise ValueError("Too many pending authorizations")
-                    _state.oauth_transactions[tx] = (
-                        now + 300,
-                        _csrf_token_for(session_token),
-                        fields,
-                        {
-                            p["id"] + ":" + grant["provider"]: {
-                                k: bool(grant.get(k))
-                                for k in ("can_read", "can_write", "can_read_conversations")
-                            }
-                            for p, grant in choices
-                        },
-                    )
+                    if self.command != "HEAD":
+                        _state.oauth_transactions[tx] = (
+                            now + 300,
+                            _csrf_token_for(session_token),
+                            fields,
+                            {
+                                p["id"] + ":" + grant["provider"]: {
+                                    k: bool(grant.get(k))
+                                    for k in ("can_read", "can_write", "can_read_conversations")
+                                }
+                                for p, grant in choices
+                            },
+                        )
                 html = _oauth_consent_html(client, fields["redirect_uri"], tx, csrf, choices)
                 self._send_html(html, deny_framing=True, consent_redirect=fields["redirect_uri"])
             except ValueError as e:
@@ -3135,7 +3162,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/api/share-target":
             token = params.get("token", [""])[0]
             try:
-                payload = _take_share_target(token)
+                payload = _take_share_target(token, consume=self.command != "HEAD")
                 response = {
                     "title": payload["title"],
                     "text": payload["text"],
@@ -4362,7 +4389,7 @@ def serve(
         key = None
         import sys as _sys
 
-        from . import first_run
+        from . import cli_session, first_run
 
         desktop = getattr(_sys, "frozen", False) and not (_sys.stdin and _sys.stdin.isatty())
         if owner_key is not None:
@@ -4382,6 +4409,8 @@ def serve(
             and not os.environ.get("ELESYNC_PASSPHRASE")
         ):
             key = first_run.desktop_key(vault_path, create=False)
+        elif not desktop and is_loopback and (session_key := cli_session.cached(vault_path)):
+            key = session_key
         elif _crypto.is_encrypted(vault_path):
             if not _crypto.available():
                 raise ValueError(_("error_encryption_needed"))
@@ -4395,20 +4424,27 @@ def serve(
             if meta is None:
                 raise ValueError(_("error_encryption_meta_missing"))
 
-            salt = meta["salt"]
-            key = _crypto.derive_key(
-                passphrase,
-                bytes.fromhex(salt)
-                if isinstance(salt, str) and len(salt) == 64
-                else base64.b64decode(salt),
-                meta["opslimit"],
-                meta["memlimit"],
-            )
-            from .recovery import unwrap
+            if meta.get("owner"):
+                from . import recovery
 
-            key = unwrap(meta, key)
-            if not _web_verify_key(vault_path, key):
-                raise ValueError(_("error_wrong_passphrase"))
+                key = recovery.unlock_owner(vault_path, meta, passphrase)
+                if not _web_verify_key(vault_path, key):
+                    raise ValueError(recovery.DAMAGE)
+            else:
+                salt = meta["salt"]
+                key = _crypto.derive_key(
+                    passphrase,
+                    bytes.fromhex(salt)
+                    if isinstance(salt, str) and len(salt) == 64
+                    else base64.b64decode(salt),
+                    meta["opslimit"],
+                    meta["memlimit"],
+                )
+                from .recovery import unwrap
+
+                key = unwrap(meta, key)
+                if not _web_verify_key(vault_path, key):
+                    raise ValueError(_("error_wrong_passphrase"))
 
         embedder = None
         if os.environ.get("ELESYNC_SEMANTIC"):

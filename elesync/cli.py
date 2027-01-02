@@ -159,6 +159,15 @@ def _store(args, create: bool = False) -> MemoryStore:
         if meta is None:
             _err(_("error_encryption_meta_missing"))
             raise SystemExit(1)
+        if meta.get("owner"):
+            from . import cli_session, recovery
+
+            key = cli_session.cached(vault_path) or recovery.unlock_owner(
+                vault_path, meta, _get_passphrase(confirm=False)
+            )
+            if not _verify_key(vault, key):
+                raise ValueError(recovery.DAMAGE)
+            return MemoryStore(vault, embedder=_embedder(args), key=key)
         key = crypto.derive_key(
             _get_passphrase(confirm=False),
             base64.b64decode(meta["salt"]),
