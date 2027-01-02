@@ -14,7 +14,7 @@ class TestVaultGitignore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             _ensure_vault_gitignore(Path(tmp))
             lines = (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
-            for name in ("index.db", ".project-write.lock", ".oauth.lock"):
+            for name in ("index.db", ".project-write.lock", ".oauth.lock", ".vault-use.db"):
                 self.assertIn(name, lines)
 
     def test_existing_entries_are_kept_and_not_repeated(self) -> None:
@@ -28,6 +28,7 @@ class TestVaultGitignore(unittest.TestCase):
             self.assertEqual(lines.count("index.db"), 1)
             self.assertEqual(lines.count(".project-write.lock"), 1)
             self.assertEqual(lines.count(".oauth.lock"), 1)
+            self.assertEqual(lines.count(".vault-use.db"), 1)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from . import crypto
 
+LEASE_FILE = ".vault-use.db"
+
 
 class MaintenanceError(ValueError):
     """Safe message for the local administrator."""
@@ -20,7 +22,7 @@ class MaintenanceError(ValueError):
 def lease(root: Path) -> sqlite3.Connection:
     # A SQLite read transaction is a shared lifetime lease, including on Windows.
     # No vault data is stored in this database.
-    conn = sqlite3.connect(root / ".vault-use.db", timeout=0, check_same_thread=False)
+    conn = sqlite3.connect(root / LEASE_FILE, timeout=0, check_same_thread=False)
     try:
         conn.execute("BEGIN")
         conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
@@ -166,7 +168,10 @@ def change(store, action, current="", new="", confirmation=""):
         memories = store.all(include_superseded=True)
         if len(memories) != len(notes):
             raise MaintenanceError("The note count differs from the index. Sync before converting.")
-        payload = _export_payload(memories, root, store.project_snapshot())
+        # Encrypted vaults keep their custom templates behind the vault key.
+        payload = _export_payload(
+            memories, root, store.project_snapshot(), key=store.key if store.encrypted else None
+        )
         destination = root / "backups"
         if destination.is_symlink():
             raise MaintenanceError("The backups folder must be local to the vault.")
