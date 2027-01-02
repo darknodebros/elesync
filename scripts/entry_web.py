@@ -34,7 +34,7 @@ def _portable_vault() -> Path | None:
 
 
 def _prompt_for_passphrase(vault: Path) -> str | None:
-    """Ask until the encrypted USB vault is unlocked or the user cancels."""
+    """Ask until the encrypted vault is unlocked or the user cancels."""
     import tkinter as tk
     from tkinter import messagebox, simpledialog
 
@@ -48,7 +48,7 @@ def _prompt_for_passphrase(vault: Path) -> str | None:
         while True:
             passphrase = supplied or simpledialog.askstring(
                 "Unlock EleSync",
-                "Enter the password for this encrypted USB vault:",
+                "Enter the password for this encrypted vault:",
                 show="*",
                 parent=root,
             )
@@ -119,8 +119,7 @@ def main() -> int:
     if len(sys.argv) > 1:
         return elesync.cli.main()
 
-    if portable_vault is not None:
-        from elesync import crypto
+    from elesync import crypto
 
         if crypto.available() and crypto.is_encrypted(portable_vault):
             passphrase = _prompt_for_passphrase(portable_vault)

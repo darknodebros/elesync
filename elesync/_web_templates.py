@@ -386,6 +386,31 @@ _HTML = """<!DOCTYPE html>
 
     <!-- ══ USB ══ -->
     <div class="page" id="page-usb">
+      <section id="vault-security" class="card mb-16" aria-labelledby="security-title">
+        <h2 class="card-title" id="security-title">Vault security</h2>
+        <div id="security-status" role="status">Checking this vault…</div>
+        <p id="security-path"></p>
+        <p>Encryption protects notes and project data on disk. Templates, previous copies and exported files stay as they are.</p>
+        <div id="security-actions"></div>
+        <form id="security-form" hidden autocomplete="off">
+          <h3 id="security-action"></h3>
+          <p id="security-warning"></p>
+          <label>Dashboard password<input class="search-input" type="password" id="security-password" required autocomplete="current-password"></label>
+          <label id="security-old-label">Current vault passphrase<input class="search-input" type="password" id="security-current" autocomplete="off"></label>
+          <fieldset id="security-new-fields">
+            <legend id="security-phrase-label">New vault passphrase</legend>
+            <label>At least 12 characters<input class="search-input" type="password" id="security-new" minlength="12" autocomplete="new-password"></label>
+            <label>Confirm passphrase<input class="search-input" type="password" id="security-confirmation" autocomplete="new-password"></label>
+          </fieldset>
+          <label><input id="security-confirm" type="checkbox" required> I have closed other clients and paused sync. I understand this change.</label>
+          <div class="security-buttons">
+            <button type="submit" class="btn btn-primary" id="security-submit">Continue</button>
+            <button type="button" class="btn" id="security-cancel">Cancel</button>
+          </div>
+        </form>
+        <progress id="security-progress" hidden aria-label="Updating vault security"></progress>
+        <p id="security-result" role="status" aria-live="polite"></p>
+      </section>
       <div class="card mb-16">
         <div class="card-title">Back up on this computer</div>
         <p>Save a copy of all memories, history, projects, and custom templates in the vault's backups folder.</p>

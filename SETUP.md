@@ -294,13 +294,39 @@ Markdown files.
 
 ### Vault encryption and encrypted backups
 
-The dashboard's **Not encrypted** status describes the active vault. Its link opens
-Vault & backups, where an encrypted copy can be made; that copy does not encrypt
-the active vault. To migrate a plaintext vault with existing notes to encryption
-at rest, back it up and run `ele encrypt` against that vault. EleSync prompts for
-a passphrase. Keep the passphrase safe: it is required to unlock the vault. To
-migrate back to plaintext, run `ele decrypt`; it restores the notes and rebuilds
-the search index. Both commands operate on the selected `--vault` if supplied.
+On the computer running EleSync, open **Vault → Vault security**. If needed,
+choose **Set up dashboard sign-in**, create an administrator and sign in.
+The Home encryption indicator opens the same controls. Phones and remote
+sessions cannot change vault protection.
+
+1. Pause folder sync. Close all other writers, including MCP servers, command
+   line tools, older releases and external note editors. Current EleSync stores
+   hold a shared lease. Older programs and other machines cannot be detected
+   reliably. Keep a separate offline backup.
+2. Choose **Encrypt this vault**. Confirm your dashboard password and save a
+   unique vault passphrase of at least 12 characters in a password manager.
+   EleSync cannot recover it. The app verifies an encrypted backup in the vault's
+   backups folder, stages the conversion and checks a full reopen before swapping files.
+3. **Lock vault** ends dashboard sessions and stops this dashboard. Reopen
+   EleSync and enter the vault passphrase. Other devices and external copies
+   must be secured separately. **Change passphrase** requires the old phrase.
+   The new backup and vault use the new phrase. Earlier backups keep theirs.
+4. **Create encrypted backup** makes a separate copy. **Decrypt vault** requires
+   the current phrase and restores plaintext notes, projects and a disk index.
+   CLI alternatives remain available with `ele encrypt` and `ele decrypt`.
+
+Protection covers notes and the project manifest. Search uses a memory-only index
+while encrypted. Templates, metadata, previous exports, backups, sync history
+and deleted disk blocks can still contain plaintext. Use device encryption too.
+The verification date records the last successful read-back at creation.
+Copy the backup off the device for disaster recovery.
+
+If maintenance is interrupted, stop all clients and preserve the entire directory,
+including hidden files. A remaining `.vault-transition` blocks reopening.
+Do not delete the marker or merge folders manually. Restore the verified
+`.eleb` archive into a fresh vault with `ele --vault NEW_FOLDER restore BACKUP_FILE`.
+Check counts and project permissions before reconnecting clients. Protect the
+destination before use and retain the original until recovery is verified.
 
 > Using an encrypted vault? `ele web` will ask for your passphrase before
 > it starts, then decrypts on the fly — your memories are never written unencrypted.
