@@ -10,6 +10,7 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager, contextmanager
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -17,7 +18,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from playwright.async_api import async_playwright, expect
 
-from elesync import oauth, web, web_auth
+from elesync import first_run, oauth, web, web_auth
 from elesync.store import MemoryStore
 
 
@@ -28,6 +29,7 @@ async def client(vault, project, provider):
         args=["-m", "elesync.mcp_server"],
         env={
             "ELESYNC_DIR": vault,
+            "ELESYNC_PASSPHRASE": "pilot-test-only",
             "ELESYNC_PROJECT_ID": project,
             "ELESYNC_PROJECT_PROVIDER": provider,
         },
@@ -52,7 +54,6 @@ def dashboard(store):
     web._state.store = store
     web._state.vault_dir = str(store.vault_dir)
     web._state.user_mgr = web_auth.UserManager(auth)
-    web._state.user_mgr.add_user("reviewer", "pilot-test-only", role="admin")
     web._state.session_mgr = web_auth.SessionManager(auth, require_existing_user=True)
     with ThreadingHTTPServer(("127.0.0.1", 0), web._Handler) as server:
         thread = threading.Thread(target=server.serve_forever)
@@ -309,7 +310,16 @@ async def pilot(store, url, browser):
 async def main():
     with (
         tempfile.TemporaryDirectory() as vault,
-        MemoryStore(vault) as store,
+        MemoryStore(
+            vault,
+            key=first_run.initialize(
+                Path(vault),
+                "reviewer",
+                "pilot-test-only",
+                "pilot-test-only",
+                confirm_key=lambda code: code,
+            ),
+        ) as store,
         dashboard(store) as url,
     ):
         async with async_playwright() as pw:

@@ -3783,7 +3783,7 @@ class _Handler(BaseHTTPRequestHandler):
                 elif action == "start_funnel":
                     _state.connector.start(_get_store(), None, funnel=True)
                 elif action == "stop":
-                    _state.connector.stop()
+                    _state.connector.stop(verify=True)
                 elif action != "status":
                     raise ValueError("Invalid connector action.")
                 self._send_json(

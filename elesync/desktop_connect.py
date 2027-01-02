@@ -65,6 +65,7 @@ def _tailscale(*args):
                 timeout=5,
                 stdin=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                env={k: v for k, v in os.environ.items() if not k.startswith("ELESYNC_")},
             )
         )
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -89,23 +90,79 @@ def _funnel_host():
     return host
 
 
+def _run_funnel(control, target):
+    """Own the foreground CLI independently so a hard desktop exit closes it."""
+    from multiprocessing.connection import wait
+
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+    with control:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ELESYNC_")}
+        try:
+            process = subprocess.Popen(
+                ["tailscale", "funnel", "--https=443", target],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+            )
+        except OSError:
+            return
+        try:
+            while process.poll() is None:
+                if wait([control, parent.sentinel], timeout=0.25):
+                    break
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+class _Funnel:
+    def __init__(self, target):
+        from multiprocessing.util import Finalize
+
+        context = multiprocessing.get_context("spawn")
+        reader, self.writer = context.Pipe(duplex=False)
+        self.worker = context.Process(target=_run_funnel, args=(reader, target), daemon=False)
+        try:
+            self.worker.start()
+        except BaseException:
+            self.writer.close()
+            raise
+        finally:
+            reader.close()
+        # Signal before multiprocessing joins non-daemon children at interpreter exit.
+        self.signal_stop = Finalize(self, self.writer.close, exitpriority=10)
+
+    def alive(self):
+        return self.worker.is_alive()
+
+    def close(self):
+        self.signal_stop()
+        self.worker.join()
+        self.worker.close()
+
+
 class DesktopConnector:
     def __init__(self):
         self.lock = threading.RLock()
+        self.generation = 0
         self.children = {}
         self.funnel = None
         self.host = ""
 
-    def stop(self):
+    def stop(self, *, verify=False):
         with self.lock:
+            owned = self.funnel is not None
+            self.generation += 1
             if self.funnel is not None:
-                if self.funnel.poll() is None:
-                    self.funnel.terminate()
-                    try:
-                        self.funnel.wait(5)
-                    except subprocess.TimeoutExpired:
-                        self.funnel.kill()
-                        self.funnel.wait()
+                self.funnel.close()
                 self.funnel = None
             for child in reversed(list(self.children.values())):
                 if child.is_alive():
@@ -117,10 +174,24 @@ class DesktopConnector:
                 child.close()
             self.children.clear()
             self.host = ""
+            if verify and owned:
+                # The preflight required an empty Serve configuration. Never
+                # reset routes, even if another application added one later.
+                try:
+                    for _ in range(5):
+                        if not _tailscale("serve", "status"):
+                            return
+                        time.sleep(0.25)
+                except ValueError:
+                    pass
+                raise ValueError(
+                    "Local connector stopped. Could not confirm Funnel closed. "
+                    "Check Tailscale routing before reusing port 18081."
+                )
 
     def status(self):
         with self.lock:
-            if self.funnel is not None and self.funnel.poll() is not None:
+            if self.funnel is not None and not self.funnel.alive():
                 self.stop()
             if self.children and any(not child.is_alive() for child in self.children.values()):
                 self.stop()
@@ -133,17 +204,10 @@ class DesktopConnector:
     def _publish(self, host, target):
         if _funnel_host() != host:
             raise ValueError("Tailscale hostname changed. Try again.")
-        self.funnel = subprocess.Popen(
-            ["tailscale", "funnel", "--https=443", target],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        self.funnel = _Funnel(target)
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            if self.funnel.poll() is not None or any(
-                not c.is_alive() for c in self.children.values()
-            ):
+            if not self.funnel.alive() or any(not c.is_alive() for c in self.children.values()):
                 break
             route = _tailscale("serve", "status")
             endpoint = host + ":443"
@@ -157,6 +221,14 @@ class DesktopConnector:
         raise ValueError(
             "Could not confirm the route. Check Tailscale Funnel permissions for HTTPS port 443."
         )
+
+    def _watch(self, generation):
+        # Never leave a public route targeting a port a failed worker has released.
+        while True:
+            time.sleep(0.25)
+            with self.lock:
+                if self.generation != generation or not self.status()["active"]:
+                    return
 
     def start(self, store, host, *, funnel=False):
         from .managed import LOCAL, META, PORTS, probe
@@ -211,6 +283,9 @@ class DesktopConnector:
                 if funnel:
                     self._publish(host, f"http://{LOCAL}:{PORTS['gateway']}")
                 self.host = host
+                if not self.status()["active"]:
+                    raise ValueError("Connector stopped during startup.")
+                threading.Thread(target=self._watch, args=(self.generation,), daemon=True).start()
                 return self.status()
             except BaseException:
                 self.stop()

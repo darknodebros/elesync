@@ -12,6 +12,21 @@ The application includes the Python runtime, OAuth gateway and MCP server. You d
 4. Copy the displayed URL into each provider's custom OAuth connector settings. Check the return origin, selected project and provider before approving.
 5. Use **Stop connector** to close both workers. Reopen the connector after closing the desktop process. Revoke project access separately to invalidate existing grants.
 
+### Desktop shutdown checks
+
+EleSync monitors both workers and the foreground Funnel process. If one exits,
+EleSync stops the rest. A separate process watches for desktop exit and closes
+the foreground tunnel. **Stop connector** also checks Tailscale for remaining
+routes. If EleSync cannot confirm removal, inspect Tailscale before reusing
+port 18081. EleSync never resets other routes.
+
+For a Linux check without exposing a public endpoint, run
+`PYTHONPATH=. python scripts/qualify_desktop_funnel.py` from the source tree
+with the application dependencies installed and ports 18000 and 18081 free.
+The check uses a temporary encrypted vault and a simulated Tailscale executable.
+It exercises normal shutdown, worker failures, tunnel exit and abrupt desktop exit.
+An actual public route and provider approvals require separate verification.
+
 ## Optional CLI supervisor
 
 Run as the owner with a DNS name you control.
